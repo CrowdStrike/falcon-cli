@@ -122,28 +122,44 @@ var filterHints = map[string]string{
 		"privileged, running_as_root, allow_privilege_escalation, image_name",
 }
 
+// StatusCode returns the HTTP status code carried by a gofalcon error.
+// gofalcon returns a generated typed response (e.g.
+// *cloud_security_detections.CspmEvaluationsIomQueriesForbidden) for status
+// codes documented in the API spec, and *runtime.APIError for the rest.
+func StatusCode(err error) (int, bool) {
+	var apiErr *runtime.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Code, true
+	}
+	var coded interface{ Code() int }
+	if errors.As(err, &coded) {
+		return coded.Code(), true
+	}
+	return 0, false
+}
+
 // HandleAPIError wraps a gofalcon API error with an actionable message.
-// It inspects the HTTP status code via runtime.APIError and maps errors
+// It inspects the HTTP status code (see StatusCode) and maps errors
 // to the specific API scope required or missing tenant features.
 func HandleAPIError(err error, operation string) error {
 	if err == nil {
 		return nil
 	}
 
-	var apiErr *runtime.APIError
-	if !errors.As(err, &apiErr) {
-		// Not a typed API error — return as-is with operation context
+	code, ok := StatusCode(err)
+	if !ok {
+		// Not an HTTP API error — return as-is with operation context
 		return fmt.Errorf("%s: %w", operation, err)
 	}
 
 	switch {
-	case apiErr.Code == 401:
+	case code == 401:
 		return fmt.Errorf("%s: authentication failed (HTTP 401)\n"+
 			"  Check that FALCON_CLIENT_ID and FALCON_CLIENT_SECRET are correct.\n"+
 			"  For non-US-1 regions, set FALCON_BASE_URL (e.g. https://api.eu-1.crowdstrike.com).\n"+
 			"  Run 'falcon --help' to see all credential options", operation)
 
-	case apiErr.Code == 403:
+	case code == 403:
 		if scope, ok := scopeRequirements[operation]; ok {
 			hint := fmt.Sprintf("%s: access denied (HTTP 403)\n"+
 				"  Required scope: %s\n\n"+
@@ -165,22 +181,22 @@ func HandleAPIError(err error, operation string) error {
 			"  Check scopes at: https://falcon.crowdstrike.com/api-clients-and-keys",
 			operation)
 
-	case apiErr.Code == 404:
+	case code == 404:
 		if feature, ok := featureRequirements[operation]; ok {
 			return fmt.Errorf("%s: feature not available (HTTP 404)\n  Requires: %s", operation, feature)
 		}
 		return fmt.Errorf("%s: resource not found (HTTP 404)", operation)
 
-	case apiErr.Code == 400:
+	case code == 400:
 		if hint, ok := filterHints[operation]; ok && strings.Contains(err.Error(), "{}") {
 			return fmt.Errorf("%s: invalid filter expression\n  Known filter fields: %s", operation, hint)
 		}
 		return fmt.Errorf("%s: bad request (HTTP 400) — %s", operation, FirstLine(err.Error()))
 
-	case apiErr.Code == 429:
+	case code == 429:
 		return fmt.Errorf("%s: rate limited (HTTP 429) — too many requests, wait and retry", operation)
 
-	case apiErr.Code >= 500:
+	case code >= 500:
 		return fmt.Errorf("%s: Falcon API server error — try again or check https://status.crowdstrike.com", operation)
 	}
 
