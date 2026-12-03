@@ -21,6 +21,8 @@
 package kubernetes
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -46,6 +48,7 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 		filter string
 		limit  int64
 		offset int64
+		all    bool
 		out    string
 		Table  cmdutil.TableFormattingOptions
 		Client cmdutil.ClientFilterOptions
@@ -58,6 +61,9 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 		Example: templates.Examples(`
             # List clusters
             falcon fcs kubernetes clusters
+
+            # Fetch every cluster
+            falcon fcs kubernetes clusters --all
         `),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			falconClient, err := f.FalconClient()
@@ -65,19 +71,25 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := kubernetes_protection.NewClusterCombinedParams()
-			p.Filter = cmdutil.StringPtr(opts.filter)
-			p.Limit = &opts.limit
-			if opts.offset > 0 {
-				p.Offset = &opts.offset
-			}
-
-			resp, err := falconClient.KubernetesProtection.ClusterCombined(p)
-			if err != nil {
+			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 200, MaxOffset: containerMaxOffset, All: opts.all}
+			clusters, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsCluster, int64, error) {
+				p := kubernetes_protection.NewClusterCombinedParams().WithContext(ctx)
+				p.Filter = cmdutil.StringPtr(opts.filter)
+				p.Limit = &limit
+				if offset > 0 {
+					p.Offset = &offset
+				}
+				resp, err := falconClient.KubernetesProtection.ClusterCombined(p)
+				if err != nil || resp.Payload == nil {
+					return nil, 0, err
+				}
+				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			})
+			if err = cmdutil.WarnIfTruncated(f.IOStreams.ErrOut, err); err != nil {
 				return cmdutil.HandleAPIError(err, "ClusterCombined")
 			}
 
-			resources := output.FilterAndSort(resp.Payload.Resources, clusterTableDef, opts.Client.ToFilterOptions())
+			resources := output.FilterAndSort(clusters, clusterTableDef, opts.Client.ToFilterOptions())
 			tableOpts := opts.Table.ToOutputTableOptions()
 			printer := output.NewPrinter(output.Format(opts.out), clusterTableDef, tableOpts)
 			return printer.Print(f.IOStreams.Out, resources)
@@ -86,6 +98,7 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
+	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
 	cmdutil.AddOutputFlag(cmd, &opts.out)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)

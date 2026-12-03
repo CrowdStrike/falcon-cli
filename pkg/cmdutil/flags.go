@@ -49,6 +49,25 @@ func AddPaginationFlags(cmd *cobra.Command, limit *int64, offset *int64, default
 	cmd.Flags().Int64Var(offset, "offset", 0, "Starting offset for results")
 }
 
+// AddAllFlag adds an --all flag that fetches every page of results. Call it
+// after AddPaginationFlags: it makes --all and --offset mutually exclusive,
+// and with --all an unset --limit becomes 0, which ClampLimit turns into the
+// API's maximum page size. An explicit --limit sets the page size instead.
+func AddAllFlag(cmd *cobra.Command, all *bool, limit *int64) {
+	cmd.Flags().BoolVar(all, "all", false, "Fetch every page of results; --limit then sets the page size (default: the API maximum)")
+	cmd.MarkFlagsMutuallyExclusive("all", "offset")
+	prev := cmd.PreRunE
+	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+		if *all && !cmd.Flags().Changed("limit") {
+			*limit = 0
+		}
+		if prev != nil {
+			return prev(cmd, args)
+		}
+		return nil
+	}
+}
+
 // AddSortFlag adds a --sort flag.
 func AddSortFlag(cmd *cobra.Command, p *string) {
 	cmd.Flags().StringVar(p, "sort", "", "Sort expression (e.g. \"severity|desc\")")

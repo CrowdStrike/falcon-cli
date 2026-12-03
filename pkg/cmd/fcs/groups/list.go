@@ -21,6 +21,7 @@
 package groups
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 		filter string
 		limit  int64
 		offset int64
+		all    bool
 		out    string
 	}{limit: 25}
 
@@ -58,6 +60,9 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
             # Output as JSON
             falcon fcs groups list --output json
+
+            # Fetch every group
+            falcon fcs groups list --all
         `),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			falconClient, err := f.FalconClient()
@@ -65,14 +70,26 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := cloud_security.NewListCloudGroupsExternalParams()
-			p.Filter = cmdutil.StringPtr(opts.filter)
-			p.Limit = cmdutil.StringPtr(strconv.FormatInt(opts.limit, 10))
-			if opts.offset > 0 {
-				p.Offset = cmdutil.StringPtr(strconv.FormatInt(opts.offset, 10))
-			}
-
-			resp, err := falconClient.CloudSecurity.ListCloudGroupsExternal(p)
+			// The API documents no maximum page size; PageOffset follows the
+			// reported total, so a smaller server-side cap is still paged.
+			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 100, All: opts.all}
+			groups, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.AssetgroupmanagerV1CloudGroup, int64, error) {
+				p := cloud_security.NewListCloudGroupsExternalParams().WithContext(ctx)
+				p.Filter = cmdutil.StringPtr(opts.filter)
+				p.Limit = cmdutil.StringPtr(strconv.FormatInt(limit, 10))
+				if offset > 0 {
+					p.Offset = cmdutil.StringPtr(strconv.FormatInt(offset, 10))
+				}
+				resp, err := falconClient.CloudSecurity.ListCloudGroupsExternal(p)
+				if err != nil || resp.Payload == nil {
+					return nil, 0, err
+				}
+				var total int64
+				if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
+					total = m.Pagination.Total
+				}
+				return resp.Payload.Resources, total, nil
+			})
 			if err != nil {
 				if strings.Contains(err.Error(), "cannot unmarshal") {
 					return fmt.Errorf("ListCloudGroupsExternal: request rejected by the API\n" +
@@ -84,15 +101,16 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			}
 
 			printer := output.NewPrinter(output.Format(opts.out), groupTableDef)
-			if resp.Payload == nil {
+			if groups == nil {
 				return printer.Print(f.IOStreams.Out, []*models.AssetgroupmanagerV1CloudGroup{})
 			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, groups)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
+	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
 	cmdutil.AddOutputFlag(cmd, &opts.out)
 	return cmd
 }

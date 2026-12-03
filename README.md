@@ -26,6 +26,9 @@ falcon auth config
 # List cloud assets
 falcon fcs assets list
 
+# Fetch every page of results, not just the first
+falcon fcs assets list --all
+
 # View cloud security risks
 falcon fcs risks list
 

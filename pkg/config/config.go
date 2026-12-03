@@ -24,6 +24,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"time"
 
 	"github.com/crowdstrike/falcon-cli/internal/version"
 	"github.com/crowdstrike/gofalcon/falcon"
@@ -54,6 +55,17 @@ type Config struct {
 
 var ConfigFile string
 
+// defaultRetryConfig retries rate-limited (429), failed (5xx) and network
+// errors with exponential backoff. Each request has a 30 second timeout that
+// covers all of its attempts, so the waits between them, each capped at
+// MaxInterval, must leave time for the last attempt to return the API's own
+// error.
+var defaultRetryConfig = falcon.RetryConfig{
+	MaxTries:        3,
+	InitialInterval: time.Second,
+	MaxInterval:     10 * time.Second,
+}
+
 func NewConfig() (Config, error) {
 	c := &Config{}
 
@@ -74,6 +86,7 @@ func NewConfig() (Config, error) {
 }
 
 func (c Config) APIConfig(_ string) *falcon.ApiConfig {
+	retry := defaultRetryConfig
 	cfg := &falcon.ApiConfig{
 		ClientId:          c.ClientID,
 		ClientSecret:      c.ClientSecret,
@@ -82,6 +95,7 @@ func (c Config) APIConfig(_ string) *falcon.ApiConfig {
 		Context:           context.Background(),
 		UserAgentOverride: fmt.Sprintf("falcon-cli/%s", version.Version),
 		Debug:             viper.GetViper().GetBool("verbose"),
+		RetryConfig:       &retry,
 	}
 	if c.BaseURL != "" {
 		if u, err := url.Parse(c.BaseURL); err == nil && u.Host != "" {

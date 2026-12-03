@@ -21,10 +21,13 @@
 package policies
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
+	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -35,6 +38,7 @@ type rulesListOptions struct {
 	Filter string
 	Limit  int64
 	Offset int64
+	All    bool
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
@@ -61,14 +65,18 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 
             # Sort by name
             falcon fcs policies rules list --sort "rule_name.asc" --limit 50
+
+            # Fetch every AWS rule
+            falcon fcs policies rules list --all --filter "rule_provider:'AWS'"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return runRulesList(opts)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runRulesList(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
+	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -77,43 +85,49 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runRulesList(opts *rulesListOptions) error {
+func runRulesList(ctx context.Context, opts *rulesListOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
 	// First query for IDs
-	queryParams := cloud_policies.NewQueryRuleParams()
-	queryParams.Limit = &opts.Limit
-	queryParams.Offset = &opts.Offset
-	if opts.Filter != "" {
-		queryParams.Filter = &opts.Filter
-	}
-	if opts.Sort != "" {
-		queryParams.Sort = &opts.Sort
-	}
-
-	queryResp, err := client.CloudPolicies.QueryRule(queryParams)
+	req := cmdutil.PageRequest{Offset: opts.Offset, Limit: opts.Limit, MaxLimit: 500, All: opts.All}
+	ids, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+		p := cloud_policies.NewQueryRuleParams().WithContext(ctx)
+		p.Limit = &limit
+		p.Offset = &offset
+		p.Filter = cmdutil.StringPtr(opts.Filter)
+		p.Sort = cmdutil.StringPtr(opts.Sort)
+		resp, err := client.CloudPolicies.QueryRule(p)
+		if err != nil || resp.Payload == nil {
+			return nil, 0, err
+		}
+		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "query policy rules")
 	}
 
-	if queryResp.Payload == nil || len(queryResp.Payload.Resources) == 0 {
+	if len(ids) == 0 {
 		printer := output.NewPrinter(output.Format(opts.Output), ruleTableDef)
 		return printer.Print(opts.Factory.IOStreams.Out, nil)
 	}
 
 	// Then get full entities
-	getParams := cloud_policies.NewGetRuleParams()
-	getParams.Ids = queryResp.Payload.Resources
-
-	getResp, err := client.CloudPolicies.GetRule(getParams)
+	resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsRule, error) {
+		p := cloud_policies.NewGetRuleParams().WithContext(ctx)
+		p.Ids = batch
+		resp, err := client.CloudPolicies.GetRule(p)
+		if err != nil || resp.Payload == nil {
+			return nil, err
+		}
+		return resp.Payload.Resources, nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "get policy rules")
 	}
 
-	resources := getResp.Payload.Resources
 	resources = output.FilterAndSort(resources, ruleTableDef, opts.Client.ToFilterOptions())
 
 	tableOpts := opts.Table.ToOutputTableOptions()
