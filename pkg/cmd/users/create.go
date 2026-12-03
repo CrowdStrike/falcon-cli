@@ -1,0 +1,121 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package users
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
+	"github.com/spf13/cobra"
+	"k8s.io/kubectl/pkg/util/templates"
+)
+
+type createOptions struct {
+	Factory *factory.Factory
+
+	Email     string
+	FirstName string
+	LastName  string
+	Roles     []string
+}
+
+// NewCmdCreate represents the users create command.
+func NewCmdCreate(f *factory.Factory) *cobra.Command {
+	opts := &createOptions{Factory: f}
+
+	cmd := &cobra.Command{
+		Use:   "create",
+		Short: "Create a user",
+		Long: templates.LongDesc(`
+			Create a Falcon console user and optionally grant roles.
+
+			The email address becomes the user's Falcon login. If single sign-on is not
+			enabled, Falcon emails the user an activation link to set their own password.`),
+		Example: templates.Examples(`
+			# Create a user
+			falcon users create --email jdoe@example.com --first-name Jane --last-name Doe
+
+			# Create a user and grant roles
+			falcon users create --email jdoe@example.com --first-name Jane --last-name Doe \
+			  --role detections_analyst --role falcon_console_guest
+		`),
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runCreate(cmd.Context(), opts)
+		},
+	}
+
+	cmd.Flags().StringVar(&opts.Email, "email", "", "Email address, used as the user's Falcon login")
+	cmd.Flags().StringVar(&opts.FirstName, "first-name", "", "First name")
+	cmd.Flags().StringVar(&opts.LastName, "last-name", "", "Last name")
+	cmd.Flags().StringSliceVar(&opts.Roles, "role", nil, "Role ID to grant (repeat flag or comma-separated)")
+	_ = cmd.MarkFlagRequired("email")
+	_ = cmd.MarkFlagRequired("first-name")
+	_ = cmd.MarkFlagRequired("last-name")
+	return cmd
+}
+
+func runCreate(ctx context.Context, opts *createOptions) error {
+	if !users.IsEmail(opts.Email) {
+		return fmt.Errorf("--email %q is not an email address", opts.Email)
+	}
+
+	client, err := opts.Factory.FalconClient()
+	if err != nil {
+		return err
+	}
+	cfg, err := opts.Factory.Config()
+	if err != nil {
+		return err
+	}
+
+	user, err := users.Create(ctx, client, users.CreateParams{
+		Email:     opts.Email,
+		FirstName: opts.FirstName,
+		LastName:  opts.LastName,
+	})
+	if err != nil {
+		return err
+	}
+
+	out := opts.Factory.IOStreams.Out
+	fmt.Fprintf(out, "Created user %s\n", describeUser(user))
+
+	if len(opts.Roles) == 0 {
+		return nil
+	}
+
+	err = users.ChangeRoles(ctx, client, users.RoleChange{
+		Action:  users.ActionGrant,
+		CID:     targetCID(cfg.CID, user),
+		UUID:    user.UUID,
+		RoleIDs: opts.Roles,
+	})
+	if err != nil {
+		return fmt.Errorf("user %s was created but granting roles failed; retry with "+
+			"'falcon users roles grant %s %s': %w", user.UUID, user.UUID, strings.Join(opts.Roles, " "), err)
+	}
+	fmt.Fprintf(out, "Granted %d role(s): %s\n", len(opts.Roles), strings.Join(opts.Roles, ", "))
+	return nil
+}
