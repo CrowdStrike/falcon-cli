@@ -33,6 +33,7 @@ const (
 	FormatJSON  Format = "json"
 	FormatJSONL Format = "jsonl"
 	FormatTOON  Format = "toon"
+	FormatCSV   Format = "csv"
 )
 
 // TableDefinition describes how to render a slice of items as a table.
@@ -87,6 +88,8 @@ func NewPrinter(format Format, def *TableDefinition, tableOpts ...*TableOptions)
 		return &jsonlPrinter{}
 	case FormatTOON:
 		return &toonPrinter{}
+	case FormatCSV:
+		return &csvPrinter{def: def, opts: opts}
 	default:
 		return &tablePrinter{def: def, opts: opts}
 	}

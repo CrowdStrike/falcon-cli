@@ -73,9 +73,9 @@ func AddSortFlag(cmd *cobra.Command, p *string) {
 	cmd.Flags().StringVar(p, "sort", "", "Sort expression (e.g. \"severity|desc\")")
 }
 
-// AddOutputFlag adds an --output flag (table|json|jsonl|toon).
+// AddOutputFlag adds an --output flag (table|json|jsonl|toon|csv).
 func AddOutputFlag(cmd *cobra.Command, p *string) {
-	cmd.Flags().StringVar(p, "output", "table", "Output format: table, json, jsonl, or toon")
+	cmd.Flags().StringVar(p, "output", "table", "Output format: table, json, jsonl, toon, or csv")
 }
 
 // AddIDsFlag adds an --ids flag for multi-ID commands.
@@ -96,10 +96,10 @@ type TableFormattingOptions struct {
 
 // AddTableFormattingFlags adds --no-truncate, --max-col-width, --columns, and --no-headers flags.
 func AddTableFormattingFlags(cmd *cobra.Command, opts *TableFormattingOptions) {
-	cmd.Flags().BoolVar(&opts.NoTruncate, "no-truncate", false, "Disable column value truncation")
-	cmd.Flags().IntVar(&opts.MaxColWidth, "max-col-width", 50, "Maximum column width before truncation (0 = unlimited)")
+	cmd.Flags().BoolVar(&opts.NoTruncate, "no-truncate", false, "Disable column value truncation (csv never truncates)")
+	cmd.Flags().IntVar(&opts.MaxColWidth, "max-col-width", 50, "Maximum column width before truncation (0 = unlimited; ignored for csv)")
 	cmd.Flags().StringVar(&opts.Columns, "columns", "", "Comma-separated list of columns to display (e.g. id,name,provider)")
-	cmd.Flags().BoolVar(&opts.NoHeaders, "no-headers", false, "Suppress table header row")
+	cmd.Flags().BoolVar(&opts.NoHeaders, "no-headers", false, "Suppress header row (table and csv)")
 }
 
 // ToOutputTableOptions converts TableFormattingOptions to output.TableOptions.
