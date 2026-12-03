@@ -21,6 +21,8 @@
 package risks
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -36,6 +38,7 @@ type listOptions struct {
 	Filter string
 	Limit  int64
 	Offset int64
+	All    bool
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
@@ -64,14 +67,18 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
             # Sort descending (note: pipe separator, not dot)
             falcon fcs risks list --sort "severity|desc" --limit 50
+
+            # Fetch every critical risk
+            falcon fcs risks list --all --filter "severity:'Critical'"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return runList(opts)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runList(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
+	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -80,30 +87,27 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runList(opts *listOptions) error {
+func runList(ctx context.Context, opts *listOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	params := cloud_security.NewCombinedCloudRisksParams()
-	params.Limit = &opts.Limit
-	params.Offset = &opts.Offset
-	if opts.Filter != "" {
-		params.Filter = &opts.Filter
-	}
-	if opts.Sort != "" {
-		params.Sort = &opts.Sort
-	}
-
-	resp, err := client.CloudSecurity.CombinedCloudRisks(params)
+	req := cmdutil.PageRequest{Offset: opts.Offset, Limit: opts.Limit, MaxLimit: 1000, All: opts.All}
+	resources, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.RisksUnionCloudRisk, int64, error) {
+		p := cloud_security.NewCombinedCloudRisksParams().WithContext(ctx)
+		p.Limit = &limit
+		p.Offset = &offset
+		p.Filter = cmdutil.StringPtr(opts.Filter)
+		p.Sort = cmdutil.StringPtr(opts.Sort)
+		resp, err := client.CloudSecurity.CombinedCloudRisks(p)
+		if err != nil || resp.Payload == nil {
+			return nil, 0, err
+		}
+		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "list cloud risks")
-	}
-
-	var resources []*models.RisksUnionCloudRisk
-	if resp.Payload != nil {
-		resources = resp.Payload.Resources
 	}
 
 	def := &output.TableDefinition{

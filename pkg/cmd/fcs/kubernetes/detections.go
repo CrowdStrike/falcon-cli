@@ -21,6 +21,7 @@
 package kubernetes
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -31,6 +32,10 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
+
+// containerMaxOffset is the deepest offset+limit the container security
+// combined endpoints accept.
+const containerMaxOffset = 10000
 
 // NewCmdDetections represents the fcs kubernetes detections command.
 func NewCmdDetections(f *factory.Factory) *cobra.Command {
@@ -49,14 +54,18 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 
             # Filter by detection type
             falcon fcs kubernetes detections --filter "detection_type:'malware'"
+
+            # Fetch every critical detection
+            falcon fcs kubernetes detections --all --filter "severity:'critical'"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return runDetectionsList(opts)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runDetectionsList(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
+	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -70,35 +79,33 @@ type detectionsListOptions struct {
 	Filter string
 	Limit  int64
 	Offset int64
+	All    bool
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
 }
 
-func runDetectionsList(opts *detectionsListOptions) error {
+func runDetectionsList(ctx context.Context, opts *detectionsListOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	params := container_detections.NewReadCombinedDetectionsParams()
-	params.Limit = &opts.Limit
-	params.Offset = &opts.Offset
-	if opts.Filter != "" {
-		params.Filter = &opts.Filter
-	}
-	if opts.Sort != "" {
-		params.Sort = &opts.Sort
-	}
-
-	resp, err := client.ContainerDetections.ReadCombinedDetections(params)
-	if err != nil {
+	req := cmdutil.PageRequest{Offset: opts.Offset, Limit: opts.Limit, MaxLimit: 100, MaxOffset: containerMaxOffset, All: opts.All}
+	resources, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPICombinedDetections, int64, error) {
+		p := container_detections.NewReadCombinedDetectionsParams().WithContext(ctx)
+		p.Limit = &limit
+		p.Offset = &offset
+		p.Filter = cmdutil.StringPtr(opts.Filter)
+		p.Sort = cmdutil.StringPtr(opts.Sort)
+		resp, err := client.ContainerDetections.ReadCombinedDetections(p)
+		if err != nil || resp.Payload == nil {
+			return nil, 0, err
+		}
+		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	})
+	if err = cmdutil.WarnIfTruncated(opts.Factory.IOStreams.ErrOut, err); err != nil {
 		return cmdutil.HandleAPIError(err, "list container detections")
-	}
-
-	var resources []*models.ModelsAPICombinedDetections
-	if resp.Payload != nil {
-		resources = resp.Payload.Resources
 	}
 
 	def := &output.TableDefinition{

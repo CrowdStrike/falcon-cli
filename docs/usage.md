@@ -45,6 +45,52 @@ falcon <command> <subcommand> [flags]
       --verbose                Enable verbose output
 ```
 
+## Pagination
+
+List commands return one page by default. Use `--limit` for the page size and `--offset` for where it starts, or pass `--all` to fetch every page:
+
+```bash
+# First 100 assets
+falcon fcs assets list
+
+# Assets 100-199
+falcon fcs assets list --offset 100
+
+# Every asset, then grep and sort across all of them
+falcon fcs assets list --all --grep kubernetes --sort-by region
+```
+
+With `--all`:
+
+- `--limit` sets the page size of each request. If you leave it out, the CLI uses the largest page the API accepts. A `--limit` above that maximum is lowered to it.
+- `--offset` is not allowed.
+- The CLI fetches the full details for the matching IDs in batches of 100, with up to 4 requests at a time.
+- Client-side `--grep` and `--sort-by` apply to the combined results of every page.
+- The container security endpoints (`kubernetes clusters`, `kubernetes containers`, `kubernetes images`, `kubernetes detections`, `vulnerabilities list`) cannot page past 10,000 results. If more results match, the CLI prints the first 10,000 and a warning on stderr. Narrow `--filter` to see the rest.
+
+`--all` is available on these commands:
+
+| Command | Paging | Max page size |
+|---------|--------|---------------|
+| `fcs assets list` | `after` token | 1000 |
+| `fcs iom list` | `after` token | 1000 |
+| `fcs risks list` | offset | 1000 |
+| `fcs policies rules list` | offset | 500 |
+| `fcs compliance controls list` | offset | 500 |
+| `fcs registration aws list` | offset | 500 |
+| `fcs suppression list` | offset | 50 |
+| `fcs groups list` | offset | 100 |
+| `fcs iac list` | offset | 100 |
+| `fcs kubernetes clusters` | offset | 200 |
+| `fcs kubernetes containers` | offset | 200 |
+| `fcs kubernetes images` | offset | 100 |
+| `fcs kubernetes detections` | offset | 100 |
+| `fcs vulnerabilities list` | offset | 100 |
+
+### Retries
+
+The CLI retries a request that gets HTTP 429 (rate limited), a 5xx error, or a network error, up to 3 attempts in total. It waits about 1 second before the first retry and longer before each later one, up to 10 seconds. On a 429 it waits for the time the API gives in `X-RateLimit-RetryAfter`, also up to 10 seconds. Each request, with its retries, times out after 30 seconds. If the last attempt still fails, the command reports the error.
+
 ## Authentication
 
 The CLI uses CrowdStrike API credentials (OAuth2 client ID and secret). Configure them interactively:

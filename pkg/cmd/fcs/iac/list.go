@@ -21,6 +21,7 @@
 package iac
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -60,6 +61,7 @@ type listOptions struct {
 	filter  string
 	limit   int64
 	offset  int64
+	all     bool
 	out     string
 	Table   cmdutil.TableFormattingOptions
 	Client  cmdutil.ClientFilterOptions
@@ -81,26 +83,37 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
             # Grep for terraform findings
             falcon fcs iac list --grep terraform
+
+            # Fetch every detection, then grep across all of them
+            falcon fcs iac list --all --grep terraform
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			p := cspg_iacapi.NewCombinedDetectionsParams()
-			p.Filter = cmdutil.StringPtr(opts.filter)
-			p.Limit = &opts.limit
-			if opts.offset > 0 {
-				p.Offset = &opts.offset
-			}
-
-			resp, err := falconClient.CspgIacapi.CombinedDetections(p)
+			// The API documents no maximum page size; PageOffset follows the
+			// reported total, so a smaller server-side cap is still paged.
+			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 100, All: opts.all}
+			detections, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIDetectionResponse, int64, error) {
+				p := cspg_iacapi.NewCombinedDetectionsParams().WithContext(ctx)
+				p.Filter = cmdutil.StringPtr(opts.filter)
+				p.Limit = &limit
+				if offset > 0 {
+					p.Offset = &offset
+				}
+				resp, err := falconClient.CspgIacapi.CombinedDetections(p)
+				if err != nil || resp.Payload == nil {
+					return nil, 0, err
+				}
+				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			})
 			if err != nil {
 				return cmdutil.HandleAPIError(err, "CombinedDetections")
 			}
 
-			resources := output.FilterAndSort(resp.Payload.Resources, iacTableDef, opts.Client.ToFilterOptions())
+			resources := output.FilterAndSort(detections, iacTableDef, opts.Client.ToFilterOptions())
 			tableOpts := opts.Table.ToOutputTableOptions()
 			printer := output.NewPrinter(output.Format(opts.out), iacTableDef, tableOpts)
 			return printer.Print(f.IOStreams.Out, resources)
@@ -109,6 +122,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
+	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
 	cmdutil.AddOutputFlag(cmd, &opts.out)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)

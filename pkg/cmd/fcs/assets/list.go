@@ -21,6 +21,8 @@
 package assets
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -36,6 +38,7 @@ type listOptions struct {
 	Filter string
 	Limit  int64
 	Offset int64
+	All    bool
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
@@ -65,14 +68,18 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
             # JSON output for jq
             falcon fcs assets list --output jsonl | jq '.resource_type'
+
+            # Fetch every AWS asset, not just the first page
+            falcon fcs assets list --all --filter "cloud_provider:'aws'"
         `),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runList(opts)
+			return runList(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
+	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -81,30 +88,46 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runList(opts *listOptions) error {
+// maxQueryLimit is the largest page the assets queries endpoint returns.
+const maxQueryLimit = int64(1000)
+
+func runList(ctx context.Context, opts *listOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	queryParams := cloud_security_assets.NewCloudSecurityAssetsQueriesParams()
-	queryParams.Limit = &opts.Limit
-	queryParams.Offset = &opts.Offset
-	if opts.Filter != "" {
-		queryParams.Filter = &opts.Filter
-	}
-	if opts.Sort != "" {
-		queryParams.Sort = &opts.Sort
-	}
-
-	queryResp, err := client.CloudSecurityAssets.CloudSecurityAssetsQueries(queryParams)
-	if err != nil {
-		return cmdutil.HandleAPIError(err, "query cloud assets")
+	// The queries endpoint pages with an after token; --offset only applies
+	// to a single page, as the API accepts one or the other.
+	queryPage := func(ctx context.Context, after string, limit int64) ([]string, string, error) {
+		p := cloud_security_assets.NewCloudSecurityAssetsQueriesParams().WithContext(ctx)
+		p.Limit = &limit
+		p.Filter = cmdutil.StringPtr(opts.Filter)
+		p.Sort = cmdutil.StringPtr(opts.Sort)
+		if opts.All {
+			p.After = cmdutil.StringPtr(after)
+		} else {
+			p.Offset = &opts.Offset
+		}
+		resp, err := client.CloudSecurityAssets.CloudSecurityAssetsQueries(p)
+		if err != nil || resp.Payload == nil {
+			return nil, "", err
+		}
+		var next string
+		if resp.Payload.Meta != nil {
+			next = resp.Payload.Meta.Next
+		}
+		return resp.Payload.Resources, next, nil
 	}
 
 	var ids []string
-	if queryResp.Payload != nil {
-		ids = queryResp.Payload.Resources
+	if opts.All {
+		ids, err = cmdutil.PageToken(ctx, cmdutil.ClampLimit(opts.Limit, maxQueryLimit), queryPage)
+	} else {
+		ids, _, err = queryPage(ctx, "", opts.Limit)
+	}
+	if err != nil {
+		return cmdutil.HandleAPIError(err, "query cloud assets")
 	}
 
 	def := &output.TableDefinition{
@@ -132,17 +155,17 @@ func runList(opts *listOptions) error {
 		return printer.Print(opts.Factory.IOStreams.Out, []*models.ResourcesCloudResource{})
 	}
 
-	entityParams := cloud_security_assets.NewCloudSecurityAssetsEntitiesGetParams()
-	entityParams.Ids = ids
-
-	entityResp, err := client.CloudSecurityAssets.CloudSecurityAssetsEntitiesGet(entityParams)
+	resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ResourcesCloudResource, error) {
+		p := cloud_security_assets.NewCloudSecurityAssetsEntitiesGetParams().WithContext(ctx)
+		p.Ids = batch
+		resp, err := client.CloudSecurityAssets.CloudSecurityAssetsEntitiesGet(p)
+		if err != nil || resp.Payload == nil {
+			return nil, err
+		}
+		return resp.Payload.Resources, nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "get cloud assets")
-	}
-
-	var resources []*models.ResourcesCloudResource
-	if entityResp.Payload != nil {
-		resources = entityResp.Payload.Resources
 	}
 
 	resources = output.FilterAndSort(resources, def, opts.Client.ToFilterOptions())

@@ -21,6 +21,8 @@
 package kubernetes
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -46,6 +48,7 @@ func NewCmdContainers(f *factory.Factory) *cobra.Command {
 		filter string
 		limit  int64
 		offset int64
+		all    bool
 		out    string
 		Table  cmdutil.TableFormattingOptions
 		Client cmdutil.ClientFilterOptions
@@ -61,6 +64,9 @@ func NewCmdContainers(f *factory.Factory) *cobra.Command {
 
             # Filter by cluster
             falcon fcs kubernetes containers --filter "cluster_name:'my-cluster'"
+
+            # Fetch every container in a cluster
+            falcon fcs kubernetes containers --all --filter "cluster_name:'my-cluster'"
         `),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			falconClient, err := f.FalconClient()
@@ -68,19 +74,25 @@ func NewCmdContainers(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := kubernetes_protection.NewContainerCombinedParams()
-			p.Filter = cmdutil.StringPtr(opts.filter)
-			p.Limit = &opts.limit
-			if opts.offset > 0 {
-				p.Offset = &opts.offset
-			}
-
-			resp, err := falconClient.KubernetesProtection.ContainerCombined(p)
-			if err != nil {
+			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 200, MaxOffset: containerMaxOffset, All: opts.all}
+			containers, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsContainer, int64, error) {
+				p := kubernetes_protection.NewContainerCombinedParams().WithContext(ctx)
+				p.Filter = cmdutil.StringPtr(opts.filter)
+				p.Limit = &limit
+				if offset > 0 {
+					p.Offset = &offset
+				}
+				resp, err := falconClient.KubernetesProtection.ContainerCombined(p)
+				if err != nil || resp.Payload == nil {
+					return nil, 0, err
+				}
+				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			})
+			if err = cmdutil.WarnIfTruncated(f.IOStreams.ErrOut, err); err != nil {
 				return cmdutil.HandleAPIError(err, "ContainerCombined")
 			}
 
-			resources := output.FilterAndSort(resp.Payload.Resources, containerTableDef, opts.Client.ToFilterOptions())
+			resources := output.FilterAndSort(containers, containerTableDef, opts.Client.ToFilterOptions())
 			tableOpts := opts.Table.ToOutputTableOptions()
 			printer := output.NewPrinter(output.Format(opts.out), containerTableDef, tableOpts)
 			return printer.Print(f.IOStreams.Out, resources)
@@ -89,6 +101,7 @@ func NewCmdContainers(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
+	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
 	cmdutil.AddOutputFlag(cmd, &opts.out)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)

@@ -1,0 +1,4 @@
+{
+  "resources": ["iom-003"],
+  "meta": {"pagination": {"limit": 2, "total": 3}}
+}

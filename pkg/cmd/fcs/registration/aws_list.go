@@ -21,6 +21,8 @@
 package registration
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -35,6 +37,7 @@ type awsListOptions struct {
 
 	Limit  int64
 	Offset int64
+	All    bool
 	Output string
 	Table  cmdutil.TableFormattingOptions
 }
@@ -53,51 +56,61 @@ func NewCmdAWSList(f *factory.Factory) *cobra.Command {
 
             # Output as JSON
             falcon fcs registration aws list --output json
+
+            # Fetch every registered account
+            falcon fcs registration aws list --all
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return runAWSList(opts)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runAWSList(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
+	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 
 	return cmd
 }
 
-func runAWSList(opts *awsListOptions) error {
+func runAWSList(ctx context.Context, opts *awsListOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	params := cloud_aws_registration.NewCloudRegistrationAwsQueryAccountsParams()
-	params.Limit = &opts.Limit
-	params.Offset = &opts.Offset
-
-	queryResp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsQueryAccounts(params)
+	req := cmdutil.PageRequest{Offset: opts.Offset, Limit: opts.Limit, MaxLimit: 500, All: opts.All}
+	ids, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+		p := cloud_aws_registration.NewCloudRegistrationAwsQueryAccountsParams().WithContext(ctx)
+		p.Limit = &limit
+		p.Offset = &offset
+		resp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsQueryAccounts(p)
+		if err != nil || resp == nil || resp.Payload == nil {
+			return nil, 0, err
+		}
+		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "query AWS accounts")
 	}
 
-	if queryResp == nil || queryResp.Payload == nil || len(queryResp.Payload.Resources) == 0 {
+	if len(ids) == 0 {
 		printer := output.NewPrinter(output.Format(opts.Output), awsAccountTableDef)
 		return printer.Print(opts.Factory.IOStreams.Out, nil)
 	}
 
 	// Get full account details
-	getParams := cloud_aws_registration.NewCloudRegistrationAwsGetAccountsParams()
-	getParams.Ids = queryResp.Payload.Resources
-
-	getResp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsGetAccounts(getParams)
+	resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.DomainCloudAWSAccountV1, error) {
+		p := cloud_aws_registration.NewCloudRegistrationAwsGetAccountsParams().WithContext(ctx)
+		p.Ids = batch
+		resp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsGetAccounts(p)
+		if err != nil || resp == nil || resp.Payload == nil {
+			return nil, err
+		}
+		return resp.Payload.Resources, nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "get AWS accounts")
-	}
-
-	var resources []*models.DomainCloudAWSAccountV1
-	if getResp != nil && getResp.Payload != nil {
-		resources = getResp.Payload.Resources
 	}
 
 	tableOpts := opts.Table.ToOutputTableOptions()

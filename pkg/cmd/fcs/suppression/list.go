@@ -21,6 +21,8 @@
 package suppression
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -45,6 +47,9 @@ var (
 
         # Filter suppression rules with FQL
         falcon fcs suppression list --filter "name:*'*dev*'"
+
+        # Fetch every suppression rule
+        falcon fcs suppression list --all
     `)
 )
 
@@ -54,6 +59,7 @@ type listOptions struct {
 	filter string
 	limit  int64
 	offset int64
+	all    bool
 	sort   string
 	output string
 	Table  cmdutil.TableFormattingOptions
@@ -70,12 +76,13 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 		Long:    listLongDesc,
 		Example: listExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runList(opts)
+			return runList(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 100)
+	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
 	cmdutil.AddSortFlag(cmd, &opts.sort)
 	cmdutil.AddOutputFlag(cmd, &opts.output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -84,44 +91,51 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runList(opts *listOptions) error {
+func runList(ctx context.Context, opts *listOptions) error {
 	client, err := opts.factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	queryParams := cloud_policies.NewQuerySuppressionRulesParams()
-	queryParams.Filter = cmdutil.StringPtr(opts.filter)
-	queryParams.Sort = cmdutil.StringPtr(opts.sort)
-	queryParams.Limit = cmdutil.Int64Ptr(opts.limit)
-	queryParams.Offset = cmdutil.Int64Ptr(opts.offset)
-
-	queryRes, err := client.CloudPolicies.QuerySuppressionRules(queryParams)
+	req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 50, All: opts.all}
+	ids, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+		p := cloud_policies.NewQuerySuppressionRulesParams().WithContext(ctx)
+		p.Filter = cmdutil.StringPtr(opts.filter)
+		p.Sort = cmdutil.StringPtr(opts.sort)
+		p.Limit = &limit
+		p.Offset = &offset
+		resp, err := client.CloudPolicies.QuerySuppressionRules(p)
+		if err != nil || resp.Payload == nil {
+			return nil, 0, err
+		}
+		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "query suppression rules")
 	}
 
-	var ids []string
-	if queryRes.Payload != nil {
-		ids = queryRes.Payload.Resources
-	}
 	tableOpts := opts.Table.ToOutputTableOptions()
 	printer := output.NewPrinter(output.Format(opts.output), suppressionTable, tableOpts)
 	if len(ids) == 0 {
 		return printer.Print(opts.factory.IOStreams.Out, []*models.ApimodelsSuppressionRule{})
 	}
 
-	getParams := cloud_policies.NewGetSuppressionRulesParams()
-	getParams.Ids = ids
-
-	getRes, err := client.CloudPolicies.GetSuppressionRules(getParams)
+	rules, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsSuppressionRule, error) {
+		p := cloud_policies.NewGetSuppressionRulesParams().WithContext(ctx)
+		p.Ids = batch
+		resp, err := client.CloudPolicies.GetSuppressionRules(p)
+		if err != nil || resp.Payload == nil {
+			return nil, err
+		}
+		return resp.Payload.Resources, nil
+	})
 	if err != nil {
 		return cmdutil.HandleAPIError(err, "get suppression rules")
 	}
 
-	if getRes.Payload == nil {
-		return printer.Print(opts.factory.IOStreams.Out, []*models.ApimodelsSuppressionRule{})
+	if rules == nil {
+		rules = []*models.ApimodelsSuppressionRule{}
 	}
-	resources := output.FilterAndSort(getRes.Payload.Resources, suppressionTable, opts.Client.ToFilterOptions())
+	resources := output.FilterAndSort(rules, suppressionTable, opts.Client.ToFilterOptions())
 	return printer.Print(opts.factory.IOStreams.Out, resources)
 }

@@ -21,6 +21,7 @@
 package compliance
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -72,6 +73,7 @@ func newCmdControlsList(f *factory.Factory) *cobra.Command {
 		filter string
 		limit  int64
 		offset int64
+		all    bool
 		sort   string
 		output string
 		table  cmdutil.TableFormattingOptions
@@ -87,49 +89,61 @@ func newCmdControlsList(f *factory.Factory) *cobra.Command {
 
             # Filter by authority
             falcon fcs compliance controls list --filter "compliance_control_authority:'CIS'"
+
+            # Fetch every CIS control
+            falcon fcs compliance controls list --all --filter "compliance_control_authority:'CIS'"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := cmd.Context()
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewQueryComplianceControlsParams()
-			params.Limit = &opts.limit
-			params.Offset = &opts.offset
-			if opts.filter != "" {
-				params.Filter = &opts.filter
-			}
-			if opts.sort != "" {
-				params.Sort = &opts.sort
-			}
-
-			queryResp, err := client.CloudPolicies.QueryComplianceControls(params)
+			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 500, All: opts.all}
+			ids, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+				p := cloud_policies.NewQueryComplianceControlsParams().WithContext(ctx)
+				p.Limit = &limit
+				p.Offset = &offset
+				p.Filter = cmdutil.StringPtr(opts.filter)
+				p.Sort = cmdutil.StringPtr(opts.sort)
+				resp, err := client.CloudPolicies.QueryComplianceControls(p)
+				if err != nil || resp.Payload == nil {
+					return nil, 0, err
+				}
+				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			})
 			if err != nil {
 				return cmdutil.HandleAPIError(err, "query compliance controls")
 			}
 
-			if queryResp.Payload == nil || len(queryResp.Payload.Resources) == 0 {
+			if len(ids) == 0 {
 				printer := output.NewPrinter(output.Format(opts.output), controlTableDef)
 				return printer.Print(f.IOStreams.Out, nil)
 			}
 
-			getParams := cloud_policies.NewGetComplianceControlsParams()
-			getParams.Ids = queryResp.Payload.Resources
-
-			getResp, err := client.CloudPolicies.GetComplianceControls(getParams)
+			resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsControl, error) {
+				p := cloud_policies.NewGetComplianceControlsParams().WithContext(ctx)
+				p.Ids = batch
+				resp, err := client.CloudPolicies.GetComplianceControls(p)
+				if err != nil || resp.Payload == nil {
+					return nil, err
+				}
+				return resp.Payload.Resources, nil
+			})
 			if err != nil {
 				return cmdutil.HandleAPIError(err, "get compliance controls")
 			}
 
 			tableOpts := opts.table.ToOutputTableOptions()
 			printer := output.NewPrinter(output.Format(opts.output), controlTableDef, tableOpts)
-			return printer.Print(f.IOStreams.Out, getResp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, resources)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 100)
+	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
 	cmdutil.AddSortFlag(cmd, &opts.sort)
 	cmdutil.AddOutputFlag(cmd, &opts.output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.table)

@@ -1,0 +1,7 @@
+{
+  "resources": [
+    {"id": "risk-001", "severity": "High", "rule_name": "Public bucket", "provider": "aws", "status": "open", "first_seen": "2025-06-01T12:00:00Z"},
+    {"id": "risk-002", "severity": "Low", "rule_name": "Unused key", "provider": "azure", "status": "open", "first_seen": "2025-06-02T12:00:00Z"}
+  ],
+  "meta": {"pagination": {"limit": 2, "offset": 0, "total": 3}}
+}

@@ -1,0 +1,4 @@
+{
+  "resources": ["iom-001", "iom-002"],
+  "meta": {"pagination": {"limit": 2, "total": 3}, "next": "tok-page-2"}
+}
