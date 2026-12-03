@@ -23,6 +23,7 @@ package hosts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -40,6 +41,15 @@ const (
 	// maxDetailIDs is the per-request ID ceiling for
 	// POST /devices/entities/devices/v2.
 	maxDetailIDs = 5000
+	// MaxActionIDs is the largest number of IDs PerformAction accepts, the
+	// per-request ceiling for POST /devices/entities/devices-actions/v2.
+	MaxActionIDs = 100
+)
+
+// Device actions accepted by PerformAction.
+const (
+	ActionContain         = "contain"
+	ActionLiftContainment = "lift_containment"
 )
 
 // ListParams selects the hosts List returns.
@@ -140,4 +150,59 @@ func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []strin
 		}
 	}
 	return devices, nil
+}
+
+// ListAll returns every host matching filter, paging with the largest page
+// size the endpoint allows. The result is never nil on success.
+func ListAll(ctx context.Context, c *client.CrowdStrikeAPISpecification, filter string) ([]*models.DeviceapiDeviceSwagger, error) {
+	devices, err := falcon.PageToken(ctx, MaxListLimit, func(ctx context.Context, token string, limit int64) ([]*models.DeviceapiDeviceSwagger, string, error) {
+		params := hostsapi.NewCombinedDevicesByFilterParams().WithContext(ctx)
+		params.Filter = falcon.StringPtr(filter)
+		params.Limit = &limit
+		params.Offset = falcon.StringPtr(token)
+
+		resp, err := c.Hosts.CombinedDevicesByFilter(params)
+		if err != nil || resp.Payload == nil {
+			return nil, "", err
+		}
+		var next string
+		if meta := resp.Payload.Meta; meta != nil && meta.Pagination != nil {
+			next = meta.Pagination.Next
+		}
+		return resp.Payload.Resources, next, nil
+	})
+	if err != nil {
+		return nil, falcon.HandleAPIError(err, "CombinedDevicesByFilter")
+	}
+	return devices, nil
+}
+
+// PerformAction runs action (ActionContain or ActionLiftContainment) on up to
+// MaxActionIDs hosts. The API reports per-host outcomes in the returned
+// payload. When the call fails, the payload is still returned if the API
+// included one (HTTP 400, 409 and 500), so callers can tell which hosts were
+// affected; failures with no per-host payload (401, 403, 429, network) return
+// a nil payload.
+func PerformAction(ctx context.Context, c *client.CrowdStrikeAPISpecification, action string, ids []string) (*models.MsaReplyAffectedEntities, error) {
+	params := hostsapi.NewPerformActionV2Params().WithContext(ctx)
+	params.ActionName = action
+	params.Body = &models.MsaEntityActionRequestV2{Ids: ids}
+
+	resp, err := c.Hosts.PerformActionV2(params)
+	if err != nil {
+		return affectedPayload(err), falcon.HandleAPIError(err, "PerformActionV2")
+	}
+	return resp.Payload, nil
+}
+
+// affectedPayload extracts the per-host payload carried by the typed
+// PerformActionV2 400, 409 and 500 responses. Other errors carry none.
+func affectedPayload(err error) *models.MsaReplyAffectedEntities {
+	var withPayload interface {
+		GetPayload() *models.MsaReplyAffectedEntities
+	}
+	if errors.As(err, &withPayload) {
+		return withPayload.GetPayload()
+	}
+	return nil
 }

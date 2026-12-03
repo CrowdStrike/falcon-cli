@@ -23,6 +23,7 @@ package e2e_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -40,6 +41,7 @@ import (
 const (
 	hostsCombinedPath   = "/devices/combined/devices/v1"
 	hostsDetailsPath    = "/devices/entities/devices/v2"
+	hostsActionPath     = "/devices/entities/devices-actions/v2"
 	hostsNextPageCursor = "FQluY2x1ZGVfY29udGV4dF91dWlkDnF1ZXJ5VGhlbkZldGNoAQ"
 )
 
@@ -52,6 +54,15 @@ type hostsRequest struct {
 	Body   []byte
 }
 
+// actionIDs decodes the ids from a PerformActionV2 request body.
+func (r hostsRequest) actionIDs() []string {
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	Expect(json.Unmarshal(r.Body, &body)).To(Succeed())
+	return body.IDs
+}
+
 // hostsServer is a mock device API that records every request. The combined
 // endpoint serves the last page when an offset token is supplied, so specs
 // can exercise pagination.
@@ -61,6 +72,14 @@ type hostsServer struct {
 	mu        sync.Mutex
 	requests  []hostsRequest
 	forbidden bool
+	// actionForbidden makes only PerformActionV2 return HTTP 403.
+	actionForbidden bool
+	// actionFixture, when set, replaces the generated PerformActionV2
+	// response with this fixture served as HTTP 409.
+	actionFixture string
+	// generatedHosts, when non-zero, makes the combined endpoint return that
+	// many synthetic hosts on a single page.
+	generatedHosts int
 }
 
 func newHostsServer() *hostsServer {
@@ -76,16 +95,28 @@ func (hs *hostsServer) handle(w http.ResponseWriter, r *http.Request) {
 	hs.requests = append(hs.requests, hostsRequest{
 		Method: r.Method, Path: r.URL.Path, Query: r.URL.Query(), Body: body,
 	})
-	forbidden := hs.forbidden
+	forbidden, actionForbidden := hs.forbidden, hs.actionForbidden
+	actionFixture, generated := hs.actionFixture, hs.generatedHosts
 	hs.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
 
+	isAction := r.Method == http.MethodPost && r.URL.Path == hostsActionPath
 	var fixture string
 	switch {
-	case forbidden:
+	case forbidden, actionForbidden && isAction:
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write(mustReadFixture("hosts_forbidden.json"))
+		return
+	case isAction && actionFixture != "":
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write(mustReadFixture(actionFixture))
+		return
+	case isAction:
+		writeActionAccepted(w, body)
+		return
+	case r.Method == http.MethodGet && r.URL.Path == hostsCombinedPath && generated > 0:
+		writeGeneratedHosts(w, generated)
 		return
 	case r.Method == http.MethodGet && r.URL.Path == hostsCombinedPath:
 		fixture = "hosts_combined.json"
@@ -103,6 +134,46 @@ func (hs *hostsServer) handle(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(mustReadFixture(fixture))
 }
 
+// writeActionAccepted answers PerformActionV2 the way the API does on full
+// success: HTTP 202 with every requested ID echoed back as a resource.
+func writeActionAccepted(w http.ResponseWriter, reqBody []byte) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	_ = json.Unmarshal(reqBody, &req)
+	resources := make([]map[string]string, len(req.IDs))
+	for i, id := range req.IDs {
+		resources[i] = map[string]string{"id": id, "path": ""}
+	}
+	w.WriteHeader(http.StatusAccepted)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"meta":      map[string]any{"trace_id": "00000000-0000-4000-8000-000000000006"},
+		"resources": resources,
+		"errors":    []any{},
+	})
+}
+
+// writeGeneratedHosts serves n synthetic hosts on one page with no next token.
+func writeGeneratedHosts(w http.ResponseWriter, n int) {
+	devices := make([]map[string]string, n)
+	for i := range devices {
+		devices[i] = map[string]string{
+			"device_id": generatedHostID(i),
+			"hostname":  fmt.Sprintf("lab-%03d", i),
+			"status":    "normal",
+		}
+	}
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"meta":      map[string]any{"pagination": map[string]any{"total": n, "next": ""}},
+		"resources": devices,
+	})
+}
+
+func generatedHostID(i int) string {
+	return fmt.Sprintf("%032x", i+1)
+}
+
 // denyAll makes every subsequent request return HTTP 403.
 func (hs *hostsServer) denyAll() {
 	hs.mu.Lock()
@@ -110,10 +181,28 @@ func (hs *hostsServer) denyAll() {
 	hs.forbidden = true
 }
 
+// set changes server behaviour under the lock.
+func (hs *hostsServer) set(fn func(*hostsServer)) {
+	hs.mu.Lock()
+	defer hs.mu.Unlock()
+	fn(hs)
+}
+
 func (hs *hostsServer) recorded() []hostsRequest {
 	hs.mu.Lock()
 	defer hs.mu.Unlock()
 	return append([]hostsRequest(nil), hs.requests...)
+}
+
+// actionRequests returns the PerformActionV2 calls received so far.
+func (hs *hostsServer) actionRequests() []hostsRequest {
+	var out []hostsRequest
+	for _, r := range hs.recorded() {
+		if r.Path == hostsActionPath {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // newHostsFactory returns a factory wired to hs with stdout and stderr
@@ -316,5 +405,163 @@ var _ = Describe("falcon hosts", Label("hosts"), func() {
 			_, _, err := runHosts(f, stdout, stderr, "get", "0a1b2c3d4e5f40718293a4b5c6d7e8f9")
 			Expect(err).To(MatchError(ContainSubstring("Required scope: Hosts: Read")))
 		})
+	})
+
+	Describe("contain and uncontain", func() {
+		const (
+			webProd   = "0a1b2c3d4e5f40718293a4b5c6d7e8f9"
+			winFin    = "1b2c3d4e5f60718293a4b5c6d7e8f90a"
+			unknownID = "ffffffffffff4fff8fffffffffffffff"
+		)
+
+		It("contains hosts by ID, posting action_name=contain", func() {
+			out, errOut, err := runHosts(f, stdout, stderr, "contain", webProd, "--yes")
+			Expect(err).NotTo(HaveOccurred(), out+errOut)
+
+			Expect(errOut).To(ContainSubstring("1 host will be network contained: web-prod-01"))
+			Expect(errOut).To(ContainSubstring("Request accepted for 1 host"))
+			for _, h := range []string{"DEVICE_ID", "HOSTNAME", "STATUS", "RESULT", "ERROR"} {
+				Expect(out).To(ContainSubstring(h))
+			}
+			Expect(out).To(MatchRegexp(webProd + `\s+web-prod-01\s+normal\s+accepted`))
+
+			actions := hs.actionRequests()
+			Expect(actions).To(HaveLen(1))
+			Expect(actions[0].Method).To(Equal(http.MethodPost))
+			Expect(actions[0].Query.Get("action_name")).To(Equal("contain"))
+			Expect(actions[0].actionIDs()).To(Equal([]string{webProd}))
+		})
+
+		It("lifts containment with action_name=lift_containment", func() {
+			_, errOut, err := runHosts(f, stdout, stderr, "uncontain", webProd, "-y")
+			Expect(err).NotTo(HaveOccurred(), errOut)
+			Expect(errOut).To(ContainSubstring("will have network containment lifted"))
+
+			actions := hs.actionRequests()
+			Expect(actions).To(HaveLen(1))
+			Expect(actions[0].Query.Get("action_name")).To(Equal("lift_containment"))
+		})
+
+		It("skips IDs with no host record and exits non-zero", func() {
+			out, errOut, err := runHosts(f, stdout, stderr, "contain", webProd, unknownID, "--yes")
+			Expect(err).To(MatchError(ContainSubstring("1 of 2 hosts accepted, 1 not changed")))
+			Expect(errOut).To(ContainSubstring("Not found, skipping: " + unknownID))
+			Expect(out).To(MatchRegexp(unknownID + `\s+skipped\s+host not found`))
+
+			actions := hs.actionRequests()
+			Expect(actions).To(HaveLen(1))
+			Expect(actions[0].actionIDs()).To(Equal([]string{webProd}))
+		})
+
+		It("refuses to act when no requested ID matches a host", func() {
+			_, _, err := runHosts(f, stdout, stderr, "contain", unknownID, "--yes")
+			Expect(err).To(MatchError(ContainSubstring("none of the 1 device IDs matched a host")))
+			Expect(hs.actionRequests()).To(BeEmpty())
+		})
+
+		It("selects hosts by filter, paging through every match", func() {
+			out, errOut, err := runHosts(f, stdout, stderr, "contain", "--filter", "platform_name:'Linux'", "--yes")
+			Expect(err).NotTo(HaveOccurred(), out+errOut)
+
+			var queries []hostsRequest
+			for _, r := range hs.recorded() {
+				if r.Path == hostsCombinedPath {
+					queries = append(queries, r)
+				}
+			}
+			Expect(queries).To(HaveLen(2))
+			Expect(queries[0].Query.Get("filter")).To(Equal("platform_name:'Linux'"))
+			Expect(queries[0].Query.Get("limit")).To(Equal("10000"))
+			Expect(queries[0].Query.Has("offset")).To(BeFalse())
+			Expect(queries[1].Query.Get("offset")).To(Equal(hostsNextPageCursor))
+
+			Expect(errOut).To(ContainSubstring("4 hosts will be network contained: web-prod-01, WIN-FINANCE-07, mbp-dev-22, db-prod-02"))
+			actions := hs.actionRequests()
+			Expect(actions).To(HaveLen(1))
+			Expect(actions[0].actionIDs()).To(HaveLen(4))
+			Expect(out).To(ContainSubstring("db-prod-02"))
+		})
+
+		It("batches more than 100 hosts across several calls", func() {
+			hs.set(func(s *hostsServer) { s.generatedHosts = 230 })
+			out, errOut, err := runHosts(f, stdout, stderr, "contain", "--filter", "tags:'FalconGroupingTags/lab'", "--yes", "--output", "json")
+			Expect(err).NotTo(HaveOccurred(), errOut)
+			Expect(errOut).To(ContainSubstring("230 hosts will be network contained: lab-000, lab-001, lab-002, lab-003, lab-004 and 225 more"))
+
+			actions := hs.actionRequests()
+			Expect(actions).To(HaveLen(3))
+			var sent []string
+			for i, want := range []int{100, 100, 30} {
+				ids := actions[i].actionIDs()
+				Expect(ids).To(HaveLen(want))
+				sent = append(sent, ids...)
+			}
+			Expect(sent[0]).To(Equal(generatedHostID(0)))
+			Expect(sent[229]).To(Equal(generatedHostID(229)))
+
+			var results []map[string]any
+			Expect(json.Unmarshal([]byte(out), &results)).To(Succeed(), out)
+			Expect(results).To(HaveLen(230))
+			Expect(results[0]).To(HaveKeyWithValue("result", "accepted"))
+			Expect(results[0]).To(HaveKeyWithValue("hostname", "lab-000"))
+		})
+
+		It("reports per-host failures and exits non-zero with the success count", func() {
+			hs.set(func(s *hostsServer) { s.actionFixture = "hosts_action_conflict.json" })
+			out, errOut, err := runHosts(f, stdout, stderr, "contain", "--filter", "platform_name:'Linux'", "--yes", "--no-truncate")
+			Expect(err).To(MatchError(ContainSubstring("contain: 3 of 4 hosts accepted, 1 not changed")))
+			Expect(out).To(MatchRegexp(winFin + `\s+WIN-FINANCE-07\s+contained\s+failed\s+Device ` + winFin + ` is already contained \(code 409\)`))
+			Expect(out).To(MatchRegexp(webProd + `\s+web-prod-01\s+normal\s+accepted`))
+			Expect(errOut).NotTo(ContainSubstring("Request accepted"))
+		})
+
+		It("refuses without --yes when it cannot prompt, and makes no action call", func() {
+			_, errOut, err := runHosts(f, stdout, stderr, "contain", "--filter", "platform_name:'Linux'")
+			Expect(err).To(MatchError(ContainSubstring("refusing to contain 4 hosts without confirmation")))
+			Expect(err).To(MatchError(ContainSubstring("--yes")))
+			Expect(errOut).To(ContainSubstring("4 hosts will be network contained"))
+			Expect(hs.actionRequests()).To(BeEmpty())
+		})
+
+		It("lists affected hosts on --dry-run without calling PerformActionV2", func() {
+			out, errOut, err := runHosts(f, stdout, stderr, "uncontain", "--filter", "platform_name:'Linux'", "--dry-run")
+			Expect(err).NotTo(HaveOccurred(), errOut)
+			Expect(errOut).To(ContainSubstring("4 hosts will have network containment lifted"))
+			Expect(out).To(MatchRegexp(winFin + `\s+WIN-FINANCE-07\s+contained\s+dry run`))
+			Expect(strings.Count(out, "dry run")).To(Equal(4))
+			Expect(hs.actionRequests()).To(BeEmpty())
+		})
+
+		It("names the Hosts: Write scope on HTTP 403", func() {
+			hs.set(func(s *hostsServer) { s.actionForbidden = true })
+			out, _, err := runHosts(f, stdout, stderr, "contain", webProd, "--yes")
+			Expect(err).To(MatchError(ContainSubstring("PerformActionV2: access denied (HTTP 403)")))
+			Expect(err).To(MatchError(ContainSubstring("Required scope: Hosts: Write")))
+			Expect(out).To(BeEmpty())
+		})
+
+		It("succeeds with nothing to do when the filter matches no hosts", func() {
+			emptyServer := newMockServer([]route{{method: http.MethodGet, prefix: hostsCombinedPath, fixture: "hosts_combined_empty.json"}})
+			DeferCleanup(emptyServer.Close)
+			ef, eout := newTestFactory(emptyServer)
+			eerr := &bytes.Buffer{}
+			ef.IOStreams.ErrOut = eerr
+			out, errOut, err := runHosts(ef, eout, eerr, "contain", "--filter", "hostname:'none'", "--yes")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(errOut).To(ContainSubstring("No hosts match the filter"))
+			Expect(out).To(BeEmpty())
+		})
+
+		DescribeTable("rejects invalid selections before calling the API",
+			func(want string, args ...string) {
+				_, _, err := runHosts(f, stdout, stderr, args...)
+				Expect(err).To(MatchError(ContainSubstring(want)))
+				Expect(hs.recorded()).To(BeEmpty())
+			},
+			Entry("no IDs and no filter", "at least one device ID or --filter", "contain", "--yes"),
+			Entry("both IDs and filter", "not both", "contain", webProd, "--filter", "status:'normal'", "--yes"),
+			Entry("blank IDs only", "at least one device ID or --filter", "uncontain", " ", "--yes"),
+			Entry("malformed FQL", "invalid FQL filter", "contain", "--filter", "hostname", "--yes"),
+		)
 	})
 })

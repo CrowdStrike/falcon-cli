@@ -73,6 +73,7 @@ var scopeRequirements = map[string]string{ //nolint:gosec // G101: maps operatio
 	"CombinedDevicesByFilter": "Hosts: Read",
 	"PostDeviceDetailsV2":     "Hosts: Read",
 	"QueryDevicesByFilter":    "Hosts: Read",
+	"PerformActionV2":         "Hosts: Write",
 	// User management
 	"QueryUserV1":        "User Management: Read",
 	"RetrieveUsersGETV1": "User Management: Read",

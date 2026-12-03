@@ -54,18 +54,21 @@ These commands were under `falcon fcs` before; that group has been removed. Drop
 
 | Command | Description |
 |---------|-------------|
-| `falcon hosts` | Query Falcon sensor hosts |
+| `falcon hosts` | Query and contain Falcon sensor hosts |
 | `falcon maintenance-token get` | Reveal sensor maintenance (uninstall) tokens |
 | `falcon users` | Manage Falcon users and their roles |
 
 ## Hosts (`hosts`) subcommands
 
-Requires the **Hosts: Read** API scope.
+`list` and `get` require the **Hosts: Read** API scope; `contain` and
+`uncontain` also require **Hosts: Write**.
 
 | Subcommand | Description |
 |------------|-------------|
 | `hosts list` | List hosts matching an FQL filter |
 | `hosts get <device-id>...` | Describe one or more hosts by device ID |
+| `hosts contain <device-id>... \| --filter <fql>` | Network contain hosts |
+| `hosts uncontain <device-id>... \| --filter <fql>` | Lift network containment from hosts |
 
 `hosts list` flags:
 
@@ -96,6 +99,45 @@ falcon hosts list --filter "platform_name:'Linux'" --limit 500 --offset <token>
 ```
 
 `hosts get` reports device IDs that were not found on stderr.
+
+### Network containment
+
+`hosts contain` cuts hosts off the network except for the CrowdStrike cloud
+and the IPs allowed by their containment policy. `hosts uncontain` lifts it.
+Select hosts with device IDs **or** `--filter`, not both. A filter is resolved
+with the same query as `hosts list`, paging through every match.
+
+```
+  -y, --yes             Skip the confirmation prompt
+      --dry-run         List the hosts that would be affected without changing them
+      --filter string   FQL filter selecting the hosts (instead of device IDs)
+```
+
+Both subcommands also accept `--output` and the table flags.
+
+**Confirmation.** Before changing anything, the command prints the number of
+matched hosts and the first five hostnames to stderr, then asks
+`Contain N hosts? [y/N]`. With `--yes` it skips the prompt. When it cannot
+prompt (stdin or stdout is not a terminal, or `FALCON_DISABLE_PROMPT=true`) it
+refuses to run unless you pass `--yes`. `--dry-run` never calls the action
+API.
+
+**Results.** Requests go to the API in batches of 100 hosts. The output has
+one row per host with `device_id`, `hostname`, `status` (before the action),
+`result` (`accepted`, `failed`, `skipped`, or `dry run`) and `error`. Device
+IDs with no host record are `skipped`. If any host is not accepted, the command
+exits non-zero with a summary such as `contain: 3 of 4 hosts accepted, 1 not
+changed`. An accepted request takes effect when the sensor next checks in; the
+host status moves to `containment_pending` and then `contained`.
+
+```bash
+# Preview, then contain, every host with a tag
+falcon hosts contain --filter "tags:'FalconGroupingTags/compromised'" --dry-run
+falcon hosts contain --filter "tags:'FalconGroupingTags/compromised'" --yes
+
+# Lift containment from one host, with a prompt
+falcon hosts uncontain <device-id>
+```
 
 ## User management (`users`) subcommands
 
@@ -320,6 +362,9 @@ falcon hosts list --filter "platform_name:'Windows'+status:'normal'"
 
 # Describe a host as JSON
 falcon hosts get <device-id> --output json
+
+# Network contain a host (asks for confirmation)
+falcon hosts contain <device-id>
 
 # Check API client permissions
 falcon doctor
