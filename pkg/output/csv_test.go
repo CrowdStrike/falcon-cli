@@ -22,6 +22,7 @@ package output
 
 import (
 	"bytes"
+	"encoding/csv"
 	"errors"
 	"strings"
 	"testing"
@@ -74,6 +75,22 @@ func TestCSVPrinter(t *testing.T) {
 			name: "embedded newline is quoted",
 			data: []*csvItem{{ID: "a1", Name: "line1\nline2", Note: ""}},
 			want: "ID,NAME,NOTE\na1,\"line1\nline2\",\n",
+		},
+		{
+			name: "lone carriage return is quoted",
+			data: []*csvItem{{ID: "a1", Name: "line1\rline2", Note: ""}},
+			want: "ID,NAME,NOTE\na1,\"line1\rline2\",\n",
+		},
+		{
+			name: "CRLF in value is quoted and written as-is",
+			data: []*csvItem{{ID: "a1", Name: "line1\r\nline2", Note: ""}},
+			want: "ID,NAME,NOTE\na1,\"line1\r\nline2\",\n",
+		},
+		{
+			name: "single empty column is written as quoted empty field",
+			data: []*csvItem{{ID: "a1", Note: ""}, {ID: "a2", Note: "x"}},
+			opts: &TableOptions{Columns: []string{"note"}},
+			want: "NOTE\n\"\"\nx\n",
 		},
 		{
 			name: "unicode passes through",
@@ -136,6 +153,75 @@ func TestCSVPrinter(t *testing.T) {
 				t.Errorf("got:\n%q\nwant:\n%q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestCSVPrinter_RoundTrip parses the output back with csv.Reader and checks
+// that every value survives, covering escaping beyond exact string matches.
+func TestCSVPrinter_RoundTrip(t *testing.T) {
+	t.Parallel()
+
+	values := []string{
+		"", "plain", "smith, john", `say "hi"`, `"`, `""`, ",", " leading space",
+		"trailing space ", "\ttab", "line1\nline2", "line1\rline2", "line1\r\nline2",
+		"東京", "✅ café", "=1+1", `\.`,
+	}
+
+	tests := []struct {
+		name    string
+		columns []string
+		row     func(v string) *csvItem
+	}{
+		{name: "all columns", row: func(v string) *csvItem { return &csvItem{ID: "id", Name: v, Note: v} }},
+		{name: "single column", columns: []string{"note"}, row: func(v string) *csvItem { return &csvItem{Note: v} }},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			items := make([]*csvItem, len(values))
+			for i, v := range values {
+				items[i] = tt.row(v)
+			}
+
+			var buf bytes.Buffer
+			opts := &TableOptions{Columns: tt.columns, NoHeaders: true}
+			if err := NewPrinter(FormatCSV, csvItemDef, opts).Print(&buf, items); err != nil {
+				t.Fatalf("Print: %v", err)
+			}
+
+			records, err := csv.NewReader(&buf).ReadAll()
+			if err != nil {
+				t.Fatalf("ReadAll: %v", err)
+			}
+			if len(records) != len(values) {
+				t.Fatalf("got %d records, want %d: %q", len(records), len(values), records)
+			}
+			for i, v := range values {
+				// csv.Reader normalises \r\n inside quoted fields to \n.
+				want := strings.ReplaceAll(v, "\r\n", "\n")
+				if got := records[i][len(records[i])-1]; got != want {
+					t.Errorf("record %d: got %q, want %q", i, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestCSVPrinter_UnknownColumns(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	opts := &TableOptions{Columns: []string{"bogus", "nope"}}
+	err := NewPrinter(FormatCSV, csvItemDef, opts).Print(&buf, []*csvItem{{ID: "a1"}})
+	if !errors.Is(err, ErrUnknownColumns) {
+		t.Fatalf("got error %v, want ErrUnknownColumns", err)
+	}
+	if want := "valid columns: id, name, note"; !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q does not contain %q", err, want)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("expected no output, got %q", buf.String())
 	}
 }
 

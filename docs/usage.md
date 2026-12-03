@@ -101,13 +101,15 @@ Most `fcs` list and get commands accept `--output` (default `table`):
 | `json` | Full API objects as an indented JSON array |
 | `jsonl` | One JSON object per line, for piping to `jq` |
 | `toon` | Token-Oriented Object Notation, a compact encoding of the JSON output |
-| `csv` | RFC 4180 CSV with the same columns as `table` |
+| `csv` | CSV with RFC 4180-style quoting and the same columns as `table` |
 
-The `csv` format writes a header row followed by one row per item. Values that
-contain commas, double quotes, or line breaks are quoted. Values are never
-truncated, so `--max-col-width` and `--no-truncate` have no effect. `--columns`
-and `--no-headers` apply to CSV as they do to the table. An empty result prints
-only the header row. The `fcs doctor` command does not support `csv`.
+The `csv` format writes a header row followed by one row per item, with LF
+line endings. Values that contain commas, double quotes, or line breaks are
+quoted. Values are never truncated, so `--max-col-width` and `--no-truncate`
+have no effect. `--columns` and `--no-headers` apply to CSV as they do to the
+table; with `--output csv`, a `--columns` list that matches no column is an
+error that lists the valid names. An empty result prints only the header row.
+The `fcs doctor` command does not support `csv`.
 
 ```bash
 falcon fcs iom list --output csv > iom.csv
@@ -119,6 +121,11 @@ falcon fcs assets list --output csv --columns id,name,provider --no-headers
 > file is opened in a spreadsheet application. Treat CSV exported from tenant
 > data as untrusted input, and import it as text when you open it in a
 > spreadsheet.
+
+> **Note:** CSV output is UTF-8 without a byte order mark. Excel on Windows
+> may show non-ASCII characters incorrectly when the file is opened by
+> double-click. Use **Data > From Text/CSV** and choose UTF-8 (65001) as the
+> file origin instead.
 
 ## Authentication
 

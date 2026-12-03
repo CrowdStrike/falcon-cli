@@ -26,15 +26,21 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"strings"
 )
 
 // ErrNoTableDefinition is returned when a format that renders columns (such
 // as CSV) is requested from a command that has no TableDefinition.
 var ErrNoTableDefinition = errors.New("this command does not support column-based output")
 
-// csvPrinter writes one RFC 4180 record per item using the TableDefinition
-// headers and RowFunc. Values are written in full: the truncation and width
-// options of the table format are ignored. Columns and NoHeaders are honoured.
+// ErrUnknownColumns is returned by the CSV printer when --columns names no
+// known column, so a typo fails loudly instead of producing an empty file.
+var ErrUnknownColumns = errors.New("no known columns selected")
+
+// csvPrinter writes one record per item using the TableDefinition headers and
+// RowFunc, with RFC 4180-style quoting and LF line endings. Values are written
+// in full: the truncation and width options of the table format are ignored.
+// Columns and NoHeaders are honoured.
 type csvPrinter struct {
 	def  *TableDefinition
 	opts *TableOptions
@@ -47,7 +53,12 @@ func (p *csvPrinter) Print(w io.Writer, data any) error {
 
 	activeIdx := columnIndices(p.def.Headers, p.opts.Columns)
 	if len(activeIdx) == 0 {
-		return nil
+		valid := make([]string, len(p.def.Headers))
+		for i, h := range p.def.Headers {
+			valid[i] = strings.ToLower(h)
+		}
+		return fmt.Errorf("--columns %s: %w (valid columns: %s)",
+			strings.Join(p.opts.Columns, ","), ErrUnknownColumns, strings.Join(valid, ", "))
 	}
 
 	cw := csv.NewWriter(w)
@@ -58,6 +69,17 @@ func (p *csvPrinter) Print(w io.Writer, data any) error {
 			if i < len(cols) {
 				record[j] = cols[i]
 			}
+		}
+		// csv.Writer renders a lone empty field as a blank line, which
+		// readers (including csv.Reader) skip, dropping the row. Write an
+		// explicit empty quoted field instead.
+		if len(record) == 1 && record[0] == "" {
+			cw.Flush()
+			if err := cw.Error(); err != nil {
+				return err
+			}
+			_, err := io.WriteString(w, `""`+"\n")
+			return err
 		}
 		return cw.Write(record)
 	}
