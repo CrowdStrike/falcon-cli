@@ -13,6 +13,7 @@ falcon <command> <subcommand> [flags]
 | `falcon auth` | Authenticate with the CrowdStrike Falcon API |
 | `falcon auth config` | Configure API credentials |
 | `falcon fcs` | Manage Falcon Cloud Security resources |
+| `falcon hosts` | Query Falcon sensor hosts |
 | `falcon users` | Manage Falcon users and their roles |
 | `falcon version` | Display the CLI version |
 
@@ -31,6 +32,45 @@ falcon <command> <subcommand> [flags]
 | `fcs vulnerabilities list` | List vulnerabilities |
 | `fcs iac list` | List IaC scan results |
 | `fcs doctor` | Check API client permissions |
+
+## Hosts (`hosts`) subcommands
+
+Requires the **Hosts: Read** API scope.
+
+| Subcommand | Description |
+|------------|-------------|
+| `hosts list` | List hosts matching an FQL filter |
+| `hosts get <device-id>...` | Describe one or more hosts by device ID |
+
+`hosts list` flags:
+
+```
+      --filter string   FQL filter (e.g. "platform_name:'Windows'+status:'normal'")
+      --sort string     Server-side sort (e.g. "hostname.asc", "last_seen.desc")
+      --limit int       Hosts per page, 1-10000 (default 100)
+      --offset string   Page token from a previous call
+```
+
+Both subcommands also accept `--output table|json|jsonl|toon|csv`, the table
+flags (`--columns`, `--no-headers`, `--no-truncate`, `--max-col-width`), and
+`hosts list` accepts the client-side `--grep` and `--sort-by` flags. Table
+columns are `device_id`, `hostname`, `platform`, `os_version`, `status`,
+`last_seen`, `agent_version`, `local_ip`, `tags` (count) and `groups` (count).
+JSON output contains the full device records.
+
+**Paging.** `hosts list` pages with an opaque token, not a numeric offset. When
+more results exist, the token for the next page is printed to **stderr**, so
+stdout stays valid JSON. Pass it back with `--offset` and keep `--filter` and
+`--sort` unchanged. Tokens expire after about two minutes.
+
+```bash
+falcon hosts list --filter "platform_name:'Linux'" --limit 500
+# stderr: Fetched 500 of 1342 matching hosts. Next page token (expires after 2 minutes):
+#           --offset <token>
+falcon hosts list --filter "platform_name:'Linux'" --limit 500 --offset <token>
+```
+
+`hosts get` reports device IDs that were not found on stderr.
 
 ## User management (`users`) subcommands
 
@@ -118,7 +158,7 @@ The CLI retries a request that gets HTTP 429 (rate limited), a 5xx error, or a n
 
 ## Output Formats
 
-Most `fcs` and `users` list and get commands accept `--output` (default `table`):
+Most `fcs`, `hosts` and `users` list and get commands accept `--output` (default `table`):
 
 | Format | Description |
 |--------|-------------|
@@ -193,6 +233,12 @@ falcon fcs kubernetes clusters
 
 # Check compliance frameworks
 falcon fcs compliance frameworks
+
+# List online Windows hosts
+falcon hosts list --filter "platform_name:'Windows'+status:'normal'"
+
+# Describe a host as JSON
+falcon hosts get <device-id> --output json
 
 # Check API client permissions
 falcon fcs doctor

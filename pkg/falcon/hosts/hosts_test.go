@@ -1,0 +1,181 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package hosts_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
+)
+
+const (
+	combinedPath = "/devices/combined/devices/v1"
+	detailsPath  = "/devices/entities/devices/v2"
+)
+
+var forbidden = map[string]any{"errors": []map[string]any{{"code": 403, "message": "denied"}}}
+
+func TestList(t *testing.T) {
+	t.Parallel()
+	var gotQuery string
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != combinedPath {
+			http.NotFound(w, r)
+			return
+		}
+		gotQuery = r.URL.RawQuery
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+			"meta":      map[string]any{"pagination": map[string]any{"next": "tok2", "total": 7}},
+			"resources": []map[string]any{{"device_id": "a"}, {"device_id": "b"}},
+		})
+	}))
+
+	got, err := hosts.List(t.Context(), c, hosts.ListParams{Filter: "platform_name:'Linux'", Sort: "hostname.asc", Limit: 2, Offset: "tok1"})
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(got.Devices) != 2 || *got.Devices[0].DeviceID != "a" || *got.Devices[1].DeviceID != "b" {
+		t.Errorf("List().Devices = %v, want devices a, b", got.Devices)
+	}
+	if got.Next != "tok2" || got.Total != 7 {
+		t.Errorf("List() Next, Total = %q, %d, want tok2, 7", got.Next, got.Total)
+	}
+	for _, want := range []string{"limit=2", "offset=tok1", "filter=platform_name", "sort=hostname.asc"} {
+		if !strings.Contains(gotQuery, want) {
+			t.Errorf("query %q missing %q", gotQuery, want)
+		}
+	}
+}
+
+func TestList_EmptyPage(t *testing.T) {
+	t.Parallel()
+	var gotQuery string
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.RawQuery
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": nil})
+	}))
+
+	got, err := hosts.List(t.Context(), c, hosts.ListParams{Limit: 10})
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if got.Devices == nil || len(got.Devices) != 0 || got.Next != "" {
+		t.Errorf("List() = %#v, want an empty non-nil page with no next token", got)
+	}
+	for _, unwanted := range []string{"offset=", "filter=", "sort="} {
+		if strings.Contains(gotQuery, unwanted) {
+			t.Errorf("query %q has %q, want it omitted when empty", gotQuery, unwanted)
+		}
+	}
+}
+
+func TestList_APIError(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusForbidden, forbidden)
+	}))
+
+	_, err := hosts.List(t.Context(), c, hosts.ListParams{Limit: 10})
+	if err == nil || !strings.Contains(err.Error(), "Hosts: Read") {
+		t.Errorf("List() error = %v, want the Hosts: Read scope hint", err)
+	}
+}
+
+func TestGet(t *testing.T) {
+	t.Parallel()
+	var gotIDs []string
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != detailsPath {
+			http.NotFound(w, r)
+			return
+		}
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		var body struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatalf("decode body %q: %v", raw, err)
+		}
+		gotIDs = body.IDs
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"device_id": "a"}}})
+	}))
+
+	got, err := hosts.Get(t.Context(), c, []string{"a", "missing"})
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if len(got) != 1 || *got[0].DeviceID != "a" {
+		t.Errorf("Get() = %v, want device a", got)
+	}
+	if strings.Join(gotIDs, ",") != "a,missing" {
+		t.Errorf("request ids = %v, want [a missing]", gotIDs)
+	}
+}
+
+func TestGet_ChunksLargeRequests(t *testing.T) {
+	t.Parallel()
+	var batchSizes []int
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			IDs []string `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		batchSizes = append(batchSizes, len(body.IDs))
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{}})
+	}))
+
+	ids := make([]string, 5001)
+	for i := range ids {
+		ids[i] = "id"
+	}
+	got, err := hosts.Get(t.Context(), c, ids)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if got == nil {
+		t.Error("Get() = nil, want an empty non-nil slice")
+	}
+	if len(batchSizes) != 2 || batchSizes[0] != 5000 || batchSizes[1] != 1 {
+		t.Errorf("batch sizes = %v, want [5000 1]", batchSizes)
+	}
+}
+
+func TestGet_APIError(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusForbidden, forbidden)
+	}))
+
+	_, err := hosts.Get(t.Context(), c, []string{"a"})
+	if err == nil || !strings.Contains(err.Error(), "PostDeviceDetailsV2") {
+		t.Errorf("Get() error = %v, want it to name PostDeviceDetailsV2", err)
+	}
+}
