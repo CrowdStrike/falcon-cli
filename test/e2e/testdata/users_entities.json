@@ -1,0 +1,27 @@
+{
+  "meta": {"query_time": 0.01, "trace_id": "t-users-entities"},
+  "resources": [
+    {
+      "uuid": "aaaaaaaa-1111-4000-8000-000000000001",
+      "uid": "alice@example.com",
+      "first_name": "Alice",
+      "last_name": "Analyst",
+      "cid": "0123456789abcdef0123456789abcdef",
+      "status": "active",
+      "created_at": "2026-01-15T10:00:00Z",
+      "last_login_at": "2026-11-30T08:30:00Z",
+      "factors": []
+    },
+    {
+      "uuid": "bbbbbbbb-2222-4000-8000-000000000002",
+      "uid": "bob@example.com",
+      "first_name": "Bob",
+      "last_name": "Builder",
+      "cid": "0123456789abcdef0123456789abcdef",
+      "status": "pending",
+      "created_at": "2026-02-20T12:00:00Z",
+      "factors": []
+    }
+  ],
+  "errors": []
+}

@@ -13,6 +13,7 @@ falcon <command> <subcommand> [flags]
 | `falcon auth` | Authenticate with the CrowdStrike Falcon API |
 | `falcon auth config` | Configure API credentials |
 | `falcon fcs` | Manage Falcon Cloud Security resources |
+| `falcon users` | Manage Falcon users and their roles |
 | `falcon version` | Display the CLI version |
 
 ## Falcon Cloud Security (`fcs`) subcommands
@@ -30,6 +31,30 @@ falcon <command> <subcommand> [flags]
 | `fcs vulnerabilities list` | List vulnerabilities |
 | `fcs iac list` | List IaC scan results |
 | `fcs doctor` | Check API client permissions |
+
+## User management (`users`) subcommands
+
+| Subcommand | Description |
+|------------|-------------|
+| `users list` | List users (`--filter`, `--sort`, `--limit`, `--offset`, standard output flags) |
+| `users get <uuid\|email>...` | Get users by UUID or email |
+| `users create --email --first-name --last-name [--role ...]` | Create a user and optionally grant roles |
+| `users delete <uuid\|email>... [--yes]` | Permanently delete users |
+| `users roles list` | List roles available in the customer account |
+| `users roles grant <uuid\|email> <role-id>...` | Grant roles to a user |
+| `users roles revoke <uuid\|email> <role-id>...` | Revoke roles from a user |
+
+Wherever a user is expected you can pass the user's UUID or login email; emails are
+resolved to UUIDs. Every user must exist before anything is changed.
+
+`users delete` asks for confirmation in an interactive terminal. In scripts, or when
+`FALCON_DISABLE_PROMPT=true`, it refuses to run unless `--yes` (`-y`) is given.
+
+Role grants apply to the CID from `--cid` / `FALCON_CID` when set, otherwise to the
+user's home CID.
+
+Required API scopes: **User Management: Read** for `list`, `get`, and `roles list`;
+**User Management: Write** for `create`, `delete`, `roles grant`, and `roles revoke`.
 
 ## Global Flags
 
@@ -93,7 +118,7 @@ The CLI retries a request that gets HTTP 429 (rate limited), a 5xx error, or a n
 
 ## Output Formats
 
-Most `fcs` list and get commands accept `--output` (default `table`):
+Most `fcs` and `users` list and get commands accept `--output` (default `table`):
 
 | Format | Description |
 |--------|-------------|
@@ -171,4 +196,11 @@ falcon fcs compliance frameworks
 
 # Check API client permissions
 falcon fcs doctor
+
+# Create a user with a role, then look them up by email
+falcon users create --email jdoe@example.com --first-name Jane --last-name Doe --role falcon_console_guest
+falcon users get jdoe@example.com
+
+# Delete a user from a script
+falcon users delete jdoe@example.com --yes
 ```
