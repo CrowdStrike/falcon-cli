@@ -21,13 +21,12 @@
 package iac
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/iac"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cspg_iacapi"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -93,24 +92,14 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			// The API documents no maximum page size; PageOffset follows the
-			// reported total, so a smaller server-side cap is still paged.
-			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 100, All: opts.all}
-			detections, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIDetectionResponse, int64, error) {
-				p := cspg_iacapi.NewCombinedDetectionsParams().WithContext(ctx)
-				p.Filter = cmdutil.StringPtr(opts.filter)
-				p.Limit = &limit
-				if offset > 0 {
-					p.Offset = &offset
-				}
-				resp, err := falconClient.CspgIacapi.CombinedDetections(p)
-				if err != nil || resp.Payload == nil {
-					return nil, 0, err
-				}
-				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			detections, err := iac.List(cmd.Context(), falconClient, iac.ListParams{
+				Filter: opts.filter,
+				Limit:  opts.limit,
+				Offset: opts.offset,
+				All:    opts.all,
 			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "CombinedDetections")
+				return err
 			}
 
 			resources := output.FilterAndSort(detections, iacTableDef, opts.Client.ToFilterOptions())

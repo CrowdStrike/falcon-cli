@@ -23,10 +23,8 @@ package policies
 import (
 	"fmt"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -51,33 +49,25 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
             # Create a custom rule
             falcon fcs policies rules create --name "My Custom Rule" --description "Checks for X" --provider AWS --domain CSPM --logic "resource.public == true"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			logic := opts.logic
-			if logic == "" {
-				logic = "true"
-			}
-
-			params := cloud_policies.NewCreateRuleMixin0Params()
-			params.Body = &models.CommonCreateRuleRequest{
-				Name:        &opts.name,
-				Description: &opts.description,
-				Provider:    &opts.provider,
-				Domain:      &opts.domain,
-				Logic:       &logic,
-			}
-
-			resp, err := client.CloudPolicies.CreateRuleMixin0(params)
+			rules, err := policies.CreateRule(cmd.Context(), client, policies.CreateRuleParams{
+				Name:        opts.name,
+				Description: opts.description,
+				Provider:    opts.provider,
+				Domain:      opts.domain,
+				Logic:       opts.logic,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create policy rule")
+				return err
 			}
 
-			if resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				rule := resp.Payload.Resources[0]
+			if len(rules) > 0 {
+				rule := rules[0]
 				fmt.Fprintf(f.IOStreams.Out, "Created rule: %s (%s)\n", deref(rule.Name), deref(rule.UUID))
 			}
 			return nil

@@ -25,8 +25,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/imageassessment"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/image_assessment_policies"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -91,23 +91,19 @@ func newCmdPoliciesList(f *factory.Factory) *cobra.Command {
             # Output as JSON
             falcon fcs image-assessment list --output json
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := image_assessment_policies.NewReadPoliciesParams()
-			resp, err := client.ImageAssessmentPolicies.ReadPolicies(params)
+			policies, err := imageassessment.List(cmd.Context(), client)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "list image assessment policies")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), policyTableDef)
-			if resp.Payload == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, policies)
 		},
 	}
 
@@ -128,25 +124,22 @@ func newCmdPoliciesCreate(f *factory.Factory) *cobra.Command {
             # Create a new policy
             falcon fcs image-assessment create --name "Production Images" --description "Policy for prod"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := image_assessment_policies.NewCreatePoliciesParams()
-			params.Body = &models.ModelsCreatePolicyRequest{
-				Name:        &opts.name,
+			created, err := imageassessment.Create(cmd.Context(), client, imageassessment.CreateParams{
+				Name:        opts.name,
 				Description: opts.description,
-			}
-
-			resp, err := client.ImageAssessmentPolicies.CreatePolicies(params)
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create image assessment policy")
+				return err
 			}
 
-			if resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				p := resp.Payload.Resources[0]
+			if len(created) > 0 {
+				p := created[0]
 				fmt.Fprintf(f.IOStreams.Out, "Created image assessment policy: %s (%s)\n", deref(p.Name), deref(p.PolicyID))
 			}
 			return nil
@@ -177,27 +170,25 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
             # Rename a policy
             falcon fcs image-assessment update --id <uuid> --name "New Name"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := image_assessment_policies.NewUpdatePoliciesParams()
-			params.ID = opts.id
-			params.Body = &models.ModelsPatchPolicyRequest{
+			// Every field is sent, flag set or not, as the command always has.
+			updated, err := imageassessment.Update(cmd.Context(), client, imageassessment.UpdateParams{
+				ID:          opts.id,
 				Name:        &opts.name,
 				Description: &opts.description,
-				IsEnabled:   &opts.enabled,
-			}
-
-			resp, err := client.ImageAssessmentPolicies.UpdatePolicies(params)
+				Enabled:     &opts.enabled,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "update image assessment policy")
+				return err
 			}
 
-			if resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				p := resp.Payload.Resources[0]
+			if len(updated) > 0 {
+				p := updated[0]
 				fmt.Fprintf(f.IOStreams.Out, "Updated image assessment policy: %s (%s)\n", deref(p.Name), deref(p.PolicyID))
 			}
 			return nil
@@ -218,18 +209,14 @@ func newCmdPoliciesDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete an image assessment policy",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := image_assessment_policies.NewDeletePolicyParams()
-			params.ID = id
-
-			_, err = client.ImageAssessmentPolicies.DeletePolicy(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete image assessment policy")
+			if err := imageassessment.Delete(cmd.Context(), client, id); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted image assessment policy: %s\n", id)

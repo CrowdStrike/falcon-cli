@@ -26,16 +26,12 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/kubernetes"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/container_detections"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
-
-// containerMaxOffset is the deepest offset+limit the container security
-// combined endpoints accept.
-const containerMaxOffset = 10000
 
 // NewCmdDetections represents the fcs kubernetes detections command.
 func NewCmdDetections(f *factory.Factory) *cobra.Command {
@@ -91,21 +87,17 @@ func runDetectionsList(ctx context.Context, opts *detectionsListOptions) error {
 		return err
 	}
 
-	req := cmdutil.PageRequest{Offset: opts.Offset, Limit: opts.Limit, MaxLimit: 100, MaxOffset: containerMaxOffset, All: opts.All}
-	resources, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPICombinedDetections, int64, error) {
-		p := container_detections.NewReadCombinedDetectionsParams().WithContext(ctx)
-		p.Limit = &limit
-		p.Offset = &offset
-		p.Filter = cmdutil.StringPtr(opts.Filter)
-		p.Sort = cmdutil.StringPtr(opts.Sort)
-		resp, err := client.ContainerDetections.ReadCombinedDetections(p)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
-		}
-		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	resources, err := kubernetes.ListDetections(ctx, client, kubernetes.DetectionsListParams{
+		ListParams: kubernetes.ListParams{
+			Filter: opts.Filter,
+			Limit:  opts.Limit,
+			Offset: opts.Offset,
+			All:    opts.All,
+		},
+		Sort: opts.Sort,
 	})
 	if err = cmdutil.WarnIfTruncated(opts.Factory.IOStreams.ErrOut, err); err != nil {
-		return cmdutil.HandleAPIError(err, "list container detections")
+		return err
 	}
 
 	def := &output.TableDefinition{

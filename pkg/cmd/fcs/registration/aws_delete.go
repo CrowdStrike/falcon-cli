@@ -25,7 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_aws_registration"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -42,18 +42,14 @@ func NewCmdAWSDelete(f *factory.Factory) *cobra.Command {
             # Delete an AWS account registration
             falcon fcs registration aws delete --ids 123456789012
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_aws_registration.NewCloudRegistrationAwsDeleteAccountParams()
-			params.Ids = ids
-
-			_, _, err = client.CloudAwsRegistration.CloudRegistrationAwsDeleteAccount(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete AWS account registration")
+			if err := registration.DeleteAWSAccounts(cmd.Context(), client, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d AWS account registration(s)\n", len(ids))

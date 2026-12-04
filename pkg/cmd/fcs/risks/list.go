@@ -25,8 +25,9 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/risks"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -93,21 +94,15 @@ func runList(ctx context.Context, opts *listOptions) error {
 		return err
 	}
 
-	req := cmdutil.PageRequest{Offset: opts.Offset, Limit: opts.Limit, MaxLimit: 1000, All: opts.All}
-	resources, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.RisksUnionCloudRisk, int64, error) {
-		p := cloud_security.NewCombinedCloudRisksParams().WithContext(ctx)
-		p.Limit = &limit
-		p.Offset = &offset
-		p.Filter = cmdutil.StringPtr(opts.Filter)
-		p.Sort = cmdutil.StringPtr(opts.Sort)
-		resp, err := client.CloudSecurity.CombinedCloudRisks(p)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
-		}
-		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	resources, err := risks.List(ctx, client, risks.ListParams{
+		Filter: opts.Filter,
+		Sort:   opts.Sort,
+		Limit:  opts.Limit,
+		Offset: opts.Offset,
+		All:    opts.All,
 	})
 	if err != nil {
-		return cmdutil.HandleAPIError(err, "list cloud risks")
+		return err
 	}
 
 	def := &output.TableDefinition{
@@ -118,11 +113,11 @@ func runList(ctx context.Context, opts *listOptions) error {
 				return []string{"", "", "", "", "", ""}
 			}
 			return []string{
-				cmdutil.Deref(r.ID),
-				cmdutil.Deref(r.Severity),
-				cmdutil.Deref(r.RuleName),
-				cmdutil.Deref(r.Provider),
-				cmdutil.Deref(r.Status),
+				falcon.Deref(r.ID),
+				falcon.Deref(r.Severity),
+				falcon.Deref(r.RuleName),
+				falcon.Deref(r.Provider),
+				falcon.Deref(r.Status),
 				cmdutil.FormatDate(r.FirstSeen),
 			}
 		},

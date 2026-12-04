@@ -22,13 +22,11 @@ package registration
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_google_cloud_registration"
-	"github.com/crowdstrike/gofalcon/falcon/client/cspm_registration"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -84,27 +82,22 @@ func newCmdGCPList(f *factory.Factory) *cobra.Command {
 		Use:   "list",
 		Short: "List registered GCP projects",
 		Long:  templates.LongDesc(`List all GCP projects registered with Falcon Cloud Security.`),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cspm_registration.NewGetCSPMGCPAccountParams()
-			params.Limit = &limit
-
-			// Migrating to CloudRegistrationGcpGetEntities changes the output
-			// shape; deferred to a separate change.
-			resp, _, err := client.CspmRegistration.GetCSPMGCPAccount(params) //nolint:staticcheck // SA1019: migration deferred
+			accounts, err := registration.ListGCPAccounts(cmd.Context(), client, limit)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "list GCP registrations")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), gcpAccountTableDef)
-			if resp == nil || resp.Payload == nil {
+			if accounts == nil {
 				return printer.Print(f.IOStreams.Out, nil)
 			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, accounts)
 		},
 	}
 
@@ -128,30 +121,23 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
             # Register a GCP project
             falcon fcs registration gcp create --entity-id <project-number> --infra-project-id <project-id> --deployment-method service_account
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_google_cloud_registration.NewCloudRegistrationGcpCreateRegistrationParams()
-			params.Body = &models.DtoGCPRegistrationCreateRequestExtV1{
-				Resources: []*models.DtoCreateGCPRegistrationRequest{
-					{
-						EntityID:         []string{opts.entityID},
-						InfraProjectID:   &opts.infraProjectID,
-						DeploymentMethod: &opts.deploymentMethod,
-					},
-				},
-			}
-
-			resp, err := client.CloudGoogleCloudRegistration.CloudRegistrationGcpCreateRegistration(params)
+			registrations, err := registration.CreateGCPRegistration(cmd.Context(), client, registration.GCPCreateParams{
+				EntityID:         opts.entityID,
+				InfraProjectID:   opts.infraProjectID,
+				DeploymentMethod: opts.deploymentMethod,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create GCP registration")
+				return err
 			}
 
-			if resp != nil && resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Registered GCP project: %s\n", resp.Payload.Resources[0].InfraProjectID)
+			if len(registrations) > 0 {
+				fmt.Fprintf(f.IOStreams.Out, "Registered GCP project: %s\n", registrations[0].InfraProjectID)
 			}
 			return nil
 		},
@@ -172,19 +158,14 @@ func newCmdGCPDelete(f *factory.Factory) *cobra.Command {
 		Use:   "delete",
 		Short: "Delete GCP registrations",
 		Long:  templates.LongDesc(`Delete one or more GCP registrations from Falcon Cloud Security.`),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			// The GCP delete API takes a single comma-separated string of IDs
-			params := cloud_google_cloud_registration.NewCloudRegistrationGcpDeleteRegistrationParams()
-			params.Ids = strings.Join(ids, ",")
-
-			_, err = client.CloudGoogleCloudRegistration.CloudRegistrationGcpDeleteRegistration(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete GCP registration")
+			if err := registration.DeleteGCPRegistrations(cmd.Context(), client, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d GCP registration(s)\n", len(ids))

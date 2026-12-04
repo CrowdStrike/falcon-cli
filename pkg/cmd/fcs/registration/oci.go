@@ -25,8 +25,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_oci_registration"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -82,23 +82,22 @@ func newCmdOCIList(f *factory.Factory) *cobra.Command {
 		Use:   "list",
 		Short: "List registered OCI tenancies",
 		Long:  templates.LongDesc(`List all OCI tenancies registered with Falcon Cloud Security.`),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_oci_registration.NewCloudSecurityRegistrationOciGetAccountParams()
-			resp, _, _, err := client.CloudOciRegistration.CloudSecurityRegistrationOciGetAccount(params)
+			tenancies, err := registration.ListOCITenancies(cmd.Context(), client)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "list OCI registrations")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), ociAccountTableDef)
-			if resp == nil || resp.Payload == nil {
+			if tenancies == nil {
 				return printer.Print(f.IOStreams.Out, nil)
 			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, tenancies)
 		},
 	}
 
@@ -121,31 +120,23 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
             # Register an OCI tenancy
             falcon fcs registration oci create --tenancy-ocid <ocid> --home-region us-ashburn-1 --user-email admin@example.com
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_oci_registration.NewCloudSecurityRegistrationOciCreateAccountParams()
-			params.Body = &models.DomainOCITenancyCreateRequestExtV1{
-				Resources: []*models.DomainOCITenancyCreateExtV1{
-					{
-						TenancyOcid: &opts.tenancyOcid,
-						HomeRegion:  &opts.homeRegion,
-						UserEmail:   &opts.userEmail,
-						Products:    []*models.DomainCloudOCIProductFeature{},
-					},
-				},
-			}
-
-			resp, _, err := client.CloudOciRegistration.CloudSecurityRegistrationOciCreateAccount(params)
+			tenancies, err := registration.CreateOCITenancy(cmd.Context(), client, registration.OCICreateParams{
+				TenancyOCID: opts.tenancyOcid,
+				HomeRegion:  opts.homeRegion,
+				UserEmail:   opts.userEmail,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create OCI registration")
+				return err
 			}
 
-			if resp != nil && resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				r := resp.Payload.Resources[0]
+			if len(tenancies) > 0 {
+				r := tenancies[0]
 				tenancyOcid := ""
 				if r.TenancyOcid != nil {
 					tenancyOcid = *r.TenancyOcid
@@ -172,18 +163,14 @@ func newCmdOCIDelete(f *factory.Factory) *cobra.Command {
 		Use:   "delete",
 		Short: "Delete OCI registrations",
 		Long:  templates.LongDesc(`Delete one or more OCI tenancy registrations from Falcon Cloud Security.`),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_oci_registration.NewCloudSecurityRegistrationOciDeleteAccountParams()
-			params.Ids = ids
-
-			_, _, err = client.CloudOciRegistration.CloudSecurityRegistrationOciDeleteAccount(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete OCI registration")
+			if err := registration.DeleteOCITenancies(cmd.Context(), client, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d OCI registration(s)\n", len(ids))

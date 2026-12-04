@@ -18,13 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-package cmdutil
+package falcon
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -211,17 +210,6 @@ func FetchBatched[T any](ctx context.Context, ids []string, opts BatchOptions, f
 		return all, nil
 	}
 	return []T{}, nil
-}
-
-// WarnIfTruncated writes a warning to w and returns nil when err is
-// ErrMaxOffset, so a command can still print the results it has. Any other
-// error is returned unchanged.
-func WarnIfTruncated(w io.Writer, err error) error {
-	if !errors.Is(err, ErrMaxOffset) {
-		return err
-	}
-	fmt.Fprintf(w, "warning: results are incomplete: %v; narrow --filter to see the rest\n", err)
-	return nil
 }
 
 // MetaTotal returns the total number of matches from a standard response meta

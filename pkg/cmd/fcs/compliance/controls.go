@@ -21,13 +21,12 @@
 package compliance
 
 import (
-	"context"
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/compliance"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -94,45 +93,26 @@ func newCmdControlsList(f *factory.Factory) *cobra.Command {
             falcon fcs compliance controls list --all --filter "compliance_control_authority:'CIS'"
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ctx := cmd.Context()
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 500, All: opts.all}
-			ids, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
-				p := cloud_policies.NewQueryComplianceControlsParams().WithContext(ctx)
-				p.Limit = &limit
-				p.Offset = &offset
-				p.Filter = cmdutil.StringPtr(opts.filter)
-				p.Sort = cmdutil.StringPtr(opts.sort)
-				resp, err := client.CloudPolicies.QueryComplianceControls(p)
-				if err != nil || resp.Payload == nil {
-					return nil, 0, err
-				}
-				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			resources, err := compliance.ListControls(cmd.Context(), client, compliance.ListControlsParams{
+				Filter: opts.filter,
+				Sort:   opts.sort,
+				Limit:  opts.limit,
+				Offset: opts.offset,
+				All:    opts.all,
 			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "query compliance controls")
+				return err
 			}
 
-			if len(ids) == 0 {
+			// ListControls returns nil when no control IDs matched.
+			if resources == nil {
 				printer := output.NewPrinter(output.Format(opts.output), controlTableDef)
 				return printer.Print(f.IOStreams.Out, nil)
-			}
-
-			resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsControl, error) {
-				p := cloud_policies.NewGetComplianceControlsParams().WithContext(ctx)
-				p.Ids = batch
-				resp, err := client.CloudPolicies.GetComplianceControls(p)
-				if err != nil || resp.Payload == nil {
-					return nil, err
-				}
-				return resp.Payload.Resources, nil
-			})
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "get compliance controls")
 			}
 
 			tableOpts := opts.table.ToOutputTableOptions()
@@ -157,25 +137,19 @@ func newCmdControlsGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Get compliance controls by ID",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewGetComplianceControlsParams()
-			params.Ids = ids
-
-			resp, err := client.CloudPolicies.GetComplianceControls(params)
+			resources, err := compliance.GetControls(cmd.Context(), client, ids)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "get compliance controls")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), controlTableDef)
-			if resp.Payload == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, resources)
 		},
 	}
 
@@ -199,27 +173,23 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
             # Create a control in a framework
             falcon fcs compliance controls create --name "Encryption at rest" --framework-id <uuid> --section-name "Data Protection"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewCreateComplianceControlParams()
-			params.Body = &models.CommonCreateComplianceControlRequest{
-				Name:        &opts.name,
-				Description: &opts.description,
-				FrameworkID: &opts.frameworkID,
-				SectionName: &opts.sectionName,
-			}
-
-			resp, err := client.CloudPolicies.CreateComplianceControl(params)
+			c, err := compliance.CreateControl(cmd.Context(), client, compliance.CreateControlParams{
+				Name:        opts.name,
+				Description: opts.description,
+				FrameworkID: opts.frameworkID,
+				SectionName: opts.sectionName,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create compliance control")
+				return err
 			}
 
-			if resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				c := resp.Payload.Resources[0]
+			if c != nil {
 				fmt.Fprintf(f.IOStreams.Out, "Created compliance control: %s (%s)\n", str(c.Name), str(c.Code))
 			}
 			return nil
@@ -242,18 +212,14 @@ func newCmdControlsDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete compliance controls",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewDeleteComplianceControlParams()
-			params.Ids = ids
-
-			_, err = client.CloudPolicies.DeleteComplianceControl(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete compliance controls")
+			if err := compliance.DeleteControls(cmd.Context(), client, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d compliance control(s)\n", len(ids))

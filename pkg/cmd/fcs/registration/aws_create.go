@@ -23,10 +23,8 @@ package registration
 import (
 	"fmt"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_aws_registration"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -49,29 +47,22 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
             # Register an organization management account
             falcon fcs registration aws create --account-id 123456789012 --account-type organization
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_aws_registration.NewCloudRegistrationAwsCreateAccountParams()
-			params.Body = &models.RestAWSAccountCreateRequestExtv1{
-				Resources: []*models.RestCloudAWSAccountCreateExtV1{
-					{
-						AccountID:   opts.accountID,
-						AccountType: opts.accountType,
-					},
-				},
-			}
-
-			resp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsCreateAccount(params)
+			accounts, err := registration.CreateAWSAccount(cmd.Context(), client, registration.AWSCreateParams{
+				AccountID:   opts.accountID,
+				AccountType: opts.accountType,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create AWS account registration")
+				return err
 			}
 
-			if resp != nil && resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				acct := resp.Payload.Resources[0]
+			if len(accounts) > 0 {
+				acct := accounts[0]
 				fmt.Fprintf(f.IOStreams.Out, "Registered AWS account: %s (%s)\n", acct.AccountID, acct.AccountName)
 			}
 			return nil

@@ -25,8 +25,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/assets"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security_assets"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -88,46 +88,21 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-// maxQueryLimit is the largest page the assets queries endpoint returns.
-const maxQueryLimit = int64(1000)
-
 func runList(ctx context.Context, opts *listOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	// The queries endpoint pages with an after token; --offset only applies
-	// to a single page, as the API accepts one or the other.
-	queryPage := func(ctx context.Context, after string, limit int64) ([]string, string, error) {
-		p := cloud_security_assets.NewCloudSecurityAssetsQueriesParams().WithContext(ctx)
-		p.Limit = &limit
-		p.Filter = cmdutil.StringPtr(opts.Filter)
-		p.Sort = cmdutil.StringPtr(opts.Sort)
-		if opts.All {
-			p.After = cmdutil.StringPtr(after)
-		} else {
-			p.Offset = &opts.Offset
-		}
-		resp, err := client.CloudSecurityAssets.CloudSecurityAssetsQueries(p)
-		if err != nil || resp.Payload == nil {
-			return nil, "", err
-		}
-		var next string
-		if resp.Payload.Meta != nil {
-			next = resp.Payload.Meta.Next
-		}
-		return resp.Payload.Resources, next, nil
-	}
-
-	var ids []string
-	if opts.All {
-		ids, err = cmdutil.PageToken(ctx, cmdutil.ClampLimit(opts.Limit, maxQueryLimit), queryPage)
-	} else {
-		ids, _, err = queryPage(ctx, "", opts.Limit)
-	}
+	resources, err := assets.List(ctx, client, assets.ListParams{
+		Filter: opts.Filter,
+		Sort:   opts.Sort,
+		Limit:  opts.Limit,
+		Offset: opts.Offset,
+		All:    opts.All,
+	})
 	if err != nil {
-		return cmdutil.HandleAPIError(err, "query cloud assets")
+		return err
 	}
 
 	def := &output.TableDefinition{
@@ -148,27 +123,9 @@ func runList(ctx context.Context, opts *listOptions) error {
 		},
 	}
 
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.Output), def, tableOpts)
-
-	if len(ids) == 0 {
-		return printer.Print(opts.Factory.IOStreams.Out, []*models.ResourcesCloudResource{})
-	}
-
-	resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ResourcesCloudResource, error) {
-		p := cloud_security_assets.NewCloudSecurityAssetsEntitiesGetParams().WithContext(ctx)
-		p.Ids = batch
-		resp, err := client.CloudSecurityAssets.CloudSecurityAssetsEntitiesGet(p)
-		if err != nil || resp.Payload == nil {
-			return nil, err
-		}
-		return resp.Payload.Resources, nil
-	})
-	if err != nil {
-		return cmdutil.HandleAPIError(err, "get cloud assets")
-	}
-
 	resources = output.FilterAndSort(resources, def, opts.Client.ToFilterOptions())
 
+	tableOpts := opts.Table.ToOutputTableOptions()
+	printer := output.NewPrinter(output.Format(opts.Output), def, tableOpts)
 	return printer.Print(opts.Factory.IOStreams.Out, resources)
 }

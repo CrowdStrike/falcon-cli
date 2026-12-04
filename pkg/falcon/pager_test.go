@@ -18,16 +18,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-package cmdutil
+package falcon
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -205,33 +203,6 @@ func TestPageOffset(t *testing.T) {
 			}
 			if !slices.Equal(api.calls, tt.wantCalls) {
 				t.Errorf("offsets requested = %v, want %v", api.calls, tt.wantCalls)
-			}
-		})
-	}
-}
-
-func TestWarnIfTruncated(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		err      error
-		wantErr  error
-		wantWarn bool
-	}{
-		{name: "nil", err: nil, wantErr: nil},
-		{name: "truncated", err: fmt.Errorf("%w (10000)", ErrMaxOffset), wantErr: nil, wantWarn: true},
-		{name: "other error passes through", err: errBoom, wantErr: errBoom},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			var buf bytes.Buffer
-			err := WarnIfTruncated(&buf, tt.err)
-			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
-				t.Fatalf("err = %v, want %v", err, tt.wantErr)
-			}
-			if gotWarn := strings.Contains(buf.String(), "incomplete"); gotWarn != tt.wantWarn {
-				t.Errorf("warning written = %v (%q), want %v", gotWarn, buf.String(), tt.wantWarn)
 			}
 		})
 	}

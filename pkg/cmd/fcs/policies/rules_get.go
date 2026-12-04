@@ -23,8 +23,8 @@ package policies
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -45,25 +45,19 @@ func NewCmdRulesGet(f *factory.Factory) *cobra.Command {
             # Get multiple rules
             falcon fcs policies rules get --ids <uuid1>,<uuid2>
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewGetRuleParams()
-			params.Ids = ids
-
-			resp, err := client.CloudPolicies.GetRule(params)
+			rules, err := policies.GetRules(cmd.Context(), client, ids)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "get policy rules")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), ruleTableDef)
-			if resp.Payload == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, rules)
 		},
 	}
 

@@ -1,0 +1,198 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// Package suppression calls the Falcon Cloud Security suppression rule APIs.
+package suppression
+
+import (
+	"context"
+
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/gofalcon/falcon/client"
+	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
+	"github.com/crowdstrike/gofalcon/falcon/models"
+)
+
+// maxQueryLimit is the largest page the suppression rule queries endpoint
+// returns.
+const maxQueryLimit = int64(50)
+
+// ListParams selects the suppression rules List returns.
+type ListParams struct {
+	// Filter is an FQL expression.
+	Filter string
+	// Sort is an FQL sort expression.
+	Sort string
+	// Limit is the page size. With All, 0 means the API maximum.
+	Limit int64
+	// Offset is the first result to fetch.
+	Offset int64
+	// All fetches every page from Offset onwards instead of a single one.
+	All bool
+}
+
+// List returns the suppression rules matching p, in API order. It never
+// returns a nil slice on success.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ApimodelsSuppressionRule, error) {
+	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxQueryLimit, All: p.All}
+	ids, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+		q := cloud_policies.NewQuerySuppressionRulesParams().WithContext(ctx)
+		q.Filter = falcon.StringPtr(p.Filter)
+		q.Sort = falcon.StringPtr(p.Sort)
+		q.Limit = &limit
+		q.Offset = &offset
+		resp, err := c.CloudPolicies.QuerySuppressionRules(q)
+		if err != nil || resp.Payload == nil {
+			return nil, 0, err
+		}
+		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+	})
+	if err != nil {
+		return nil, falcon.HandleAPIError(err, "query suppression rules")
+	}
+	if len(ids) == 0 {
+		return []*models.ApimodelsSuppressionRule{}, nil
+	}
+
+	rules, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsSuppressionRule, error) {
+		return getRules(ctx, c, batch)
+	})
+	if err != nil {
+		return nil, falcon.HandleAPIError(err, "get suppression rules")
+	}
+	if rules == nil {
+		rules = []*models.ApimodelsSuppressionRule{}
+	}
+	return rules, nil
+}
+
+// Get returns the suppression rules with the given IDs in a single request.
+// The result is nil when the API returns no rules.
+func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsSuppressionRule, error) {
+	rules, err := getRules(ctx, c, ids)
+	if err != nil {
+		return nil, falcon.HandleAPIError(err, "get suppression rules")
+	}
+	return rules, nil
+}
+
+func getRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsSuppressionRule, error) {
+	p := cloud_policies.NewGetSuppressionRulesParams().WithContext(ctx)
+	p.Ids = ids
+	resp, err := c.CloudPolicies.GetSuppressionRules(p)
+	if err != nil || resp.Payload == nil {
+		return nil, err
+	}
+	return resp.Payload.Resources, nil
+}
+
+// CreateParams describes the suppression rule Create makes. Every field is
+// sent as given; Description is omitted from the request when empty.
+type CreateParams struct {
+	Name              string
+	Description       string
+	Domain            string
+	Subdomain         string
+	ScopeType         string
+	SuppressionReason string
+	RuleSelectionType string
+}
+
+// Create makes a suppression rule and returns the IDs the API reports for it.
+func Create(ctx context.Context, c *client.CrowdStrikeAPISpecification, p CreateParams) ([]string, error) {
+	params := cloud_policies.NewCreateSuppressionRuleParams().WithContext(ctx)
+	params.Body = &models.SuppressionrulesCreateSuppressionRuleRequest{
+		Name:              &p.Name,
+		Description:       p.Description,
+		Domain:            &p.Domain,
+		Subdomain:         &p.Subdomain,
+		ScopeType:         &p.ScopeType,
+		SuppressionReason: &p.SuppressionReason,
+		RuleSelectionType: &p.RuleSelectionType,
+	}
+
+	resp, err := c.CloudPolicies.CreateSuppressionRule(params)
+	if err != nil {
+		return nil, falcon.HandleAPIError(err, "CreateSuppressionRule")
+	}
+	if resp.Payload == nil {
+		return nil, nil
+	}
+	return resp.Payload.Resources, nil
+}
+
+// UpdateParams describes a change to one suppression rule. A nil field is
+// left unchanged.
+type UpdateParams struct {
+	// ID is the suppression rule to update.
+	ID string
+	// Name is the new name. An empty name is not sent.
+	Name *string
+	// Description is the new description. When nil, the request carries a
+	// null description, as the API model requires the key.
+	Description *string
+	// SuppressionReason is the new reason. An empty reason is not sent.
+	SuppressionReason *string
+	// SuppressionExpirationDate is the new expiration date (YYYY-MM-DD). An
+	// empty date is not sent.
+	SuppressionExpirationDate *string
+}
+
+// Update changes the suppression rule p.ID and returns the updated rule, or
+// nil when the API returns none.
+func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p UpdateParams) (*models.ApimodelsSuppressionRule, error) {
+	body := &models.SuppressionrulesUpdateSuppressionRuleRequest{
+		ID: &p.ID,
+	}
+	if p.Name != nil {
+		body.Name = *p.Name
+	}
+	if p.Description != nil {
+		body.Description = p.Description
+	}
+	if p.SuppressionReason != nil {
+		body.SuppressionReason = *p.SuppressionReason
+	}
+	if p.SuppressionExpirationDate != nil {
+		body.SuppressionExpirationDate = *p.SuppressionExpirationDate
+	}
+
+	params := cloud_policies.NewUpdateSuppressionRuleParams().WithContext(ctx)
+	params.Body = body
+
+	resp, err := c.CloudPolicies.UpdateSuppressionRule(params)
+	if err != nil {
+		return nil, falcon.HandleAPIError(err, "update suppression rule")
+	}
+	if resp.Payload == nil || len(resp.Payload.Resources) == 0 {
+		return nil, nil
+	}
+	return resp.Payload.Resources[0], nil
+}
+
+// Delete removes the suppression rules with the given IDs.
+func Delete(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
+	p := cloud_policies.NewDeleteSuppressionRulesParams().WithContext(ctx)
+	p.Ids = ids
+	if _, err := c.CloudPolicies.DeleteSuppressionRules(p); err != nil {
+		return falcon.HandleAPIError(err, "DeleteSuppressionRules")
+	}
+	return nil
+}

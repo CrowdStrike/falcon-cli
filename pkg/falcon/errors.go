@@ -18,35 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-package cmdutil
+package falcon
 
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/go-openapi/runtime"
 )
-
-// fqlSyntaxRe matches a minimal valid FQL clause: field + operator + value.
-// A bare word like "severity" with no operator is invalid FQL.
-var fqlSyntaxRe = regexp.MustCompile(`[:<>!~]`)
-
-// ValidateFQLFilter returns an error if the filter string looks like malformed FQL
-// (e.g. a bare field name with no operator or value).
-func ValidateFQLFilter(filter string) error {
-	if filter == "" {
-		return nil
-	}
-	if !fqlSyntaxRe.MatchString(filter) {
-		return fmt.Errorf("invalid FQL filter %q — missing operator and value\n"+
-			"  FQL requires field + operator + value, e.g.:\n"+
-			"    --filter \"severity:'high'\"\n"+
-			"    --filter \"severity:'high'+status:'open'\"", filter)
-	}
-	return nil
-}
 
 // scopeRequirements maps gofalcon operation names to the Falcon API scopes they require.
 // Scope names match exactly what is shown in the Falcon console API client editor

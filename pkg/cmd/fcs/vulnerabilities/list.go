@@ -21,14 +21,14 @@
 package vulnerabilities
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/vulnerabilities"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/container_vulnerabilities"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -57,7 +57,7 @@ var vulnTableDef = &output.TableDefinition{
 		if r.RemediationAvailable != nil && *r.RemediationAvailable {
 			remediation = "true"
 		}
-		return []string{cmdutil.Deref(r.CveID), cmdutil.Deref(r.Severity), cvss, images, containers, remediation}
+		return []string{falcon.Deref(r.CveID), falcon.Deref(r.Severity), cvss, images, containers, remediation}
 	},
 }
 
@@ -98,32 +98,19 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			// The container security combined endpoints accept offset+limit up
-			// to 10000.
-			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 100, MaxOffset: 10000, All: opts.all}
-			vulns, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIVulnerabilityCombined, int64, error) {
-				p := container_vulnerabilities.NewReadCombinedVulnerabilitiesParams().WithContext(ctx)
-				p.Filter = cmdutil.StringPtr(opts.filter)
-				p.Limit = &limit
-				if offset > 0 {
-					p.Offset = &offset
-				}
-				resp, err := falconClient.ContainerVulnerabilities.ReadCombinedVulnerabilities(p)
-				if err != nil || resp.Payload == nil {
-					return nil, 0, err
-				}
-				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			vulns, err := vulnerabilities.List(cmd.Context(), falconClient, vulnerabilities.ListParams{
+				Filter: opts.filter,
+				Limit:  opts.limit,
+				Offset: opts.offset,
+				All:    opts.all,
 			})
 			if err = cmdutil.WarnIfTruncated(f.IOStreams.ErrOut, err); err != nil {
-				return cmdutil.HandleAPIError(err, "ReadCombinedVulnerabilities")
+				return err
 			}
 
 			tableOpts := opts.Table.ToOutputTableOptions()
 			printer := output.NewPrinter(output.Format(opts.out), vulnTableDef, tableOpts)
 
-			if vulns == nil {
-				vulns = []*models.ModelsAPIVulnerabilityCombined{}
-			}
 			resources := output.FilterAndSort(vulns, vulnTableDef, opts.Client.ToFilterOptions())
 			return printer.Print(f.IOStreams.Out, resources)
 		},

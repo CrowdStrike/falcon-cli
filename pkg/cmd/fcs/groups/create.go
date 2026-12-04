@@ -22,12 +22,9 @@ package groups
 
 import (
 	"fmt"
-	"strings"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -54,32 +51,18 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := cloud_security.NewCreateCloudGroupExternalParams()
-			p.Body = &models.AssetgroupmanagerV1CreateCloudGroupRequest{
-				Name:         &opts.name,
-				Description:  &opts.description,
-				Environment:  cmdutil.StringPtr(opts.environment),
-				BusinessUnit: cmdutil.StringPtr(opts.businessUnit),
-			}
-
-			resp, err := falconClient.CloudSecurity.CreateCloudGroupExternal(p)
+			ids, err := groups.Create(cmd.Context(), falconClient, groups.CreateParams{
+				Name:         opts.name,
+				Description:  opts.description,
+				Environment:  opts.environment,
+				BusinessUnit: opts.businessUnit,
+			})
 			if err != nil {
-				// The assetgroupmanager error model has Code as string but the API
-				// returns it as int — unmarshal fails before we see the HTTP status.
-				// This most often means the fcs-fga-cloud-groups-external-endpoints
-				// feature flag is disabled for this CID (fails with PermissionDenied).
-				if strings.Contains(err.Error(), "cannot unmarshal") {
-					return fmt.Errorf("CreateCloudGroupExternal: request rejected by the API\n" +
-						"  The /cloud-security/entities/cloud-groups/v1 endpoint is gated by\n" +
-						"  feature flag fcs-fga-cloud-groups-external-endpoints (off by default).\n" +
-						"  Contact your Falcon admin to enable it for this CID.\n" +
-						"  Also ensure your API client has the 'Asset Groups: Write' scope")
-				}
-				return cmdutil.HandleAPIError(err, "CreateCloudGroupExternal")
+				return err
 			}
 
-			if len(resp.Payload.Resources) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Created cloud group: %s\n", resp.Payload.Resources[0])
+			if len(ids) > 0 {
+				fmt.Fprintf(f.IOStreams.Out, "Created cloud group: %s\n", ids[0])
 			}
 			return nil
 		},

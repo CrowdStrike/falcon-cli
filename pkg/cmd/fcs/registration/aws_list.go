@@ -25,9 +25,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_aws_registration"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -79,38 +78,20 @@ func runAWSList(ctx context.Context, opts *awsListOptions) error {
 		return err
 	}
 
-	req := cmdutil.PageRequest{Offset: opts.Offset, Limit: opts.Limit, MaxLimit: 500, All: opts.All}
-	ids, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
-		p := cloud_aws_registration.NewCloudRegistrationAwsQueryAccountsParams().WithContext(ctx)
-		p.Limit = &limit
-		p.Offset = &offset
-		resp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsQueryAccounts(p)
-		if err != nil || resp == nil || resp.Payload == nil {
-			return nil, 0, err
-		}
-		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	resources, err := registration.ListAWSAccounts(ctx, client, registration.AWSListParams{
+		Limit:  opts.Limit,
+		Offset: opts.Offset,
+		All:    opts.All,
 	})
 	if err != nil {
-		return cmdutil.HandleAPIError(err, "query AWS accounts")
+		return err
 	}
 
-	if len(ids) == 0 {
+	// A nil result means the query matched no account IDs; print it without
+	// the table options.
+	if resources == nil {
 		printer := output.NewPrinter(output.Format(opts.Output), awsAccountTableDef)
 		return printer.Print(opts.Factory.IOStreams.Out, nil)
-	}
-
-	// Get full account details
-	resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.DomainCloudAWSAccountV1, error) {
-		p := cloud_aws_registration.NewCloudRegistrationAwsGetAccountsParams().WithContext(ctx)
-		p.Ids = batch
-		resp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsGetAccounts(p)
-		if err != nil || resp == nil || resp.Payload == nil {
-			return nil, err
-		}
-		return resp.Payload.Resources, nil
-	})
-	if err != nil {
-		return cmdutil.HandleAPIError(err, "get AWS accounts")
 	}
 
 	tableOpts := opts.Table.ToOutputTableOptions()
