@@ -353,3 +353,137 @@ func TestPerformAction(t *testing.T) {
 		})
 	}
 }
+
+func TestGet_UnknownIDs(t *testing.T) {
+	t.Parallel()
+
+	invalidID := func(id string) map[string]any {
+		return map[string]any{"code": 400, "message": "invalid device id [" + id + "]"}
+	}
+	noMatch := func(id string) map[string]any {
+		return map[string]any{"code": 404, "message": "No matching device found for ID " + id}
+	}
+	tests := []struct {
+		name    string
+		status  int
+		body    map[string]any
+		raw     string
+		want    []string
+		wantErr string
+	}{
+		{
+			name:   "400 for malformed IDs keeps the hosts that were found",
+			status: http.StatusBadRequest,
+			body: map[string]any{
+				"resources": []map[string]any{{"device_id": "a"}},
+				"errors":    []map[string]any{invalidID("x"), invalidID("y")},
+			},
+			want: []string{"a"},
+		},
+		{
+			name:   "404 for well-formed unknown IDs keeps the hosts that were found",
+			status: http.StatusNotFound,
+			body: map[string]any{
+				"resources": []map[string]any{{"device_id": "a"}},
+				"errors":    []map[string]any{noMatch("x"), noMatch("y")},
+			},
+			want: []string{"a"},
+		},
+		{
+			name:   "404 mixing malformed and well-formed unknown IDs keeps the hosts that were found",
+			status: http.StatusNotFound,
+			body: map[string]any{
+				"resources": []map[string]any{{"device_id": "a"}},
+				"errors":    []map[string]any{invalidID("x"), noMatch("y")},
+			},
+			want: []string{"a"},
+		},
+		{
+			name:   "only unknown IDs is an empty result",
+			status: http.StatusNotFound,
+			body:   map[string]any{"resources": []map[string]any{}, "errors": []map[string]any{noMatch("x")}},
+			want:   []string{},
+		},
+		{
+			name:    "another 400 is an error with the API message",
+			status:  http.StatusBadRequest,
+			body:    map[string]any{"resources": []map[string]any{}, "errors": []map[string]any{{"code": 400, "message": "number of ids over limit of 5000"}}},
+			wantErr: "number of ids over limit of 5000",
+		},
+		{
+			name:    "a 400 mixing unknown IDs and another error is an error",
+			status:  http.StatusBadRequest,
+			body:    map[string]any{"resources": []map[string]any{{"device_id": "a"}}, "errors": []map[string]any{invalidID("x"), {"code": 400, "message": "boom"}}},
+			wantErr: "boom",
+		},
+		{
+			name:    "a 404 mixing unknown IDs and another error is an error",
+			status:  http.StatusNotFound,
+			body:    map[string]any{"resources": []map[string]any{{"device_id": "a"}}, "errors": []map[string]any{noMatch("x"), {"code": 404, "message": "boom"}}},
+			wantErr: "resource not found (HTTP 404)",
+		},
+		{
+			name:    "a 400 with no errors is an error",
+			status:  http.StatusBadRequest,
+			body:    map[string]any{"resources": []map[string]any{{"device_id": "a"}}},
+			wantErr: "bad request (HTTP 400)",
+		},
+		{
+			name:    "a 404 with no errors is an error",
+			status:  http.StatusNotFound,
+			body:    map[string]any{"resources": []map[string]any{{"device_id": "a"}}},
+			wantErr: "resource not found (HTTP 404)",
+		},
+		{
+			name:    "an undecodable 400 is an error",
+			status:  http.StatusBadRequest,
+			raw:     "not json",
+			wantErr: "bad request (HTTP 400)",
+		},
+		{
+			name:    "an undecodable 404 is an error",
+			status:  http.StatusNotFound,
+			raw:     "not json",
+			wantErr: "resource not found (HTTP 404)",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tt.raw != "" {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(tt.status)
+					_, _ = w.Write([]byte(tt.raw))
+					return
+				}
+				falcontest.WriteJSON(t, w, tt.status, tt.body)
+			}))
+
+			got, err := hosts.Get(t.Context(), c, []string{"a", "x", "y"})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Errorf("Get() error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				if err != nil && !strings.Contains(err.Error(), "PostDeviceDetailsV2") {
+					t.Errorf("Get() error = %v, want it to name PostDeviceDetailsV2", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Get() error = %v", err)
+			}
+			if got == nil {
+				t.Fatal("Get() = nil, want a non-nil slice")
+			}
+			ids := make([]string, len(got))
+			for i, d := range got {
+				ids[i] = *d.DeviceID
+			}
+			if strings.Join(ids, ",") != strings.Join(tt.want, ",") {
+				t.Errorf("Get() device IDs = %v, want %v", ids, tt.want)
+			}
+		})
+	}
+}

@@ -139,17 +139,24 @@ func QueryIDs(ctx context.Context, c *client.CrowdStrikeAPISpecification, filter
 
 // Get returns the device records for ids, requesting at most 5,000 IDs at a
 // time. IDs that do not exist are left out of the result, which is never nil.
+//
+// The API answers HTTP 400 or 404 when any requested ID has no host record, but
+// still returns the hosts it found. Get keeps those and drops the unknown IDs;
+// a 400 or 404 for any other reason is returned as an error.
 func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.DeviceapiDeviceSwagger, error) {
 	devices := make([]*models.DeviceapiDeviceSwagger, 0, len(ids))
 	for chunk := range slices.Chunk(ids, maxDetailIDs) {
 		params := hostsapi.NewPostDeviceDetailsV2Params().WithContext(ctx)
 		params.Body = &models.MsaIdsRequest{Ids: chunk}
 
-		resp, err := c.Hosts.PostDeviceDetailsV2(params)
-		if err != nil {
+		resp, err := c.Hosts.PostDeviceDetailsV2(params, withDetailsReader)
+		var detailsErr *detailsError
+		switch {
+		case errors.As(err, &detailsErr) && detailsErr.onlyUnknownIDs():
+			devices = append(devices, detailsErr.Payload.Resources...)
+		case err != nil:
 			return nil, falcon.HandleAPIError(err, "PostDeviceDetailsV2")
-		}
-		if resp.Payload != nil {
+		case resp.Payload != nil:
 			devices = append(devices, resp.Payload.Resources...)
 		}
 	}
