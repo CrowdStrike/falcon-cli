@@ -116,6 +116,21 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			Expect(out).To(ContainSubstring("high"))
 		})
 
+		It("outputs CSV", func() {
+			server := newMockServer([]route{
+				{method: http.MethodGet, prefix: "/cloud-security-evaluations/queries/ioms/v1", fixture: "iom_query.json"},
+				{method: http.MethodGet, prefix: "/cloud-security-evaluations/entities/ioms/v1", fixture: "iom_entities.json"},
+			})
+			defer server.Close()
+			f, stdout := newTestFactory(server)
+
+			out, err := runFCS(f, stdout, "iom", "list", "--limit", "3", "--output", "csv")
+			Expect(err).NotTo(HaveOccurred(), out)
+			Expect(out).To(Equal(
+				"ID,RULE_ID,SEVERITY,RESOURCE_ID,STATUS,CREATED\n" +
+					"iom-001,rule-abc-123,high,arn:aws:s3:::my-bucket,open,2025-06-01\n"))
+		})
+
 		It("rejects bare field name as invalid FQL", func() {
 			server := newMockServer(nil)
 			defer server.Close()

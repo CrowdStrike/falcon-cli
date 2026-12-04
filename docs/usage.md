@@ -91,6 +91,42 @@ With `--all`:
 
 The CLI retries a request that gets HTTP 429 (rate limited), a 5xx error, or a network error, up to 3 attempts in total. It waits about 1 second before the first retry and longer before each later one, up to 10 seconds. On a 429 it waits for the time the API gives in `X-RateLimit-RetryAfter`, also up to 10 seconds. Each request, with its retries, times out after 30 seconds. If the last attempt still fails, the command reports the error.
 
+## Output Formats
+
+Most `fcs` list and get commands accept `--output` (default `table`):
+
+| Format | Description |
+|--------|-------------|
+| `table` | Aligned columns for terminals; long values are truncated (see `--max-col-width`, `--no-truncate`) |
+| `json` | Full API objects as an indented JSON array |
+| `jsonl` | One JSON object per line, for piping to `jq` |
+| `toon` | Token-Oriented Object Notation, a compact encoding of the JSON output |
+| `csv` | CSV with RFC 4180-style quoting and the same columns as `table` |
+
+The `csv` format writes a header row followed by one row per item, with LF
+line endings. Values that contain commas, double quotes, or line breaks are
+quoted. Values are never truncated, so `--max-col-width` and `--no-truncate`
+have no effect. `--columns` and `--no-headers` apply to CSV as they do to the
+table; with `--output csv`, a `--columns` list that matches no column is an
+error that lists the valid names. An empty result prints only the header row.
+The `fcs doctor` command does not support `csv`.
+
+```bash
+falcon fcs iom list --output csv > iom.csv
+falcon fcs assets list --output csv --columns id,name,provider --no-headers
+```
+
+> **Caution:** CSV values are written exactly as returned by the API. A cell
+> that begins with `=`, `+`, `-`, or `@` may be treated as a formula when the
+> file is opened in a spreadsheet application. Treat CSV exported from tenant
+> data as untrusted input, and import it as text when you open it in a
+> spreadsheet.
+
+> **Note:** CSV output is UTF-8 without a byte order mark. Excel on Windows
+> may show non-ASCII characters incorrectly when the file is opened by
+> double-click. Use **Data > From Text/CSV** and choose UTF-8 (65001) as the
+> file origin instead.
+
 ## Authentication
 
 The CLI uses CrowdStrike API credentials (OAuth2 client ID and secret). Configure them interactively:
