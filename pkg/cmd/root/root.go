@@ -26,6 +26,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/internal/version"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/auth"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/fcs"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/hosts"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/users"
 	versionCmd "github.com/crowdstrike/falcon-cli/pkg/cmd/version"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -87,6 +88,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	cmd.AddCommand(versionCmd.NewCmdVersion(f))
 	cmd.AddCommand(auth.NewAuthCmd(f))
 	cmd.AddCommand(fcs.NewFCSCmd(f))
+	cmd.AddCommand(hosts.NewHostsCmd(f))
 	cmd.AddCommand(users.NewUsersCmd(f))
 
 	utils.DisableAuthCheck(cmd)

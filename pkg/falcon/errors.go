@@ -69,6 +69,9 @@ var scopeRequirements = map[string]string{
 	"CombinedImageDetail": "Falcon Container Image: Read",
 	// Vulnerabilities
 	"ReadCombinedVulnerabilities": "Falcon Container Image: Read",
+	// Hosts
+	"CombinedDevicesByFilter": "Hosts: Read",
+	"PostDeviceDetailsV2":     "Hosts: Read",
 	// User management
 	"QueryUserV1":        "User Management: Read",
 	"RetrieveUsersGETV1": "User Management: Read",
