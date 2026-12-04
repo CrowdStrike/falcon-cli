@@ -22,30 +22,23 @@ package fcs
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/doctor"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security_assets"
-	"github.com/crowdstrike/gofalcon/falcon/client/container_images"
-	"github.com/crowdstrike/gofalcon/falcon/client/container_vulnerabilities"
-	"github.com/crowdstrike/gofalcon/falcon/client/cspg_iacapi"
-	"github.com/crowdstrike/gofalcon/falcon/client/kubernetes_protection"
-	"github.com/go-openapi/runtime"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
-type probeStatus string
+type probeStatus = doctor.Status
 
 const (
-	probeOK           probeStatus = "ok"
-	probeAccessDenied probeStatus = "access_denied"
-	probeNotFound     probeStatus = "not_provisioned"
-	probeError        probeStatus = "error"
+	probeOK           = doctor.StatusOK
+	probeAccessDenied = doctor.StatusAccessDenied
+	probeNotFound     = doctor.StatusNotProvisioned
+	probeError        = doctor.StatusError
 )
 
 type probeResult struct {
@@ -55,10 +48,16 @@ type probeResult struct {
 	Detail  string      `json:"detail,omitempty"`
 }
 
-type probeSpec struct {
-	Command string
-	Scope   string
-	fn      func() probeStatus
+// probeLabels names, for each endpoint doctor.Check probes, the fcs commands
+// that depend on it and the API scope they need.
+var probeLabels = map[string]struct{ Command, Scope string }{
+	doctor.OpCloudSecurityAssetsQueries:  {"fcs assets list / risks list / iom list", "CSPM Assessment: Read"},
+	doctor.OpCombinedDetections:          {"fcs iac list", "IaC Security: Read"},
+	doctor.OpQuerySuppressionRules:       {"fcs suppression list / groups list", "CSPM Registration: Read"},
+	doctor.OpQueryComplianceFrameworks:   {"fcs compliance frameworks / rules", "CSPM Registration: Read + Compliance posture feature"},
+	doctor.OpClusterCombined:             {"fcs kubernetes clusters / containers", "Falcon Container Image: Read"},
+	doctor.OpCombinedImageDetail:         {"fcs kubernetes images", "Falcon Container Image: Read"},
+	doctor.OpReadCombinedVulnerabilities: {"fcs vulnerabilities list", "Falcon Container Image: Read"},
 }
 
 // doctorTableDef renders probe results through the shared output package.
@@ -102,7 +101,7 @@ func NewCmdDoctor(f *factory.Factory) *cobra.Command {
 			falcon fcs doctor --output json
 		`),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDoctor(f, outputFmt)
+			return runDoctor(cmd, f, outputFmt)
 		},
 	}
 
@@ -110,7 +109,7 @@ func NewCmdDoctor(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runDoctor(f *factory.Factory, outputFmt string) error {
+func runDoctor(cmd *cobra.Command, f *factory.Factory, outputFmt string) error {
 	cfg, err := f.Config()
 	if err != nil {
 		return err
@@ -121,87 +120,11 @@ func runDoctor(f *factory.Factory, outputFmt string) error {
 		return err
 	}
 
-	one := int64(1)
-
-	probes := []probeSpec{
-		{
-			Command: "fcs assets list / risks list / iom list",
-			Scope:   "CSPM Assessment: Read",
-			fn: func() probeStatus {
-				p := cloud_security_assets.NewCloudSecurityAssetsQueriesParams()
-				p.Limit = &one
-				_, err := falconClient.CloudSecurityAssets.CloudSecurityAssetsQueries(p)
-				return classifyErr(err)
-			},
-		},
-		{
-			Command: "fcs iac list",
-			Scope:   "IaC Security: Read",
-			fn: func() probeStatus {
-				p := cspg_iacapi.NewCombinedDetectionsParams()
-				p.Limit = &one
-				_, err := falconClient.CspgIacapi.CombinedDetections(p)
-				return classifyErr(err)
-			},
-		},
-		{
-			Command: "fcs suppression list / groups list",
-			Scope:   "CSPM Registration: Read",
-			fn: func() probeStatus {
-				p := cloud_policies.NewQuerySuppressionRulesParams()
-				p.Limit = &one
-				_, err := falconClient.CloudPolicies.QuerySuppressionRules(p)
-				return classifyErr(err)
-			},
-		},
-		{
-			Command: "fcs compliance frameworks / rules",
-			Scope:   "CSPM Registration: Read + Compliance posture feature",
-			fn: func() probeStatus {
-				p := cloud_policies.NewQueryComplianceFrameworksParams()
-				p.Limit = &one
-				_, err := falconClient.CloudPolicies.QueryComplianceFrameworks(p)
-				return classifyErr(err)
-			},
-		},
-		{
-			Command: "fcs kubernetes clusters / containers",
-			Scope:   "Falcon Container Image: Read",
-			fn: func() probeStatus {
-				p := kubernetes_protection.NewClusterCombinedParams()
-				p.Limit = &one
-				_, err := falconClient.KubernetesProtection.ClusterCombined(p)
-				return classifyErr(err)
-			},
-		},
-		{
-			Command: "fcs kubernetes images",
-			Scope:   "Falcon Container Image: Read",
-			fn: func() probeStatus {
-				p := container_images.NewCombinedImageDetailParams()
-				p.Limit = &one
-				_, err := falconClient.ContainerImages.CombinedImageDetail(p)
-				return classifyErr(err)
-			},
-		},
-		{
-			Command: "fcs vulnerabilities list",
-			Scope:   "Falcon Container Image: Read",
-			fn: func() probeStatus {
-				p := container_vulnerabilities.NewReadCombinedVulnerabilitiesParams()
-				p.Limit = &one
-				_, err := falconClient.ContainerVulnerabilities.ReadCombinedVulnerabilities(p)
-				return classifyErr(err)
-			},
-		},
-	}
-
-	// Run all probes
-	results := make([]*probeResult, 0, len(probes))
-	for _, p := range probes {
-		status := p.fn()
+	checks := doctor.Check(cmd.Context(), falconClient)
+	results := make([]*probeResult, 0, len(checks))
+	for _, c := range checks {
 		detail := ""
-		switch status {
+		switch c.Status {
 		case probeAccessDenied:
 			detail = "HTTP 403 — add scope or check CWPP product provisioning"
 		case probeNotFound:
@@ -209,10 +132,11 @@ func runDoctor(f *factory.Factory, outputFmt string) error {
 		case probeError:
 			detail = "unexpected error"
 		}
+		label := probeLabels[c.Operation]
 		results = append(results, &probeResult{
-			Command: p.Command,
-			Scope:   p.Scope,
-			Status:  status,
+			Command: label.Command,
+			Scope:   label.Scope,
+			Status:  c.Status,
 			Detail:  detail,
 		})
 	}
@@ -265,22 +189,6 @@ func runDoctor(f *factory.Factory, outputFmt string) error {
 	}
 	fmt.Fprintf(out, "Results: ✅ %d available  ❌ %d access denied  ⚠️  %d not provisioned\n\n", ok, denied, notFound+errCount)
 	return nil
-}
-
-func classifyErr(err error) probeStatus {
-	if err == nil {
-		return probeOK
-	}
-	var apiErr *runtime.APIError
-	if errors.As(err, &apiErr) {
-		switch apiErr.Code {
-		case 403:
-			return probeAccessDenied
-		case 404:
-			return probeNotFound
-		}
-	}
-	return probeError
 }
 
 func printDoctorJSON(f *factory.Factory, results []*probeResult) error {

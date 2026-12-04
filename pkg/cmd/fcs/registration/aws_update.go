@@ -23,10 +23,8 @@ package registration
 import (
 	"fmt"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_aws_registration"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -45,28 +43,21 @@ func NewCmdAWSUpdate(f *factory.Factory) *cobra.Command {
             # Update an AWS account
             falcon fcs registration aws update --account-id 123456789012
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_aws_registration.NewCloudRegistrationAwsUpdateAccountParams()
-			params.Body = &models.RestAWSAccountPatchRequestExtV1{
-				Resources: []*models.RestAWSAccountPatchExtV1{
-					{
-						AccountID: &opts.accountID,
-					},
-				},
-			}
-
-			resp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsUpdateAccount(params)
+			accounts, err := registration.UpdateAWSAccount(cmd.Context(), client, registration.AWSUpdateParams{
+				AccountID: opts.accountID,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "update AWS account registration")
+				return err
 			}
 
-			if resp != nil && resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				acct := resp.Payload.Resources[0]
+			if len(accounts) > 0 {
+				acct := accounts[0]
 				fmt.Fprintf(f.IOStreams.Out, "Updated AWS account: %s\n", acct.AccountID)
 			}
 			return nil

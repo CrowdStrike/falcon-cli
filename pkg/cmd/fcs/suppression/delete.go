@@ -25,7 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -41,18 +41,14 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
             # Delete a suppression rule
             falcon fcs suppression delete --ids <id>
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			p := cloud_policies.NewDeleteSuppressionRulesParams()
-			p.Ids = ids
-
-			_, err = falconClient.CloudPolicies.DeleteSuppressionRules(p)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "DeleteSuppressionRules")
+			if err := suppression.Delete(cmd.Context(), falconClient, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d suppression rule(s)\n", len(ids))

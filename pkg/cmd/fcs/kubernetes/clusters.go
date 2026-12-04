@@ -21,12 +21,10 @@
 package kubernetes
 
 import (
-	"context"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/kubernetes"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/kubernetes_protection"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -71,22 +69,14 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 200, MaxOffset: containerMaxOffset, All: opts.all}
-			clusters, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsCluster, int64, error) {
-				p := kubernetes_protection.NewClusterCombinedParams().WithContext(ctx)
-				p.Filter = cmdutil.StringPtr(opts.filter)
-				p.Limit = &limit
-				if offset > 0 {
-					p.Offset = &offset
-				}
-				resp, err := falconClient.KubernetesProtection.ClusterCombined(p)
-				if err != nil || resp.Payload == nil {
-					return nil, 0, err
-				}
-				return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+			clusters, err := kubernetes.ListClusters(cmd.Context(), falconClient, kubernetes.ListParams{
+				Filter: opts.filter,
+				Limit:  opts.limit,
+				Offset: opts.offset,
+				All:    opts.all,
 			})
 			if err = cmdutil.WarnIfTruncated(f.IOStreams.ErrOut, err); err != nil {
-				return cmdutil.HandleAPIError(err, "ClusterCombined")
+				return err
 			}
 
 			resources := output.FilterAndSort(clusters, clusterTableDef, opts.Client.ToFilterOptions())

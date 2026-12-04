@@ -25,7 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -45,18 +45,14 @@ func NewCmdRulesDelete(f *factory.Factory) *cobra.Command {
             # Delete multiple rules
             falcon fcs policies rules delete --ids <uuid1>,<uuid2>
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewDeleteRuleMixin0Params()
-			params.Ids = ids
-
-			_, err = client.CloudPolicies.DeleteRuleMixin0(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete policy rules")
+			if err := policies.DeleteRules(cmd.Context(), client, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d rule(s)\n", len(ids))

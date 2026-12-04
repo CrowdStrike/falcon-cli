@@ -25,8 +25,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -75,25 +75,19 @@ func newCmdOverridesGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Get rule overrides by ID",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewGetRuleOverrideParams()
-			params.Ids = ids
-
-			resp, err := client.CloudPolicies.GetRuleOverride(params)
+			overrides, err := policies.GetOverrides(cmd.Context(), client, ids)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "get rule overrides")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), overrideTableDef)
-			if resp.Payload == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, overrides)
 		},
 	}
 
@@ -120,34 +114,27 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
             # Disable a rule for a specific account/region
             falcon fcs policies overrides create --rule-id <uuid> --type disable --crn <crn> --target-region us-east-1 --reason "Not applicable" --comment "Dev account" --details "{}"
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewCreateRuleOverrideParams()
-			params.Body = &models.CommonCreateRuleOverrideRequest{
-				Overrides: []*models.CommonSingleCreateRuleOverrideRequest{
-					{
-						RuleID:           &opts.ruleID,
-						OverrideType:     &opts.overrideType,
-						Crn:              &opts.crn,
-						TargetRegion:     &opts.targetRegion,
-						Reason:           &opts.reason,
-						Comment:          &opts.comment,
-						OverridesDetails: &opts.details,
-					},
-				},
-			}
-
-			resp, err := client.CloudPolicies.CreateRuleOverride(params)
+			created, err := policies.CreateOverride(cmd.Context(), client, policies.CreateOverrideParams{
+				RuleID:       opts.ruleID,
+				OverrideType: opts.overrideType,
+				Crn:          opts.crn,
+				TargetRegion: opts.targetRegion,
+				Reason:       opts.reason,
+				Comment:      opts.comment,
+				Details:      opts.details,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create rule override")
+				return err
 			}
 
-			if resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Created rule override: %s\n", resp.Payload.Resources[0])
+			if len(created) > 0 {
+				fmt.Fprintf(f.IOStreams.Out, "Created rule override: %s\n", created[0])
 			}
 			return nil
 		},
@@ -174,18 +161,14 @@ func newCmdOverridesDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete rule overrides",
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewDeleteRuleOverrideParams()
-			params.Ids = ids
-
-			_, _, err = client.CloudPolicies.DeleteRuleOverride(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete rule overrides")
+			if err := policies.DeleteOverrides(cmd.Context(), client, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d rule override(s)\n", len(ids))

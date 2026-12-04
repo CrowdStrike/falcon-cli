@@ -23,10 +23,8 @@ package policies
 import (
 	"fmt"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -57,30 +55,24 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			body := &models.CommonUpdateRuleRequest{
-				UUID: &opts.id,
-			}
-
+			p := policies.UpdateRuleParams{ID: opts.id}
 			if cmd.Flags().Changed("name") {
-				body.Name = opts.name
+				p.Name = &opts.name
 			}
 			if cmd.Flags().Changed("description") {
-				body.Description = opts.description
+				p.Description = &opts.description
 			}
 			if cmd.Flags().Changed("severity") {
-				body.Severity = opts.severity
+				p.Severity = &opts.severity
 			}
 
-			params := cloud_policies.NewUpdateRuleParams()
-			params.Body = body
-
-			resp, err := client.CloudPolicies.UpdateRule(params)
+			rules, err := policies.UpdateRule(cmd.Context(), client, p)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "update policy rule")
+				return err
 			}
 
-			if resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				rule := resp.Payload.Resources[0]
+			if len(rules) > 0 {
+				rule := rules[0]
 				fmt.Fprintf(f.IOStreams.Out, "Updated rule: %s (%s)\n", deref(rule.Name), deref(rule.UUID))
 			}
 			return nil

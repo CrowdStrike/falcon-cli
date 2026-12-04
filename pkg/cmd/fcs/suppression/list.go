@@ -25,9 +25,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -97,45 +96,19 @@ func runList(ctx context.Context, opts *listOptions) error {
 		return err
 	}
 
-	req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 50, All: opts.all}
-	ids, err := cmdutil.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
-		p := cloud_policies.NewQuerySuppressionRulesParams().WithContext(ctx)
-		p.Filter = cmdutil.StringPtr(opts.filter)
-		p.Sort = cmdutil.StringPtr(opts.sort)
-		p.Limit = &limit
-		p.Offset = &offset
-		resp, err := client.CloudPolicies.QuerySuppressionRules(p)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
-		}
-		return resp.Payload.Resources, cmdutil.MetaTotal(resp.Payload.Meta), nil
+	rules, err := suppression.List(ctx, client, suppression.ListParams{
+		Filter: opts.filter,
+		Sort:   opts.sort,
+		Limit:  opts.limit,
+		Offset: opts.offset,
+		All:    opts.all,
 	})
 	if err != nil {
-		return cmdutil.HandleAPIError(err, "query suppression rules")
+		return err
 	}
 
 	tableOpts := opts.Table.ToOutputTableOptions()
 	printer := output.NewPrinter(output.Format(opts.output), suppressionTable, tableOpts)
-	if len(ids) == 0 {
-		return printer.Print(opts.factory.IOStreams.Out, []*models.ApimodelsSuppressionRule{})
-	}
-
-	rules, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsSuppressionRule, error) {
-		p := cloud_policies.NewGetSuppressionRulesParams().WithContext(ctx)
-		p.Ids = batch
-		resp, err := client.CloudPolicies.GetSuppressionRules(p)
-		if err != nil || resp.Payload == nil {
-			return nil, err
-		}
-		return resp.Payload.Resources, nil
-	})
-	if err != nil {
-		return cmdutil.HandleAPIError(err, "get suppression rules")
-	}
-
-	if rules == nil {
-		rules = []*models.ApimodelsSuppressionRule{}
-	}
 	resources := output.FilterAndSort(rules, suppressionTable, opts.Client.ToFilterOptions())
 	return printer.Print(opts.factory.IOStreams.Out, resources)
 }

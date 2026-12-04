@@ -22,12 +22,9 @@ package groups
 
 import (
 	"fmt"
-	"strings"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -55,27 +52,21 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := cloud_security.NewUpdateCloudGroupExternalParams()
-			p.Group = &models.AssetgroupmanagerV1UpdateCloudGroupMessage{
+			// Description, environment and business unit are always sent,
+			// set or not; an empty name is omitted.
+			ids, err := groups.Update(cmd.Context(), falconClient, groups.UpdateParams{
 				ID:           opts.id,
 				Name:         opts.name,
 				Description:  &opts.description,
 				Environment:  &opts.environment,
 				BusinessUnit: &opts.businessUnit,
-			}
-
-			resp, err := falconClient.CloudSecurity.UpdateCloudGroupExternal(p)
+			})
 			if err != nil {
-				if strings.Contains(err.Error(), "cannot unmarshal") {
-					return fmt.Errorf("UpdateCloudGroupExternal: request rejected by the API\n" +
-						"  Feature flag fcs-fga-cloud-groups-external-endpoints may be disabled for this CID.\n" +
-						"  Also ensure your API client has the 'Asset Groups: Write' scope")
-				}
-				return cmdutil.HandleAPIError(err, "UpdateCloudGroupExternal")
+				return err
 			}
 
-			if len(resp.Payload.Resources) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Updated cloud group: %s\n", resp.Payload.Resources[0])
+			if len(ids) > 0 {
+				fmt.Fprintf(f.IOStreams.Out, "Updated cloud group: %s\n", ids[0])
 			}
 			return nil
 		},

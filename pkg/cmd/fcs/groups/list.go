@@ -21,16 +21,10 @@
 package groups
 
 import (
-	"context"
-	"fmt"
-	"strconv"
-	"strings"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -70,41 +64,18 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			// The API documents no maximum page size; PageOffset follows the
-			// reported total, so a smaller server-side cap is still paged.
-			req := cmdutil.PageRequest{Offset: opts.offset, Limit: opts.limit, MaxLimit: 100, All: opts.all}
-			groups, err := cmdutil.PageOffset(cmd.Context(), req, func(ctx context.Context, offset, limit int64) ([]*models.AssetgroupmanagerV1CloudGroup, int64, error) {
-				p := cloud_security.NewListCloudGroupsExternalParams().WithContext(ctx)
-				p.Filter = cmdutil.StringPtr(opts.filter)
-				p.Limit = cmdutil.StringPtr(strconv.FormatInt(limit, 10))
-				if offset > 0 {
-					p.Offset = cmdutil.StringPtr(strconv.FormatInt(offset, 10))
-				}
-				resp, err := falconClient.CloudSecurity.ListCloudGroupsExternal(p)
-				if err != nil || resp.Payload == nil {
-					return nil, 0, err
-				}
-				var total int64
-				if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
-					total = m.Pagination.Total
-				}
-				return resp.Payload.Resources, total, nil
+			resources, err := groups.List(cmd.Context(), falconClient, groups.ListParams{
+				Filter: opts.filter,
+				Limit:  opts.limit,
+				Offset: opts.offset,
+				All:    opts.all,
 			})
 			if err != nil {
-				if strings.Contains(err.Error(), "cannot unmarshal") {
-					return fmt.Errorf("ListCloudGroupsExternal: request rejected by the API\n" +
-						"  Feature flag fcs-fga-cloud-groups-external-endpoints may be disabled for this CID,\n" +
-						"  or the filter expression may be invalid.\n" +
-						"  Also ensure your API client has the 'Asset Groups: Read' scope")
-				}
-				return cmdutil.HandleAPIError(err, "ListCloudGroupsExternal")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(opts.out), groupTableDef)
-			if groups == nil {
-				return printer.Print(f.IOStreams.Out, []*models.AssetgroupmanagerV1CloudGroup{})
-			}
-			return printer.Print(f.IOStreams.Out, groups)
+			return printer.Print(f.IOStreams.Out, resources)
 		},
 	}
 

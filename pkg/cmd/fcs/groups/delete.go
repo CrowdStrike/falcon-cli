@@ -25,7 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -47,12 +47,8 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := cloud_security.NewDeleteCloudGroupsExternalParams()
-			p.Ids = ids
-
-			_, err = falconClient.CloudSecurity.DeleteCloudGroupsExternal(p)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "DeleteCloudGroupsExternal")
+			if err := groups.Delete(cmd.Context(), falconClient, ids); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d cloud group(s)\n", len(ids))

@@ -23,8 +23,8 @@ package registration
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_aws_registration"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -42,25 +42,22 @@ func NewCmdAWSGet(f *factory.Factory) *cobra.Command {
             # Get a specific AWS account
             falcon fcs registration aws get --ids 123456789012
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_aws_registration.NewCloudRegistrationAwsGetAccountsParams()
-			params.Ids = ids
-
-			resp, _, err := client.CloudAwsRegistration.CloudRegistrationAwsGetAccounts(params)
+			accounts, err := registration.GetAWSAccounts(cmd.Context(), client, ids)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "get AWS accounts")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), awsAccountTableDef)
-			if resp == nil || resp.Payload == nil {
+			if accounts == nil {
 				return printer.Print(f.IOStreams.Out, nil)
 			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, accounts)
 		},
 	}
 

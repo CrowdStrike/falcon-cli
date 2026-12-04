@@ -23,10 +23,8 @@ package suppression
 import (
 	"fmt"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -56,24 +54,21 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := cloud_policies.NewCreateSuppressionRuleParams()
-			p.Body = &models.SuppressionrulesCreateSuppressionRuleRequest{
-				Name:              &opts.name,
+			ids, err := suppression.Create(cmd.Context(), falconClient, suppression.CreateParams{
+				Name:              opts.name,
 				Description:       opts.description,
-				Domain:            &opts.domain,
-				Subdomain:         &opts.subdomain,
-				ScopeType:         &opts.scopeType,
-				SuppressionReason: &opts.suppressionReason,
-				RuleSelectionType: &opts.ruleSelectionType,
-			}
-
-			resp, err := falconClient.CloudPolicies.CreateSuppressionRule(p)
+				Domain:            opts.domain,
+				Subdomain:         opts.subdomain,
+				ScopeType:         opts.scopeType,
+				SuppressionReason: opts.suppressionReason,
+				RuleSelectionType: opts.ruleSelectionType,
+			})
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "CreateSuppressionRule")
+				return err
 			}
 
-			if len(resp.Payload.Resources) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Created suppression rule: %s\n", resp.Payload.Resources[0])
+			if len(ids) > 0 {
+				fmt.Fprintf(f.IOStreams.Out, "Created suppression rule: %s\n", ids[0])
 			}
 			return nil
 		},

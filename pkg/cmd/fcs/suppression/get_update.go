@@ -25,9 +25,9 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -45,25 +45,19 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
             # Get a specific suppression rule
             falcon fcs suppression get --ids <id>
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_policies.NewGetSuppressionRulesParams()
-			params.Ids = ids
-
-			resp, err := client.CloudPolicies.GetSuppressionRules(params)
+			rules, err := suppression.Get(cmd.Context(), client, ids)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "get suppression rules")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), suppressionTable)
-			if resp.Payload == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, rules)
 		},
 	}
 
@@ -99,34 +93,27 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			body := &models.SuppressionrulesUpdateSuppressionRuleRequest{
-				ID: &opts.id,
-			}
-
+			p := suppression.UpdateParams{ID: opts.id}
 			if cmd.Flags().Changed("name") {
-				body.Name = opts.name
+				p.Name = &opts.name
 			}
 			if cmd.Flags().Changed("description") {
-				body.Description = &opts.description
+				p.Description = &opts.description
 			}
 			if cmd.Flags().Changed("reason") {
-				body.SuppressionReason = opts.suppressionReason
+				p.SuppressionReason = &opts.suppressionReason
 			}
 			if cmd.Flags().Changed("expiration-date") {
-				body.SuppressionExpirationDate = opts.suppressionExpirationDate
+				p.SuppressionExpirationDate = &opts.suppressionExpirationDate
 			}
 
-			params := cloud_policies.NewUpdateSuppressionRuleParams()
-			params.Body = body
-
-			resp, err := client.CloudPolicies.UpdateSuppressionRule(params)
+			r, err := suppression.Update(cmd.Context(), client, p)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "update suppression rule")
+				return err
 			}
 
-			if resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				r := resp.Payload.Resources[0]
-				fmt.Fprintf(f.IOStreams.Out, "Updated suppression rule: %s (%s)\n", cmdutil.Deref(r.Name), cmdutil.Deref(r.ID))
+			if r != nil {
+				fmt.Fprintf(f.IOStreams.Out, "Updated suppression rule: %s (%s)\n", falcon.Deref(r.Name), falcon.Deref(r.ID))
 			}
 			return nil
 		},

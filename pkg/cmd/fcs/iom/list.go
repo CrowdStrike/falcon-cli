@@ -26,8 +26,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/iom"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security_detections"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -80,13 +80,9 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-// maxQueryLimit is the largest page the IOM queries endpoint returns.
-const maxQueryLimit = int64(1000)
-
 func runList(ctx context.Context, opts *listOptions) error {
-	const maxLimit = int64(100)
-	if !opts.All && opts.Limit > maxLimit {
-		return fmt.Errorf("--limit %d exceeds the maximum of %d for iom list", opts.Limit, maxLimit)
+	if !opts.All && opts.Limit > iom.MaxListLimit {
+		return fmt.Errorf("--limit %d exceeds the maximum of %d for iom list", opts.Limit, iom.MaxListLimit)
 	}
 
 	client, err := opts.Factory.FalconClient()
@@ -94,37 +90,15 @@ func runList(ctx context.Context, opts *listOptions) error {
 		return err
 	}
 
-	// The queries endpoint pages with an after token; --offset only applies
-	// to a single page, as the API accepts one or the other.
-	queryPage := func(ctx context.Context, after string, limit int64) ([]string, string, error) {
-		p := cloud_security_detections.NewCspmEvaluationsIomQueriesParams().WithContext(ctx)
-		p.Limit = &limit
-		p.Filter = cmdutil.StringPtr(opts.Filter)
-		p.Sort = cmdutil.StringPtr(opts.Sort)
-		if opts.All {
-			p.After = cmdutil.StringPtr(after)
-		} else {
-			p.Offset = &opts.Offset
-		}
-		resp, err := client.CloudSecurityDetections.CspmEvaluationsIomQueries(p)
-		if err != nil || resp.Payload == nil {
-			return nil, "", err
-		}
-		var next string
-		if resp.Payload.Meta != nil {
-			next = resp.Payload.Meta.Next
-		}
-		return resp.Payload.Resources, next, nil
-	}
-
-	var ids []string
-	if opts.All {
-		ids, err = cmdutil.PageToken(ctx, cmdutil.ClampLimit(opts.Limit, maxQueryLimit), queryPage)
-	} else {
-		ids, _, err = queryPage(ctx, "", opts.Limit)
-	}
+	resources, err := iom.List(ctx, client, iom.ListParams{
+		Filter: opts.Filter,
+		Sort:   opts.Sort,
+		Limit:  opts.Limit,
+		Offset: opts.Offset,
+		All:    opts.All,
+	})
 	if err != nil {
-		return cmdutil.HandleAPIError(err, "query IOM findings")
+		return err
 	}
 
 	def := &output.TableDefinition{
@@ -154,27 +128,8 @@ func runList(ctx context.Context, opts *listOptions) error {
 		},
 	}
 
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.Output), def, tableOpts)
-
-	if len(ids) == 0 {
-		return printer.Print(opts.Factory.IOStreams.Out, []*models.EvaluationsEvaluation{})
-	}
-
-	resources, err := cmdutil.FetchBatched(ctx, ids, cmdutil.BatchOptions{Size: cmdutil.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.EvaluationsEvaluation, error) {
-		p := cloud_security_detections.NewCspmEvaluationsIomEntitiesParams().WithContext(ctx)
-		p.Ids = batch
-		resp, err := client.CloudSecurityDetections.CspmEvaluationsIomEntities(p)
-		if err != nil || resp.Payload == nil {
-			return nil, err
-		}
-		return resp.Payload.Resources, nil
-	})
-	if err != nil {
-		return cmdutil.HandleAPIError(err, "get IOM findings")
-	}
-
 	resources = output.FilterAndSort(resources, def, opts.Client.ToFilterOptions())
 
+	printer := output.NewPrinter(output.Format(opts.Output), def, opts.Table.ToOutputTableOptions())
 	return printer.Print(opts.Factory.IOStreams.Out, resources)
 }

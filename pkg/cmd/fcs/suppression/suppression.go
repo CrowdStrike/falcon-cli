@@ -21,8 +21,8 @@
 package suppression
 
 import (
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
@@ -79,6 +79,6 @@ var suppressionTable = &output.TableDefinition{
 		if r.CreatedAt != nil {
 			created = r.CreatedAt.String()
 		}
-		return []string{cmdutil.Deref(r.ID), cmdutil.Deref(r.Name), r.Description, status, created}
+		return []string{falcon.Deref(r.ID), falcon.Deref(r.Name), r.Description, status, created}
 	},
 }

@@ -22,19 +22,14 @@ package groups
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
-
-// validValueFields are the fields that have meaningful distinct string values.
-var validValueFields = []string{"environment", "business_unit", "business_impact", "owner"}
 
 func NewCmdValues(f *factory.Factory) *cobra.Command {
 	var field string
@@ -58,16 +53,9 @@ func NewCmdValues(f *factory.Factory) *cobra.Command {
 			falcon fcs groups list --filter "environment:'production'"
 		`),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			valid := false
-			for _, f := range validValueFields {
-				if f == field {
-					valid = true
-					break
-				}
-			}
-			if !valid {
+			if !slices.Contains(groups.ValueFields, field) {
 				return fmt.Errorf("unknown field %q\n  Supported fields: %s\n\n  Example: falcon fcs groups values --field environment",
-					field, strings.Join(validValueFields, ", "))
+					field, strings.Join(groups.ValueFields, ", "))
 			}
 
 			falconClient, err := f.FalconClient()
@@ -75,46 +63,16 @@ func NewCmdValues(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			// Paginate through all groups to collect distinct values.
-			seen := map[string]struct{}{}
-			pageOffset := 0
-			pageLimit := 200
-
-			for {
-				p := cloud_security.NewListCloudGroupsExternalParams()
-				p.Limit = cmdutil.StringPtr(fmt.Sprintf("%d", pageLimit))
-				if pageOffset > 0 {
-					p.Offset = cmdutil.StringPtr(fmt.Sprintf("%d", pageOffset))
-				}
-
-				resp, err := falconClient.CloudSecurity.ListCloudGroupsExternal(p)
-				if err != nil {
-					return cmdutil.HandleAPIError(err, "ListCloudGroupsExternal")
-				}
-
-				for _, g := range resp.Payload.Resources {
-					v := extractField(g, field)
-					if v != "" {
-						seen[v] = struct{}{}
-					}
-				}
-
-				if len(resp.Payload.Resources) < pageLimit {
-					break
-				}
-				pageOffset += len(resp.Payload.Resources)
+			values, err := groups.DistinctValues(cmd.Context(), falconClient, field)
+			if err != nil {
+				return err
 			}
 
-			if len(seen) == 0 {
+			if len(values) == 0 {
 				fmt.Fprintf(f.IOStreams.Out, "No values found for field %q (all groups have it empty).\n", field)
 				return nil
 			}
 
-			values := make([]string, 0, len(seen))
-			for v := range seen {
-				values = append(values, v)
-			}
-			sort.Strings(values)
 			fmt.Fprintf(f.IOStreams.Out, "Valid values for %q:\n", field)
 			for _, v := range values {
 				fmt.Fprintf(f.IOStreams.Out, "  %s\n", v)
@@ -127,20 +85,4 @@ func NewCmdValues(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&field, "field", "", "Field to list values for (environment, business_unit, business_impact, owner)")
 	_ = cmd.MarkFlagRequired("field")
 	return cmd
-}
-
-func extractField(g *models.AssetgroupmanagerV1CloudGroup, field string) string {
-	switch field {
-	case "environment":
-		return g.Environment
-	case "business_unit":
-		return g.BusinessUnit
-	case "business_impact":
-		return g.BusinessImpact
-	case "owner":
-		if len(g.Owners) > 0 {
-			return g.Owners[0]
-		}
-	}
-	return ""
 }

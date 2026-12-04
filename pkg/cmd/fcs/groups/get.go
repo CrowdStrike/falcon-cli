@@ -23,8 +23,8 @@ package groups
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -47,19 +47,13 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			p := cloud_security.NewListCloudGroupsByIDExternalParams()
-			p.Ids = ids
-
-			resp, err := falconClient.CloudSecurity.ListCloudGroupsByIDExternal(p)
+			resources, err := groups.Get(cmd.Context(), falconClient, ids)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "ListCloudGroupsByIDExternal")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), groupTableDef)
-			if resp.Payload == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, resources)
 		},
 	}
 

@@ -21,11 +21,12 @@
 package compliance
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/compliance"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security_compliance"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -87,7 +88,7 @@ func NewCmdRules(f *factory.Factory) *cobra.Command {
 		Long:    rulesLongDesc,
 		Example: rulesExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runRules(opts)
+			return runRules(cmd.Context(), opts)
 		},
 	}
 
@@ -101,47 +102,22 @@ func NewCmdRules(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runRules(opts *rulesOptions) error {
+func runRules(ctx context.Context, opts *rulesOptions) error {
 	client, err := opts.factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	ids := opts.ids
-	if len(ids) == 0 {
-		qp := cloud_policies.NewQueryComplianceControlsParams()
-		qp.Filter = cmdutil.StringPtr(opts.filter)
-		qp.Limit = &opts.limit
-		qr, err := client.CloudPolicies.QueryComplianceControls(qp)
-		if err != nil {
-			return cmdutil.HandleAPIError(err, "query compliance controls")
-		}
-		if qr.Payload != nil {
-			ids = qr.Payload.Resources
-		}
-	}
-
-	if len(ids) == 0 {
-		tableOpts := opts.Table.ToOutputTableOptions()
-		printer := output.NewPrinter(output.Format(opts.output), rulesTable, tableOpts)
-		return printer.Print(opts.factory.IOStreams.Out, []*models.ComplianceRulePostureSummary{})
-	}
-
-	params := cloud_security_compliance.NewCloudComplianceRulePostureSummariesParams()
-	params.Filter = cmdutil.StringPtr(opts.filter)
-	params.Ids = ids
-
-	res, err := client.CloudSecurityCompliance.CloudComplianceRulePostureSummaries(params)
+	resources, err := compliance.RulePostures(ctx, client, compliance.RulePosturesParams{
+		Filter: opts.filter,
+		Limit:  opts.limit,
+		IDs:    opts.ids,
+	})
 	if err != nil {
-		return cmdutil.HandleAPIError(err, "get compliance rule posture summaries")
+		return err
 	}
 
-	if res.Payload == nil {
-		tableOpts := opts.Table.ToOutputTableOptions()
-		printer := output.NewPrinter(output.Format(opts.output), rulesTable, tableOpts)
-		return printer.Print(opts.factory.IOStreams.Out, []*models.ComplianceRulePostureSummary{})
-	}
-	resources := output.FilterAndSort(res.Payload.Resources, rulesTable, opts.Client.ToFilterOptions())
+	resources = output.FilterAndSort(resources, rulesTable, opts.Client.ToFilterOptions())
 	tableOpts := opts.Table.ToOutputTableOptions()
 	printer := output.NewPrinter(output.Format(opts.output), rulesTable, tableOpts)
 	return printer.Print(opts.factory.IOStreams.Out, resources)

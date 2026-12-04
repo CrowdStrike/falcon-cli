@@ -25,9 +25,8 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_azure_registration"
-	"github.com/crowdstrike/gofalcon/falcon/client/cspm_registration"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -83,27 +82,22 @@ func newCmdAzureList(f *factory.Factory) *cobra.Command {
 		Use:   "list",
 		Short: "List registered Azure tenants",
 		Long:  templates.LongDesc(`List all Azure tenants registered with Falcon Cloud Security.`),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cspm_registration.NewGetCSPMAzureAccountParams()
-			params.Limit = &limit
-
-			// The replacement (cloud-security-registration-azure GET) requires a
-			// tenant or registration ID and cannot list all tenants.
-			resp, _, err := client.CspmRegistration.GetCSPMAzureAccount(params) //nolint:staticcheck // SA1019: no list-all replacement yet
+			accounts, err := registration.ListAzureAccounts(cmd.Context(), client, limit)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "list Azure registrations")
+				return err
 			}
 
 			printer := output.NewPrinter(output.Format(out), azureAccountTableDef)
-			if resp == nil || resp.Payload == nil {
+			if accounts == nil {
 				return printer.Print(f.IOStreams.Out, nil)
 			}
-			return printer.Print(f.IOStreams.Out, resp.Payload.Resources)
+			return printer.Print(f.IOStreams.Out, accounts)
 		},
 	}
 
@@ -125,26 +119,19 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
             # Register an Azure tenant
             falcon fcs registration azure create --tenant-id <uuid>
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_azure_registration.NewCloudRegistrationAzureCreateRegistrationParams()
-			params.Body = &models.AzureAzureRegistrationCreateRequestExtV1{
-				Resource: &models.AzureAzureRegistrationCreateInput{
-					TenantID: &opts.tenantID,
-				},
-			}
-
-			resp, err := client.CloudAzureRegistration.CloudRegistrationAzureCreateRegistration(params)
+			registrations, err := registration.CreateAzureRegistration(cmd.Context(), client, opts.tenantID)
 			if err != nil {
-				return cmdutil.HandleAPIError(err, "create Azure registration")
+				return err
 			}
 
-			if resp != nil && resp.Payload != nil && len(resp.Payload.Resources) > 0 {
-				r := resp.Payload.Resources[0]
+			if len(registrations) > 0 {
+				r := registrations[0]
 				tenantID := ""
 				if r.TenantID != nil {
 					tenantID = *r.TenantID
@@ -171,18 +158,14 @@ func newCmdAzureDelete(f *factory.Factory) *cobra.Command {
             # Delete an Azure registration
             falcon fcs registration azure delete --tenant-ids <uuid>
         `),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			params := cloud_azure_registration.NewCloudRegistrationAzureDeleteRegistrationParams()
-			params.TenantIds = tenantIDs
-
-			_, err = client.CloudAzureRegistration.CloudRegistrationAzureDeleteRegistration(params)
-			if err != nil {
-				return cmdutil.HandleAPIError(err, "delete Azure registration")
+			if err := registration.DeleteAzureRegistrations(cmd.Context(), client, tenantIDs); err != nil {
+				return err
 			}
 
 			fmt.Fprintf(f.IOStreams.Out, "Deleted %d Azure registration(s)\n", len(tenantIDs))

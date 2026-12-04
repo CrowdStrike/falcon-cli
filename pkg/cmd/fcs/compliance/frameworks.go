@@ -21,11 +21,12 @@
 package compliance
 
 import (
+	"context"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/compliance"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
-	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security_compliance"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -91,7 +92,7 @@ func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
 		Long:    frameworksLongDesc,
 		Example: frameworksExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFrameworks(opts)
+			return runFrameworks(cmd.Context(), opts)
 		},
 	}
 
@@ -104,47 +105,21 @@ func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runFrameworks(opts *frameworksOptions) error {
+func runFrameworks(ctx context.Context, opts *frameworksOptions) error {
 	client, err := opts.factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	ids := opts.ids
-	if len(ids) == 0 {
-		// Discover available framework IDs automatically
-		qp := cloud_policies.NewQueryComplianceFrameworksParams()
-		qp.Filter = cmdutil.StringPtr(opts.filter)
-		qr, err := client.CloudPolicies.QueryComplianceFrameworks(qp)
-		if err != nil {
-			return cmdutil.HandleAPIError(err, "query compliance frameworks")
-		}
-		if qr.Payload != nil {
-			ids = qr.Payload.Resources
-		}
-	}
-
-	if len(ids) == 0 {
-		tableOpts := opts.Table.ToOutputTableOptions()
-		printer := output.NewPrinter(output.Format(opts.output), frameworksTable, tableOpts)
-		return printer.Print(opts.factory.IOStreams.Out, []*models.ComplianceFrameworkSummary{})
-	}
-
-	params := cloud_security_compliance.NewCloudComplianceFrameworkPostureSummariesParams()
-	params.Filter = cmdutil.StringPtr(opts.filter)
-	params.Ids = ids
-
-	res, err := client.CloudSecurityCompliance.CloudComplianceFrameworkPostureSummaries(params)
+	resources, err := compliance.FrameworkPostures(ctx, client, compliance.FrameworkPosturesParams{
+		Filter: opts.filter,
+		IDs:    opts.ids,
+	})
 	if err != nil {
-		return cmdutil.HandleAPIError(err, "get compliance framework posture summaries")
+		return err
 	}
 
-	if res.Payload == nil {
-		tableOpts := opts.Table.ToOutputTableOptions()
-		printer := output.NewPrinter(output.Format(opts.output), frameworksTable, tableOpts)
-		return printer.Print(opts.factory.IOStreams.Out, []*models.ComplianceFrameworkSummary{})
-	}
-	resources := output.FilterAndSort(res.Payload.Resources, frameworksTable, opts.Client.ToFilterOptions())
+	resources = output.FilterAndSort(resources, frameworksTable, opts.Client.ToFilterOptions())
 	tableOpts := opts.Table.ToOutputTableOptions()
 	printer := output.NewPrinter(output.Format(opts.output), frameworksTable, tableOpts)
 	return printer.Print(opts.factory.IOStreams.Out, resources)
