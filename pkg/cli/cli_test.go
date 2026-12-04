@@ -1,0 +1,247 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package cli
+
+import (
+	"bytes"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/root"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
+	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+)
+
+// seen records what a leaf command observed after initConfig ran.
+type seen struct {
+	clientID   string
+	verbose    bool
+	configFile string
+}
+
+// runLeaf runs `falcon leaf <args>` through the real root command with
+// initConfig as the pre-run hook, and returns what the leaf saw.
+func runLeaf(t *testing.T, args ...string) (seen, error) {
+	t.Helper()
+
+	viper.Reset()
+	config.ConfigFile = ""
+	t.Cleanup(func() {
+		viper.Reset()
+		config.ConfigFile = ""
+	})
+
+	var got seen
+	rootCmd := root.NewCmdRoot(factory.New("test"), "test")
+	rootCmd.SetOut(io.Discard)
+	rootCmd.SetErr(io.Discard)
+	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		return initConfig(cmd)
+	}
+	rootCmd.AddCommand(&cobra.Command{
+		Use: "leaf",
+		RunE: func(_ *cobra.Command, _ []string) error {
+			got = seen{
+				clientID:   viper.GetString(viper.GetString("profile") + ".client_id"),
+				verbose:    viper.GetBool("verbose"),
+				configFile: config.ConfigFile,
+			}
+			return nil
+		},
+	})
+	rootCmd.SetArgs(append([]string{"leaf"}, args...))
+
+	return got, rootCmd.Execute()
+}
+
+// isolateEnv points HOME at an empty directory and clears every FALCON_* var
+// this test reads, so the developer's shell and config file can't leak in.
+func isolateEnv(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	for _, k := range []string{
+		"FALCON_CONFIG", "FALCON_VERBOSE", "FALCON_PROFILE",
+		"FALCON_CLIENT_ID", "FALCON_CLIENT_SECRET", "FALCON_BASE_URL",
+	} {
+		t.Setenv(k, "")
+	}
+	return home
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSetupLogging(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	tests := []struct {
+		name      string
+		verbose   bool
+		wantDebug bool
+	}{
+		{name: "verbose", verbose: true, wantDebug: true},
+		{name: "quiet", verbose: false, wantDebug: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			setupLogging(&buf, tt.verbose)
+
+			slog.Debug("debug-probe")
+			slog.Warn("warn-probe")
+
+			out := buf.String()
+			if got := strings.Contains(out, "debug-probe"); got != tt.wantDebug {
+				t.Errorf("debug message logged = %v, want %v; output:\n%s", got, tt.wantDebug, out)
+			}
+			if !strings.Contains(out, "warn-probe") {
+				t.Errorf("warn message missing; output:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestInitConfig(t *testing.T) {
+	tests := []struct {
+		name string
+		// args are passed to the leaf; "$ALT" and "$MISSING" are replaced
+		// with the alternate and a nonexistent config file path.
+		args    []string
+		env     map[string]string
+		want    seen
+		wantErr bool
+	}{
+		{
+			name: "default file",
+			want: seen{clientID: "from-home", configFile: "$HOME_CFG"},
+		},
+		{
+			name: "config flag",
+			args: []string{"--config", "$ALT"},
+			want: seen{clientID: "from-alt", configFile: "$ALT"},
+		},
+		{
+			name: "config env",
+			env:  map[string]string{"FALCON_CONFIG": "$ALT"},
+			want: seen{clientID: "from-alt", configFile: "$ALT"},
+		},
+		{
+			name: "config flag beats env",
+			args: []string{"--config", "$ALT"},
+			env:  map[string]string{"FALCON_CONFIG": "$MISSING"},
+			want: seen{clientID: "from-alt", configFile: "$ALT"},
+		},
+		{
+			name: "config file without extension",
+			args: []string{"--config", "$NOEXT"},
+			want: seen{clientID: "from-noext", configFile: "$NOEXT"},
+		},
+		{
+			name: "profile from config flag",
+			args: []string{"--config", "$ALT", "--profile", "other"},
+			want: seen{clientID: "from-alt-other", configFile: "$ALT"},
+		},
+		{
+			name:    "missing explicit config file",
+			args:    []string{"--config", "$MISSING"},
+			wantErr: true,
+		},
+		{
+			name: "verbose flag on subcommand",
+			args: []string{"--verbose"},
+			want: seen{clientID: "from-home", configFile: "$HOME_CFG", verbose: true},
+		},
+		{
+			name: "verbose env",
+			env:  map[string]string{"FALCON_VERBOSE": "true"},
+			want: seen{clientID: "from-home", configFile: "$HOME_CFG", verbose: true},
+		},
+		{
+			name: "verbose flag beats env",
+			args: []string{"--verbose=false"},
+			env:  map[string]string{"FALCON_VERBOSE": "true"},
+			want: seen{clientID: "from-home", configFile: "$HOME_CFG"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := isolateEnv(t)
+			dir := t.TempDir()
+			paths := map[string]string{
+				"$HOME_CFG": filepath.Join(home, ".falcon", "config.yaml"),
+				"$ALT":      filepath.Join(dir, "alt.yaml"),
+				"$NOEXT":    filepath.Join(dir, "falconrc"),
+				"$MISSING":  filepath.Join(dir, "missing.yaml"),
+			}
+			writeFile(t, paths["$HOME_CFG"], "default:\n  client_id: from-home\n")
+			writeFile(t, paths["$ALT"], "default:\n  client_id: from-alt\nother:\n  client_id: from-alt-other\n")
+			writeFile(t, paths["$NOEXT"], "default:\n  client_id: from-noext\n")
+
+			expand := func(s string) string {
+				if p, ok := paths[s]; ok {
+					return p
+				}
+				return s
+			}
+			args := make([]string, len(tt.args))
+			for i, a := range tt.args {
+				args[i] = expand(a)
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, expand(v))
+			}
+
+			got, err := runLeaf(t, args...)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("Execute() = nil error, want error; leaf saw %+v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+
+			want := tt.want
+			want.configFile = expand(want.configFile)
+			if got != want {
+				t.Errorf("leaf saw %+v, want %+v", got, want)
+			}
+		})
+	}
+}
