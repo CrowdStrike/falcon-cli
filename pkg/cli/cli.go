@@ -23,10 +23,11 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
-
-	log "github.com/sirupsen/logrus"
 
 	"github.com/MakeNowJust/heredoc"
 	"github.com/crowdstrike/falcon-cli/internal/version"
@@ -57,7 +58,7 @@ func Run() error {
 		}
 
 		if err = viper.GetViper().BindPFlags(cmd.PersistentFlags()); err != nil {
-			log.Fatalf("Error binding flags to viper: %v", err)
+			return fmt.Errorf("binding flags to viper: %w", err)
 		}
 
 		//Do auth check if the command requires authentication
@@ -65,18 +66,7 @@ func Run() error {
 			return errors.New(authHelp())
 		}
 
-		formatter := &log.TextFormatter{}
-		formatter.TimestampFormat = "2006-01-02 15:04:05"
-		formatter.FullTimestamp = true
-		formatter.DisableLevelTruncation = true
-		formatter.DisableColors = false
-		formatter.ForceColors = true
-		log.SetFormatter(formatter)
-
-		if viper.GetBool("verbose") {
-			log.SetLevel(log.DebugLevel)
-			log.Debug("Debug logging is set")
-		}
+		setupLogging(stderr, viper.GetBool("verbose"))
 
 		return nil
 	}
@@ -84,13 +74,42 @@ func Run() error {
 	return rootCmd.Execute()
 }
 
+// setupLogging makes a text handler on w the default slog logger, at debug
+// level when verbose is set and info level otherwise. The default logger also
+// receives gofalcon's retry and rate-limit messages.
+func setupLogging(w io.Writer, verbose bool) {
+	level := slog.LevelInfo
+	if verbose {
+		level = slog.LevelDebug
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{Level: level})))
+	slog.Debug("debug logging enabled")
+}
+
 func initConfig(cmd *cobra.Command) error {
 	v := viper.GetViper()
-	cfgFile := v.GetString("config")
 
-	if cfgFile != "" {
-		// Use config file from the flag.
+	// Enable FALCON_* env vars and bind the global, unprefixed keys before
+	// reading any of them, so --config/FALCON_CONFIG can pick the file and
+	// --verbose works on every subcommand. Cobra has already merged the
+	// root's persistent flags into cmd.Flags().
+	v.SetEnvPrefix("falcon")
+	v.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
+	v.AutomaticEnv()
+
+	for _, name := range []string{"config", "verbose"} {
+		if err := v.BindPFlag(name, cmd.Flags().Lookup(name)); err != nil {
+			return fmt.Errorf("binding --%s flag: %w", name, err)
+		}
+	}
+
+	if cfgFile := v.GetString("config"); cfgFile != "" {
+		// Use the file named by --config or FALCON_CONFIG. Viper infers the
+		// format from the extension, so default to YAML when there is none.
 		v.SetConfigFile(cfgFile)
+		if filepath.Ext(cfgFile) == "" {
+			v.SetConfigType("yaml")
+		}
 	} else {
 		// Find home directory.
 		home, err := os.UserHomeDir()
@@ -111,10 +130,6 @@ func initConfig(cmd *cobra.Command) error {
 	}
 
 	config.ConfigFile = v.ConfigFileUsed()
-
-	v.SetEnvPrefix("falcon")
-	v.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
-	v.AutomaticEnv()
 
 	return bindFlags(cmd, v)
 }
