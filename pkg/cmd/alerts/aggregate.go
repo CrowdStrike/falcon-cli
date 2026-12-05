@@ -22,7 +22,6 @@ package alerts
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
@@ -67,8 +66,11 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if interval != "" && !slices.Contains(intervals, interval) {
-				return fmt.Errorf("invalid --interval %q: use one of %v", interval, intervals)
+			if interval != "" {
+				var err error
+				if interval, err = cmdutil.Choice("interval", interval, intervals); err != nil {
+					return err
+				}
 			}
 			filter, err := filters.build()
 			if err != nil {
@@ -95,7 +97,7 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&groupBy, "group-by", "", "Alert field to group by, e.g. product, status, severity_name, platform, tactic (required)")
 	cmd.Flags().StringVar(&interval, "interval", "", "Group a timestamp field by period: hour, day, week or month")
 	cmd.Flags().Int32Var(&size, "size", 20, "Maximum number of groups (ignored with --interval)")
-	addFilterFlags(cmd, f, &filters)
+	addFilterFlags(cmd, &filters)
 	cmdutil.AddOutputFlag(cmd, &out)
 	_ = cmd.MarkFlagRequired("group-by")
 	_ = cmd.RegisterFlagCompletionFunc("interval", cobra.FixedCompletions(intervals, cobra.ShellCompDirectiveNoFileComp))

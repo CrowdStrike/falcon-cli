@@ -47,7 +47,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 			falcon alerts get <composite-id> --output json
 
 			# The alerts another command selected
-			falcon alerts list --product idp --output csv --columns id --no-headers | falcon alerts get - --output jsonl
+			falcon alerts list --product idp -q | falcon alerts get - --output jsonl
 		`),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,7 +66,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 			if missing := len(ids) - len(found); missing > 0 {
 				fmt.Fprintf(f.IOStreams.ErrOut, "warning: %d of %d IDs did not match an alert\n", missing, len(ids))
 			}
-			return output.NewPrinter(output.Format(out), alertTable).Print(f.IOStreams.Out, found)
+			return output.NewPrinter(output.Format(out), alertTable(columnsFor(nil))).Print(f.IOStreams.Out, found)
 		},
 	}
 

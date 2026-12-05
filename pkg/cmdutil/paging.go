@@ -41,24 +41,32 @@ type CursorPaging struct {
 }
 
 // AddCursorPagingFlags adds --limit, --all, --after and --max-results.
-// defaultLimit is the page size of a single-page call; with --all and no
-// explicit --limit, Limit becomes 0 so the API layer uses its maximum.
-func AddCursorPagingFlags(cmd *cobra.Command, p *CursorPaging, defaultLimit int64) {
-	cmd.Flags().Int64Var(&p.Limit, "limit", defaultLimit, "Number of results per page")
+// pageSize gives the page size of a single-page call when --limit is not set;
+// it is called when the command runs, after the config file is read. With
+// --all and no explicit --limit, Limit becomes 0 so the API layer uses its
+// maximum.
+func AddCursorPagingFlags(cmd *cobra.Command, p *CursorPaging, pageSize func() int64) {
+	cmd.Flags().Int64Var(&p.Limit, "limit", 0, "Number of results per page (default: page_size in the config, FALCON_PAGE_SIZE, or 30)")
 	cmd.Flags().BoolVar(&p.All, "all", false, "Fetch every page; --limit then sets the page size (default: the API maximum)")
 	cmd.Flags().StringVar(&p.After, "after", "", "Continue from the page token a previous call printed")
 	cmd.Flags().Int64Var(&p.MaxResults, "max-results", 0, "With --all, stop after this many results (0 = no limit)")
 
 	prev := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
-		if p.Limit < 0 || p.MaxResults < 0 {
-			return fmt.Errorf("--limit and --max-results must not be negative")
+		if cmd.Flags().Changed("limit") && p.Limit <= 0 {
+			return fmt.Errorf("--limit must be a positive number")
+		}
+		if p.MaxResults < 0 {
+			return fmt.Errorf("--max-results must not be negative")
 		}
 		if cmd.Flags().Changed("max-results") && !p.All {
 			return fmt.Errorf("--max-results needs --all; use --limit for a single page")
 		}
-		if p.All && !cmd.Flags().Changed("limit") {
+		if !cmd.Flags().Changed("limit") {
 			p.Limit = 0
+			if !p.All {
+				p.Limit = pageSize()
+			}
 		}
 		if prev != nil {
 			return prev(cmd, args)

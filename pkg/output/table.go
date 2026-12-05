@@ -52,7 +52,7 @@ func (p *tablePrinter) Print(w io.Writer, data any) error {
 			if i < len(cols) {
 				val = cols[i]
 			}
-			if !p.opts.NoTruncate {
+			if !p.opts.NoTruncate && !p.def.neverTruncate(i) {
 				val = truncate(val, maxWidth)
 			}
 			selected = append(selected, val)

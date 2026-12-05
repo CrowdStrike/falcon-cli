@@ -299,7 +299,7 @@ func (p UpdateParams) Actions() []*models.MsaspecActionParameter {
 		add("assign_to_user_id", *p.AssignTo)
 	}
 	if p.Status != nil {
-		add("update_status", *p.Status)
+		add("update_status", strings.ToLower(*p.Status))
 	}
 	for _, t := range p.AddTags {
 		add("add_tag", t)
@@ -324,8 +324,8 @@ func (p UpdateParams) Validate() error {
 	if len(p.Actions()) == 0 {
 		return errors.New("no changes given: set at least one of --status, --assign, --unassign, --add-tag, --remove-tag, --remove-tag-prefix, --comment or --show-in-ui")
 	}
-	if p.Status != nil && !slices.Contains(Statuses, *p.Status) {
-		return fmt.Errorf("invalid --status %q: use one of %v", *p.Status, Statuses)
+	if p.Status != nil && !slices.ContainsFunc(Statuses, func(s string) bool { return strings.EqualFold(s, *p.Status) }) {
+		return fmt.Errorf("invalid --status %q: use one of %s", *p.Status, strings.Join(Statuses, ", "))
 	}
 	if p.Comment != nil && len([]rune(*p.Comment)) > 1024 {
 		return errors.New("--comment is longer than the 1024 characters the API accepts")

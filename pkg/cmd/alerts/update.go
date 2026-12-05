@@ -23,6 +23,7 @@ package alerts
 import (
 	"fmt"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/alerts"
@@ -60,7 +61,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 			falcon alerts update <composite-id> --status closed --comment "False positive: lab host"
 
 			# Take ownership of every new critical identity alert from today
-			falcon alerts list --product idp --status new --severity critical --since 24h --all --output csv --columns id --no-headers \
+			falcon alerts list --product idp --status new --severity critical --since 24h --all -q \
 			  | falcon alerts update - --status in_progress --assign analyst@example.com
 
 			# Check a change before you make it
@@ -126,7 +127,11 @@ func (o *updateOptions) params(cmd *cobra.Command) alerts.UpdateParams {
 		RemoveTags: o.removeTags,
 	}
 	if changed("status") {
-		p.Status = &o.status
+		status := o.status
+		if s, err := cmdutil.Choice("status", o.status, alerts.Statuses); err == nil {
+			status = s
+		}
+		p.Status = &status
 	}
 	if changed("assign") {
 		p.AssignTo = &o.assign

@@ -32,7 +32,7 @@ func runPaging(t *testing.T, args ...string) (CursorPaging, error) {
 	t.Helper()
 	var p CursorPaging
 	cmd := &cobra.Command{Use: "x", RunE: func(*cobra.Command, []string) error { return nil }}
-	AddCursorPagingFlags(cmd, &p, 100)
+	AddCursorPagingFlags(cmd, &p, func() int64 { return 30 })
 	cmd.SetArgs(args)
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
@@ -43,8 +43,8 @@ func runPaging(t *testing.T, args ...string) (CursorPaging, error) {
 func TestAddCursorPagingFlags(t *testing.T) {
 	t.Parallel()
 	p, err := runPaging(t)
-	if err != nil || p.Limit != 100 || p.All {
-		t.Errorf("defaults = %+v, %v; want limit 100", p, err)
+	if err != nil || p.Limit != 30 || p.All {
+		t.Errorf("defaults = %+v, %v; want limit 30 from the page size func", p, err)
 	}
 	p, err = runPaging(t, "--all")
 	if err != nil || p.Limit != 0 {
@@ -56,6 +56,10 @@ func TestAddCursorPagingFlags(t *testing.T) {
 	}
 	if _, err := runPaging(t, "--max-results", "5"); err == nil {
 		t.Error("--max-results without --all: error = nil, want an error")
+	}
+	p, err = runPaging(t, "--limit", "5")
+	if err != nil || p.Limit != 5 {
+		t.Errorf("--limit 5 = %+v, %v; want 5", p, err)
 	}
 	if _, err := runPaging(t, "--limit", "-1"); err == nil {
 		t.Error("--limit -1: error = nil, want an error")

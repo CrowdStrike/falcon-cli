@@ -23,12 +23,15 @@ package alerts
 import (
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/alerts"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -41,6 +44,7 @@ type listOptions struct {
 	Sort    string
 	Paging  cmdutil.CursorPaging
 	Output  string
+	Quiet   bool
 	Table   cmdutil.TableFormattingOptions
 	Client  cmdutil.ClientFilterOptions
 }
@@ -62,7 +66,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			list pages with a cursor and has no depth limit. --query (free-text
 			search) uses a different API endpoint that stops at 10,000 results.`),
 		Example: templates.Examples(`
-			# The 100 newest alerts
+			# The newest alerts (30 by default; set page_size in the config to change it)
 			falcon alerts list
 
 			# New critical and high endpoint detections from the last day
@@ -77,22 +81,25 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			# Every matching alert, as JSON lines
 			falcon alerts list --product ngsiem --since 24h --all --output jsonl
 
-			# Full composite IDs only, one per line, for 'falcon alerts update -'
-			falcon alerts list --status new --product epp --output csv --columns id --no-headers
+			# Composite IDs only, one per line, for 'falcon alerts get -' and 'update -'
+			falcon alerts list --status new --product epp -q
 		`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runList(cmd, opts)
 		},
 	}
 
-	addFilterFlags(cmd, f, &opts.Filters)
+	addFilterFlags(cmd, &opts.Filters)
 	cmd.Flags().StringVar(&opts.Query, "query", "", "Free-text search across alert metadata (at most 10,000 results)")
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
-	cmdutil.AddCursorPagingFlags(cmd, &opts.Paging, 100)
+	cmdutil.AddCursorPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
+	cmd.Flags().BoolVarP(&opts.Quiet, "quiet", "q", false, "Print only composite IDs, one per line")
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
 	cmd.MarkFlagsMutuallyExclusive("query", "after")
+	cmd.MarkFlagsMutuallyExclusive("quiet", "output")
+	cmd.MarkFlagsMutuallyExclusive("quiet", "columns")
 
 	return cmd
 }
@@ -107,8 +114,8 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		return err
 	}
 
-	io := opts.Factory.IOStreams
-	progress := cmdutil.NewProgress(io.ErrOut, io.IsStderrTTY(), opts.Paging)
+	ios := opts.Factory.IOStreams
+	progress := cmdutil.NewProgress(ios.ErrOut, ios.IsStderrTTY(), opts.Paging)
 	res, err := alerts.List(cmd.Context(), client, alerts.ListParams{
 		Filter:        filter,
 		Query:         opts.Query,
@@ -121,21 +128,55 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	}, func(p alerts.Page) { progress.Update(p.Fetched, p.Total) })
 	progress.Done()
 
-	switch {
-	case errors.Is(err, alerts.ErrMaxResults):
-		fmt.Fprintf(io.ErrOut, "warning: %v\n", err)
-		if res.Next != "" {
-			fmt.Fprintf(io.ErrOut, "To continue, add: --after %s\n", res.Next)
-		}
-	case errors.Is(err, falcon.ErrMaxOffset):
-		fmt.Fprintf(io.ErrOut, "warning: --query stops at %d of about %d results; narrow the search or the filter to see the rest\n", alerts.MaxQueryWindow, res.Total)
-	case err != nil:
+	if err != nil && !errors.Is(err, alerts.ErrMaxResults) && !errors.Is(err, falcon.ErrMaxOffset) {
 		return err
-	case !opts.Paging.All && res.Next != "" && io.IsStderrTTY():
-		fmt.Fprintf(io.ErrOut, "Showing %d of about %d alerts. Use --all for every page, or --after %s for the next one.\n", len(res.Alerts), res.Total, res.Next)
 	}
 
-	shown := output.FilterAndSort(res.Alerts, alertTable, opts.Client.ToFilterOptions())
-	printer := output.NewPrinter(output.Format(opts.Output), alertTable, opts.Table.ToOutputTableOptions())
-	return printer.Print(io.Out, shown)
+	table := alertTable(columnsFor(opts.Filters.Products))
+	shown := output.FilterAndSort(res.Alerts, table, opts.Client.ToFilterOptions())
+	var printErr error
+	if opts.Quiet {
+		printErr = printIDs(ios.Out, shown)
+	} else {
+		printErr = output.NewPrinter(output.Format(opts.Output), table, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown)
+	}
+	if printErr != nil {
+		return printErr
+	}
+
+	// Hints go to stderr after the results, so they are the last thing a
+	// person sees and they never mix with the data on stdout.
+	printListHint(ios.ErrOut, opts, res, err)
+	return nil
+}
+
+// printListHint tells the reader whether there are more results, and the
+// flag that gets them.
+func printListHint(w io.Writer, opts *listOptions, res *alerts.ListResult, walkErr error) {
+	got := len(res.Alerts)
+	switch {
+	case errors.Is(walkErr, alerts.ErrMaxResults):
+		fmt.Fprintf(w, "Stopped at --max-results: %d of about %d alerts.\n", got, res.Total)
+		if res.Next != "" {
+			fmt.Fprintf(w, "Next page: --after %s\n", res.Next)
+		}
+	case errors.Is(walkErr, falcon.ErrMaxOffset):
+		fmt.Fprintf(w, "--query stops at %d of about %d alerts. Narrow the search or the filter to see the rest.\n", alerts.MaxQueryWindow, res.Total)
+	case opts.Paging.All:
+		return
+	case res.Next != "":
+		fmt.Fprintf(w, "Showing %d of about %d alerts. Next page: --after %s (or --all for every page)\n", got, res.Total, res.Next)
+	case opts.Query != "" && res.Total > int64(got):
+		fmt.Fprintf(w, "Showing %d of about %d alerts. Use --all for every page.\n", got, res.Total)
+	}
+}
+
+// printIDs writes the composite ID of each alert on its own line.
+func printIDs(w io.Writer, list []*models.DetectsAlert) error {
+	for _, a := range list {
+		if _, err := fmt.Fprintln(w, falcon.Deref(a.CompositeID)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
