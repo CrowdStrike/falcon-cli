@@ -458,3 +458,42 @@ func TestList_APIError(t *testing.T) {
 		t.Fatalf("List() error = %v, want a message naming the Alerts: Read scope", err)
 	}
 }
+
+func TestGet_UnknownIDsAreNotAnError(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusBadRequest, map[string]any{
+			"errors": []map[string]any{{"code": 400, "message": "at least one identifier should be present in the request"}},
+		})
+	}))
+	got, err := alerts.Get(t.Context(), c, []string{"not-a-real-id"}, false)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Errorf("Get(unknown) = %v, %v; want an empty result and no error", got, err)
+	}
+}
+
+func TestGet_OtherBadRequestIsAnError(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusBadRequest, map[string]any{
+			"errors": []map[string]any{{"code": 400, "message": "something else"}},
+		})
+	}))
+	if _, err := alerts.Get(t.Context(), c, []string{"x"}, false); err == nil {
+		t.Error("Get() error = nil, want the 400 error")
+	}
+}
+
+func TestUpdate_UnknownIDsChangeNothing(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusBadRequest, map[string]any{
+			"errors": []map[string]any{{"code": 400, "message": "at least one identifier should be present in the request"}},
+		})
+	}))
+	status := "closed"
+	n, err := alerts.Update(t.Context(), c, []string{"not-a-real-id"}, alerts.UpdateParams{Status: &status})
+	if err != nil || n != 0 {
+		t.Errorf("Update(unknown) = %d, %v; want 0 and no error", n, err)
+	}
+}

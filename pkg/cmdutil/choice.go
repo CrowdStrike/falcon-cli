@@ -34,7 +34,11 @@ func Choice(flag, value string, allowed []string) (string, error) {
 			return a, nil
 		}
 	}
-	return "", fmt.Errorf("invalid --%s %q: use one of %s", flag, value, strings.Join(allowed, ", "))
+	lower := make([]string, len(allowed))
+	for i, a := range allowed {
+		lower[i] = strings.ToLower(a)
+	}
+	return "", fmt.Errorf("invalid --%s %q: use one of %s (any case)", flag, value, strings.Join(lower, ", "))
 }
 
 // Choices applies Choice to every value.

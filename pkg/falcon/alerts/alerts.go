@@ -257,6 +257,9 @@ func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []strin
 			WithIncludeHidden(&includeHidden).
 			WithBody(&models.DetectsapiPostEntitiesAlertsV2Request{CompositeIds: batch})
 		resp, err := c.Alerts.GetV2(params)
+		if noneMatched(err) {
+			return nil, nil
+		}
 		if err != nil || resp.Payload == nil {
 			return nil, err
 		}
@@ -266,6 +269,24 @@ func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []strin
 		return nil, falcon.HandleAPIError(err, "GetV2")
 	}
 	return found, nil
+}
+
+// noneMatched reports the HTTP 400 that the entities endpoints return when
+// none of the IDs in a request is a known alert. Get and Update treat it as a
+// batch with no matches, as they treat a batch where only some IDs match.
+func noneMatched(err error) bool {
+	var errs []*models.MsaAPIError
+	if bad, ok := errors.AsType[*alerts.GetV2BadRequest](err); ok && bad.Payload != nil {
+		errs = bad.Payload.Errors
+	} else if bad, ok := errors.AsType[*alerts.UpdateV3BadRequest](err); ok && bad.Payload != nil {
+		errs = bad.Payload.Errors
+	}
+	for _, e := range errs {
+		if strings.Contains(falcon.Deref(e.Message), "at least one identifier should be present") {
+			return true
+		}
+	}
+	return false
 }
 
 // Statuses are the status values the API accepts for an alert.
@@ -352,6 +373,9 @@ func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []st
 			ActionParameters: actions,
 		})
 		resp, err := c.Alerts.UpdateV3(params)
+		if noneMatched(err) {
+			continue
+		}
 		if err != nil {
 			return affected, falcon.HandleAPIError(err, "UpdateV3")
 		}

@@ -99,6 +99,9 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 			fmt.Fprintf(out, "Updated %d of %d alerts\n", n, len(ids))
+			if n < int64(len(ids)) {
+				fmt.Fprintf(f.IOStreams.ErrOut, "warning: %d of %d IDs did not match an alert\n", int64(len(ids))-n, len(ids))
+			}
 			return nil
 		},
 	}
