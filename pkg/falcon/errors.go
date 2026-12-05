@@ -83,6 +83,12 @@ var scopeRequirements = map[string]string{ //nolint:gosec // G101: maps operatio
 	"UserRolesActionV1":  "User Management: Write",
 	// Maintenance tokens
 	"RevealUninstallToken": "Sensor Update Policies: Write",
+	// Unified alerts
+	"PostCombinedAlertsV1": "Alerts: Read",
+	"QueryV2":              "Alerts: Read",
+	"GetV2":                "Alerts: Read",
+	"GetAggregateV2":       "Alerts: Read",
+	"UpdateV3":             "Alerts: Write",
 }
 
 // cwppOperations are served by cwppcontainersecurityapi. A 403 on these

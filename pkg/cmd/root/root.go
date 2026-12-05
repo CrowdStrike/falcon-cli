@@ -24,6 +24,7 @@ import (
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/internal/version"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/alerts"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/auth"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudassets"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudcompliance"
@@ -130,6 +131,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 		suppression.NewSuppressionCmd(f),
 	)
 	addGrouped(cmd, groupPlatform,
+		alerts.NewAlertsCmd(f),
 		hosts.NewHostsCmd(f),
 		maintenancetoken.NewMaintenanceTokenCmd(f),
 		users.NewUsersCmd(f),
