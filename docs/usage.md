@@ -15,6 +15,7 @@ falcon <command> <subcommand> [flags]
 | `falcon fcs` | Manage Falcon Cloud Security resources |
 | `falcon hosts` | Query Falcon sensor hosts |
 | `falcon users` | Manage Falcon users and their roles |
+| `falcon maintenance-token get` | Reveal sensor maintenance (uninstall) tokens |
 | `falcon version` | Display the CLI version |
 
 ## Falcon Cloud Security (`fcs`) subcommands
@@ -95,6 +96,62 @@ user's home CID.
 
 Required API scopes: **User Management: Read** for `list`, `get`, and `roles list`;
 **User Management: Write** for `create`, `delete`, `roles grant`, and `roles revoke`.
+
+## Maintenance tokens (`maintenance-token`)
+
+`falcon maintenance-token get` reveals the token you need to uninstall, upgrade,
+or downgrade a sensor that has uninstall and maintenance protection on.
+
+Pick exactly one target:
+
+| Flag | Reveals |
+|------|---------|
+| `--device-id <aid>[,<aid>...]` | The token for each host. Repeat the flag or separate IDs with commas. |
+| `--bulk` | The CID-wide bulk maintenance token, which works on every host in the CID. |
+| `--filter <fql>` | The token for each host that a Hosts FQL filter matches. The command stops with an error if more than `--max-devices` hosts match (default 100, maximum 5000). |
+
+Other flags:
+
+| Flag | Description |
+|------|-------------|
+| `--audit-message <text>` | Required. Falcon records it in the audit log with each reveal, so give a reason such as a ticket number. |
+| `--max-devices <n>` | With `--filter`, the most hosts to reveal tokens for. |
+| `--output table\|json\|jsonl\|toon\|csv` | Output format (default `table`). |
+| `--no-truncate`, `--max-col-width`, `--columns`, `--no-headers` | Table formatting. |
+
+Output:
+
+- With table output and one target (one `--device-id`, or `--bulk`), the
+  command prints only the token, so `TOKEN=$(falcon maintenance-token get ...)`
+  works in scripts.
+- With more than one host, or with `--filter`, table output is a `DEVICE_ID` /
+  `TOKEN` table. `csv` always prints those two columns.
+- `json`, `jsonl`, and `toon` always print the full records (`device_id`,
+  `seed_id`, `uninstall_token`).
+- If any reveal fails, the command prints no tokens and exits with an error
+  that names the host.
+
+Required API scopes: **Sensor Update Policies: Write**, plus **Hosts: Read** for
+`--filter`.
+
+> [!WARNING]
+> Tokens are secrets. The CLI never logs them, but `--verbose` prints raw HTTP
+> traffic, and that includes the token in the response body. Do not use
+> `--verbose` when you share or keep the output.
+
+```bash
+# Reveal one host's token and capture it
+TOKEN=$(falcon maintenance-token get --device-id <aid> --audit-message "INC-1234 reinstall")
+
+# Reveal tokens for several hosts
+falcon maintenance-token get --device-id <aid1>,<aid2> --audit-message "CHG-42 upgrade"
+
+# Reveal the bulk maintenance token
+falcon maintenance-token get --bulk --audit-message "CHG-42 fleet upgrade"
+
+# Reveal tokens for hosts that match a filter, as JSON
+falcon maintenance-token get --filter "platform_name:'Windows'" --audit-message "CHG-42" --output json
+```
 
 ## Global Flags
 

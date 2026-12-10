@@ -1,0 +1,9 @@
+{
+  "meta": {
+    "query_time": 0.02,
+    "trace_id": "trace-hosts-2",
+    "pagination": {"offset": 0, "limit": 1, "total": 2}
+  },
+  "errors": [],
+  "resources": ["aid1aaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+}

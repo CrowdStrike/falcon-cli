@@ -1,0 +1,7 @@
+{
+  "meta": {"query_time": 0.01, "trace_id": "trace-mt-2"},
+  "errors": [],
+  "resources": [
+    {"device_id": "aid2bbbbbbbbbbbbbbbbbbbbbbbbbbbb", "seed_id": 102, "uninstall_token": "tok-aid2-9876543210"}
+  ]
+}

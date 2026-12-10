@@ -1,0 +1,7 @@
+{
+  "meta": {"query_time": 0.01, "trace_id": "trace-mt-bulk"},
+  "errors": [],
+  "resources": [
+    {"device_id": "MAINTENANCE", "seed_id": 1, "uninstall_token": "tok-bulk-5555555555"}
+  ]
+}

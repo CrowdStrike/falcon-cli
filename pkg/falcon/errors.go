@@ -35,7 +35,7 @@ import (
 // Note: ClusterCombined and ContainerCombined use the KubernetesProtection gofalcon
 // client but actually call /container-security/* endpoints — they require
 // "Falcon Container Image: Read", NOT "Kubernetes Protection: Read".
-var scopeRequirements = map[string]string{
+var scopeRequirements = map[string]string{ //nolint:gosec // G101: maps operation names to scope labels, not credentials
 	// Assets
 	"CloudSecurityAssetsQueries":     "CSPM Assessment: Read",
 	"CloudSecurityAssetsEntitiesGet": "CSPM Assessment: Read",
@@ -72,6 +72,7 @@ var scopeRequirements = map[string]string{
 	// Hosts
 	"CombinedDevicesByFilter": "Hosts: Read",
 	"PostDeviceDetailsV2":     "Hosts: Read",
+	"QueryDevicesByFilter":    "Hosts: Read",
 	// User management
 	"QueryUserV1":        "User Management: Read",
 	"RetrieveUsersGETV1": "User Management: Read",
@@ -80,6 +81,8 @@ var scopeRequirements = map[string]string{
 	"CreateUserV1":       "User Management: Write",
 	"DeleteUserV1":       "User Management: Write",
 	"UserRolesActionV1":  "User Management: Write",
+	// Maintenance tokens
+	"RevealUninstallToken": "Sensor Update Policies: Write",
 }
 
 // cwppOperations are served by cwppcontainersecurityapi. A 403 on these
