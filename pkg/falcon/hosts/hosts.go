@@ -23,9 +23,11 @@ package hosts
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	gofalcon "github.com/crowdstrike/gofalcon/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	hostsapi "github.com/crowdstrike/gofalcon/falcon/client/hosts"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -89,6 +91,36 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		res.Total = falcon.Deref(meta.Pagination.Total)
 	}
 	return res, nil
+}
+
+// QueryIDs returns the first page of device IDs that match filter, at most
+// limit of them, and the total number of hosts that match. It fails if the
+// response body carries errors.
+func QueryIDs(ctx context.Context, c *client.CrowdStrikeAPISpecification, filter string, limit int64) ([]string, int64, error) {
+	params := hostsapi.NewQueryDevicesByFilterParams().WithContext(ctx)
+	params.Filter = falcon.StringPtr(filter)
+	params.Limit = &limit
+
+	resp, err := c.Hosts.QueryDevicesByFilter(params)
+	if err != nil {
+		return nil, 0, falcon.HandleAPIError(err, "QueryDevicesByFilter")
+	}
+	if resp.Payload == nil {
+		return []string{}, 0, nil
+	}
+	if err := gofalcon.AssertNoError(resp.Payload.Errors); err != nil {
+		return nil, 0, fmt.Errorf("query hosts: %w", err)
+	}
+
+	ids := resp.Payload.Resources
+	if ids == nil {
+		ids = []string{}
+	}
+	total := int64(len(ids))
+	if m := resp.Payload.Meta; m != nil && m.Pagination != nil && m.Pagination.Total != nil {
+		total = *m.Pagination.Total
+	}
+	return ids, total, nil
 }
 
 // Get returns the device records for ids, requesting at most 5,000 IDs at a

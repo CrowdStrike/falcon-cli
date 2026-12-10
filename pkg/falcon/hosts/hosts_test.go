@@ -34,6 +34,7 @@ import (
 const (
 	combinedPath = "/devices/combined/devices/v1"
 	detailsPath  = "/devices/entities/devices/v2"
+	queryPath    = "/devices/queries/devices/v1"
 )
 
 var forbidden = map[string]any{"errors": []map[string]any{{"code": 403, "message": "denied"}}}
@@ -177,5 +178,61 @@ func TestGet_APIError(t *testing.T) {
 	_, err := hosts.Get(t.Context(), c, []string{"a"})
 	if err == nil || !strings.Contains(err.Error(), "PostDeviceDetailsV2") {
 		t.Errorf("Get() error = %v, want it to name PostDeviceDetailsV2", err)
+	}
+}
+
+func TestQueryIDs(t *testing.T) {
+	t.Parallel()
+	var gotQuery string
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != queryPath {
+			http.NotFound(w, r)
+			return
+		}
+		gotQuery = r.URL.RawQuery
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+			"meta":      map[string]any{"pagination": map[string]any{"total": 9}},
+			"resources": []string{"a", "b"},
+		})
+	}))
+
+	ids, total, err := hosts.QueryIDs(t.Context(), c, "hostname:'web'", 2)
+	if err != nil {
+		t.Fatalf("QueryIDs() error = %v", err)
+	}
+	if strings.Join(ids, ",") != "a,b" || total != 9 {
+		t.Errorf("QueryIDs() = %v, %d, want [a b], 9", ids, total)
+	}
+	for _, want := range []string{"limit=2", "filter=hostname"} {
+		if !strings.Contains(gotQuery, want) {
+			t.Errorf("query %q missing %q", gotQuery, want)
+		}
+	}
+}
+
+func TestQueryIDs_NoMeta(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": nil})
+	}))
+
+	ids, total, err := hosts.QueryIDs(t.Context(), c, "hostname:'none'", 10)
+	if err != nil {
+		t.Fatalf("QueryIDs() error = %v", err)
+	}
+	if ids == nil || len(ids) != 0 || total != 0 {
+		t.Errorf("QueryIDs() = %#v, %d, want an empty non-nil slice and 0", ids, total)
+	}
+}
+
+func TestQueryIDs_APIError(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusForbidden, forbidden)
+	}))
+
+	_, _, err := hosts.QueryIDs(t.Context(), c, "hostname:'x'", 10)
+	if err == nil || !strings.Contains(err.Error(), "Hosts: Read") {
+		t.Errorf("QueryIDs() error = %v, want the Hosts: Read scope hint", err)
 	}
 }
