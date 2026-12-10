@@ -28,7 +28,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("falcon fcs --all", Label("fcs", "pagination"), func() {
+var _ = Describe("falcon --all", Label("fcs", "pagination"), func() {
 
 	// iom list pages its ID query with an after token.
 	Describe("iom list (token paging)", Label("iom"), func() {
@@ -52,7 +52,7 @@ var _ = Describe("falcon fcs --all", Label("fcs", "pagination"), func() {
 			)
 			DeferCleanup(server.Close)
 			f, stdout := newTestFactory(server)
-			return log, func(args ...string) (string, error) { return runFCS(f, stdout, args...) }
+			return log, func(args ...string) (string, error) { return runCmd(f, stdout, args...) }
 		}
 
 		It("follows the after token across every page", func() {
@@ -120,7 +120,7 @@ var _ = Describe("falcon fcs --all", Label("fcs", "pagination"), func() {
 			)
 			DeferCleanup(server.Close)
 			f, stdout := newTestFactory(server)
-			return log, func(args ...string) (string, error) { return runFCS(f, stdout, args...) }
+			return log, func(args ...string) (string, error) { return runCmd(f, stdout, args...) }
 		}
 
 		It("walks offsets until the reported total", func() {

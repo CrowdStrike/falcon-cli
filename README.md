@@ -13,7 +13,7 @@ Credentials are stored in `~/.falcon/config.yaml` with named profile support. En
 The CLI requires a CrowdStrike API client with appropriate scopes for the commands you intend to use. Each command group requires its own set of scopes.
 
 > [!NOTE]
-> Run `falcon fcs doctor` to check which scopes your API client currently has and which commands are available.
+> Run `falcon doctor` to check which scopes your API client currently has and which commands are available.
 
 ## Usage
 
@@ -24,16 +24,16 @@ See the full [command reference](docs/usage.md) for all commands, subcommands, a
 falcon auth config
 
 # List cloud assets
-falcon fcs assets list
+falcon cloud-assets list
 
 # Fetch every page of results, not just the first
-falcon fcs assets list --all
+falcon cloud-assets list --all
 
 # View cloud security risks
-falcon fcs risks list
+falcon risks list
 
 # List Kubernetes clusters
-falcon fcs kubernetes clusters
+falcon kubernetes clusters
 
 # List hosts (requires the Hosts: Read scope)
 falcon hosts list --filter "platform_name:'Linux'"
