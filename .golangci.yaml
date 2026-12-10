@@ -37,7 +37,7 @@ linters:
       - std-error-handling
     rules:
       - linters: [dupl]
-        path: pkg/cmd/fcs/kubernetes/
+        path: pkg/cmd/kubernetes/
     paths:
       - third_party$
       - builtin$

@@ -51,10 +51,13 @@ GINKGO_LABEL_FILTER="risks" make test-e2e
 cmd/falcon/          Entry point (main.go)
 pkg/
   cli/               CLI bootstrap, config init, auth check
-  cmd/               Command implementations (cobra)
+  cmd/               Command implementations (cobra), one package per top-level command
     auth/            Authentication commands
-    fcs/             Falcon Cloud Security command tree
-    root/            Root command registration
+    cloudassets/     cloud-assets (and cloudcompliance/, cloudgroups/, ... for the other Cloud Security groups)
+    doctor/          API permission check
+    hosts/           Host commands
+    root/            Root command registration and help groups
+    users/           User management commands
     version/         Version command
   cmdutil/           Shared command utilities
   config/            Configuration management (viper)

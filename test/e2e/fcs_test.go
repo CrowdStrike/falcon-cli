@@ -27,7 +27,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("falcon fcs", Label("fcs"), func() {
+var _ = Describe("falcon cloud security", Label("fcs"), func() {
 
 	Describe("assets", Label("assets"), func() {
 		var routes []route
@@ -44,7 +44,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "assets", "list", "--limit", "3")
+			out, err := runCmd(f, stdout, "cloud-assets", "list", "--limit", "3")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring("my-ec2-instance"))
 			Expect(out).To(ContainSubstring("aws"))
@@ -56,7 +56,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "assets", "list", "--limit", "1", "--output", "json")
+			out, err := runCmd(f, stdout, "cloud-assets", "list", "--limit", "1", "--output", "json")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring(`"resource_name"`))
 		})
@@ -66,7 +66,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "assets", "list", "--limit", "1", "--output", "jsonl")
+			out, err := runCmd(f, stdout, "cloud-assets", "list", "--limit", "1", "--output", "jsonl")
 			Expect(err).NotTo(HaveOccurred(), out)
 		})
 
@@ -75,7 +75,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "assets", "list", "--limit", "3", "--columns", "name,type,provider")
+			out, err := runCmd(f, stdout, "cloud-assets", "list", "--limit", "3", "--columns", "name,type,provider")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring("NAME"))
 		})
@@ -85,7 +85,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "assets", "list", "--limit", "10", "--grep", "aws")
+			out, err := runCmd(f, stdout, "cloud-assets", "list", "--limit", "10", "--grep", "aws")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring("aws"))
 			Expect(out).NotTo(ContainSubstring("azure"))
@@ -96,7 +96,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "assets", "list", "--limit", "10", "--sort-by", "provider")
+			out, err := runCmd(f, stdout, "cloud-assets", "list", "--limit", "10", "--sort-by", "provider")
 			Expect(err).NotTo(HaveOccurred(), out)
 		})
 	})
@@ -110,7 +110,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "iom", "list", "--limit", "3")
+			out, err := runCmd(f, stdout, "iom", "list", "--limit", "3")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring("rule-abc-123"))
 			Expect(out).To(ContainSubstring("high"))
@@ -124,7 +124,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "iom", "list", "--limit", "3", "--output", "csv")
+			out, err := runCmd(f, stdout, "iom", "list", "--limit", "3", "--output", "csv")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(Equal(
 				"ID,RULE_ID,SEVERITY,RESOURCE_ID,STATUS,CREATED\n" +
@@ -136,7 +136,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			_, err := runFCS(f, stdout, "iom", "list", "--filter", "severity")
+			_, err := runCmd(f, stdout, "iom", "list", "--filter", "severity")
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("invalid FQL filter"))
 		})
@@ -151,7 +151,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "suppression", "list", "--limit", "3")
+			out, err := runCmd(f, stdout, "suppression", "list", "--limit", "3")
 			Expect(err).NotTo(HaveOccurred(), out)
 		})
 	})
@@ -164,7 +164,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "groups", "list", "--limit", "5")
+			out, err := runCmd(f, stdout, "cloud-groups", "list", "--limit", "5")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring("production-group"))
 		})
@@ -174,7 +174,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			_, err := runFCS(f, stdout, "groups", "list", "--filter", "badfield")
+			_, err := runCmd(f, stdout, "cloud-groups", "list", "--filter", "badfield")
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("invalid FQL filter"))
 		})
@@ -190,18 +190,18 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 				f, stdout := newTestFactory(server)
 
 				By("creating the group")
-				out, err := runFCS(f, stdout, "groups", "create",
+				out, err := runCmd(f, stdout, "cloud-groups", "create",
 					"--name", "falcon-cli-e2e-1", "--description", "e2e test - safe to delete")
 				Expect(err).NotTo(HaveOccurred(), out)
 				Expect(out).To(ContainSubstring("660e8400"))
 
 				By("getting the group by ID")
-				out, err = runFCS(f, stdout, "groups", "get", "--ids", "660e8400-e29b-41d4-a716-446655440001")
+				out, err = runCmd(f, stdout, "cloud-groups", "get", "--ids", "660e8400-e29b-41d4-a716-446655440001")
 				Expect(err).NotTo(HaveOccurred(), out)
 				Expect(out).To(ContainSubstring("falcon-cli-e2e-1"))
 
 				By("deleting the group")
-				out, err = runFCS(f, stdout, "groups", "delete", "--ids", "660e8400-e29b-41d4-a716-446655440001")
+				out, err = runCmd(f, stdout, "cloud-groups", "delete", "--ids", "660e8400-e29b-41d4-a716-446655440001")
 				Expect(err).NotTo(HaveOccurred(), out)
 			})
 		})
@@ -216,7 +216,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "doctor")
+			out, err := runCmd(f, stdout, "doctor")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring("✅"))
 			Expect(out).To(ContainSubstring("available"))
@@ -229,7 +229,7 @@ var _ = Describe("falcon fcs", Label("fcs"), func() {
 			defer server.Close()
 			f, stdout := newTestFactory(server)
 
-			out, err := runFCS(f, stdout, "doctor", "--output", "json")
+			out, err := runCmd(f, stdout, "doctor", "--output", "json")
 			Expect(err).NotTo(HaveOccurred(), out)
 			Expect(out).To(ContainSubstring(`"status"`))
 		})

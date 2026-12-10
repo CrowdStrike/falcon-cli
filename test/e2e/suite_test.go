@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Package e2e_test exercises fcs commands end-to-end using in-process cobra
+// Package e2e_test exercises falcon commands end-to-end using in-process cobra
 // execution against an httptest.Server that replays fixture JSON. No network
 // calls, no credentials, no pre-built binary required.
 package e2e_test
@@ -39,7 +39,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmd/fcs"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/root"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
@@ -48,7 +48,7 @@ import (
 
 func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "falcon fcs e2e")
+	RunSpecs(t, "falcon e2e")
 }
 
 // ---------------------------------------------------------------------------
@@ -139,10 +139,11 @@ func newTestFactory(server *httptest.Server) (*factory.Factory, *bytes.Buffer) {
 	return f, &stdout
 }
 
-// runFCS executes an fcs subcommand in-process and returns the combined output.
-func runFCS(f *factory.Factory, stdout *bytes.Buffer, args ...string) (string, error) {
+// runCmd executes a falcon subcommand in-process through the root command and
+// returns the combined output. It bypasses cli.Run, so no viper config is read.
+func runCmd(f *factory.Factory, stdout *bytes.Buffer, args ...string) (string, error) {
 	stdout.Reset()
-	cmd := fcs.NewFCSCmd(f)
+	cmd := root.NewCmdRoot(f, "")
 	cmd.SetArgs(args)
 	// Silence usage/error printing so we only get our output
 	cmd.SilenceUsage = true

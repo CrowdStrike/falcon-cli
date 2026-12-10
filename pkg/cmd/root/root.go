@@ -25,9 +25,21 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/internal/version"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/auth"
-	"github.com/crowdstrike/falcon-cli/pkg/cmd/fcs"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudassets"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudcompliance"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudgroups"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudpolicies"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudregistration"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/containervulnerabilities"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/doctor"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/hosts"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/iac"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/imageassessment"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/iom"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/kubernetes"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/maintenancetoken"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/risks"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/suppression"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/users"
 	versionCmd "github.com/crowdstrike/falcon-cli/pkg/cmd/version"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -45,6 +57,12 @@ var (
 		`The CrowdStrike Falcon CLI allows you to work effortlessly
         with the CrowdStrike Falcon platform.
     `)
+)
+
+// Help groups for the root command's subcommands.
+const (
+	groupCloudSecurity = "cloud-security"
+	groupPlatform      = "platform"
 )
 
 type Options struct {
@@ -85,17 +103,49 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	cmd.PersistentFlags().String("base-url", "", "Override the Falcon API base URL (e.g. https://api.crowdstrike.com)")
 	cmd.PersistentFlags().StringP("profile", "p", "default", "Use a specific profile from your config file")
 
-	// Add subcommands
+	// Add subcommands. Resource commands sit at the top level and are grouped
+	// by product area in help output only; auth, version, help and completion
+	// stay ungrouped and appear under "Additional Commands".
+	cmd.AddGroup(
+		&cobra.Group{ID: groupCloudSecurity, Title: "Cloud Security Commands:"},
+		&cobra.Group{ID: groupPlatform, Title: "Platform Commands:"},
+	)
+
 	cmd.AddCommand(versionCmd.NewCmdVersion(f))
 	cmd.AddCommand(auth.NewAuthCmd(f))
-	cmd.AddCommand(fcs.NewFCSCmd(f))
-	cmd.AddCommand(hosts.NewHostsCmd(f))
-	cmd.AddCommand(users.NewUsersCmd(f))
-	cmd.AddCommand(maintenancetoken.NewMaintenanceTokenCmd(f))
+
+	addGrouped(cmd, groupCloudSecurity,
+		cloudassets.NewAssetsCmd(f),
+		cloudcompliance.NewComplianceCmd(f),
+		cloudgroups.NewGroupsCmd(f),
+		cloudpolicies.NewPoliciesCmd(f),
+		cloudregistration.NewRegistrationCmd(f),
+		containervulnerabilities.NewVulnerabilitiesCmd(f),
+		doctor.NewCmdDoctor(f),
+		iac.NewIACCmd(f),
+		imageassessment.NewImageAssessmentCmd(f),
+		iom.NewIOMCmd(f),
+		kubernetes.NewKubernetesCmd(f),
+		risks.NewRisksCmd(f),
+		suppression.NewSuppressionCmd(f),
+	)
+	addGrouped(cmd, groupPlatform,
+		hosts.NewHostsCmd(f),
+		maintenancetoken.NewMaintenanceTokenCmd(f),
+		users.NewUsersCmd(f),
+	)
 
 	utils.DisableAuthCheck(cmd)
 
 	return cmd
+}
+
+// addGrouped registers subs on parent under the help group groupID.
+func addGrouped(parent *cobra.Command, groupID string, subs ...*cobra.Command) {
+	for _, sub := range subs {
+		sub.GroupID = groupID
+		parent.AddCommand(sub)
+	}
 }
 
 func runRoot(cmd *cobra.Command, opts *Options) error {
