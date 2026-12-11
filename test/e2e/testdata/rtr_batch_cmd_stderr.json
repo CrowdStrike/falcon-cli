@@ -1,0 +1,19 @@
+{
+  "meta": {"query_time": 1.0, "trace_id": "trace-cmd-stderr"},
+  "combined": {
+    "resources": {
+      "aid-0001": {
+        "aid": "aid-0001",
+        "session_id": "sess-0001",
+        "task_id": "task-0001",
+        "complete": true,
+        "offline_queued": false,
+        "base_command": "cat",
+        "stdout": "",
+        "stderr": "The system cannot find the file specified.",
+        "errors": []
+      }
+    }
+  },
+  "errors": []
+}

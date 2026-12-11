@@ -69,7 +69,7 @@ var scopeRequirements = map[string]string{ //nolint:gosec // G101: maps operatio
 	"CombinedImageDetail": "Falcon Container Image: Read",
 	// Vulnerabilities
 	"ReadCombinedVulnerabilities": "Falcon Container Image: Read",
-	// Hosts
+	// Hosts (CombinedDevicesByFilter also resolves rtr run --filter targets)
 	"CombinedDevicesByFilter": "Hosts: Read",
 	"PostDeviceDetailsV2":     "Hosts: Read",
 	"QueryDevicesByFilter":    "Hosts: Read",
@@ -89,6 +89,20 @@ var scopeRequirements = map[string]string{ //nolint:gosec // G101: maps operatio
 	"GetV2":                "Alerts: Read",
 	"GetAggregateV2":       "Alerts: Read",
 	"UpdateV3":             "Alerts: Write",
+	// Real Time Response — batch sessions and commands, by RTR role
+	"BatchInitSessions":       "Real Time Response: Read",
+	"BatchCmd":                "Real Time Response: Read",
+	"BatchActiveResponderCmd": "Real Time Response: Write",
+	"BatchAdminCmd":           "Real Time Response (Admin): Write",
+	"RTRListAllSessions":      "Real Time Response: Read",
+	"RTRListSessions":         "Real Time Response: Read",
+	// RTR library and audit log. Reading scripts and put-files needs the
+	// admin write scope; the API has no read-only scope for them.
+	"RTRListScripts":   "Real Time Response (Admin): Write",
+	"RTRGetScriptsV2":  "Real Time Response (Admin): Write",
+	"RTRListPutFiles":  "Real Time Response (Admin): Write",
+	"RTRGetPutFilesV2": "Real Time Response (Admin): Write",
+	"RTRAuditSessions": "Real Time Response Audit: Read",
 }
 
 // cwppOperations are served by cwppcontainersecurityapi. A 403 on these

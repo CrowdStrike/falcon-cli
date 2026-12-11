@@ -53,6 +53,9 @@ type ListParams struct {
 	// Offset is the opaque page token from a previous ListResult.Next. It is
 	// not sent when empty.
 	Offset string
+	// Fields is a comma-separated list of device fields to return (e.g.
+	// "device_id,hostname"). When empty, full device records are returned.
+	Fields string
 }
 
 // ListResult is one page of hosts.
@@ -73,6 +76,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 	params.Filter = falcon.StringPtr(p.Filter)
 	params.Sort = falcon.StringPtr(p.Sort)
 	params.Offset = falcon.StringPtr(p.Offset)
+	params.Fields = falcon.StringPtr(p.Fields)
 
 	resp, err := c.Hosts.CombinedDevicesByFilter(params)
 	if err != nil {

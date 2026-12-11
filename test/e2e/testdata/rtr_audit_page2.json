@@ -1,0 +1,16 @@
+{
+  "meta": {"query_time": 0.02, "trace_id": "trace-a2", "pagination": {"limit": 1, "total": 2, "next": ""}},
+  "resources": [
+    {
+      "id": "audit-sess-0002",
+      "hostname": "web-lnx-02",
+      "device_id": "aid-0002",
+      "user_id": "api-client-0123456789abcdef0123456789abcdef",
+      "origin": "source:api,deviceId:aid-0002",
+      "created_at": "2026-12-02T09:00:00Z",
+      "deleted_at": null,
+      "logs": []
+    }
+  ],
+  "errors": []
+}

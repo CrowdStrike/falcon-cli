@@ -1,0 +1,32 @@
+{
+  "meta": {"query_time": 1.2, "trace_id": "trace-cmd"},
+  "combined": {
+    "resources": {
+      "aid-0001": {
+        "aid": "aid-0001",
+        "session_id": "sess-0001",
+        "task_id": "task-0001",
+        "complete": true,
+        "offline_queued": false,
+        "query_time": 1.1,
+        "base_command": "ls",
+        "stdout": "Directory listing for C:\\Windows\\Temp\n\nName  Type  Size\nfile1.log  .log  1024\nfile2.tmp  .tmp  2048",
+        "stderr": "",
+        "errors": []
+      },
+      "aid-0002": {
+        "aid": "aid-0002",
+        "session_id": "sess-0002",
+        "task_id": "task-0002",
+        "complete": false,
+        "offline_queued": false,
+        "query_time": 1.1,
+        "base_command": "ls",
+        "stdout": "",
+        "stderr": "",
+        "errors": []
+      }
+    }
+  },
+  "errors": []
+}

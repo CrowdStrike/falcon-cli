@@ -1,0 +1,5 @@
+{
+  "meta": {"query_time": 0.01, "trace_id": "trace-sq", "pagination": {"offset": 0, "limit": 100, "total": 1}},
+  "resources": ["sess-0001"],
+  "errors": []
+}
