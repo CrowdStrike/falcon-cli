@@ -23,6 +23,7 @@ package e2e_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -198,6 +199,89 @@ var _ = Describe("alerts", Label("alerts"), func() {
 			})
 			// Alerts can arrive between the two calls.
 			Expect(total).To(BeNumerically("~", n, 5))
+		})
+	})
+
+	Describe("writes", Label("write"), func() {
+		BeforeEach(requireWrites)
+
+		// The alert spec changes one new alert and puts it back. It leaves a
+		// comment behind, because the API can't delete comments.
+		It("updates an alert's status, tags and visibility, and restores them", func(ctx SpecContext) {
+			candidates := listAlerts(ctx, alerts.ListParams{Filter: "status:'new'", Limit: 1}).Alerts
+			if len(candidates) == 0 {
+				Skip("the tenant has no new alerts to change")
+			}
+			id := falcon.Deref(candidates[0].CompositeID)
+			tag := fmt.Sprintf("%s%d", e2ePrefix, time.Now().UnixNano())
+
+			get := func(ctx context.Context) *models.DetectsAlert {
+				GinkgoHelper()
+				got := call(ctx, func(ctx context.Context) ([]*models.DetectsAlert, error) {
+					return alerts.Get(ctx, apiClient, []string{id}, true)
+				})
+				Expect(got).To(HaveLen(1))
+				return got[0]
+			}
+			update := func(ctx context.Context, p alerts.UpdateParams) {
+				GinkgoHelper()
+				n := call(ctx, func(ctx context.Context) (int64, error) {
+					return alerts.Update(ctx, apiClient, []string{id}, p)
+				})
+				Expect(n).To(BeEquivalentTo(1))
+			}
+			byTag := func(includeHidden bool) func(context.Context) []string {
+				return func(ctx context.Context) []string {
+					res, err := alerts.List(ctx, apiClient, alerts.ListParams{
+						Filter: alerts.JoinFilters("tags:'"+tag+"'", "created_timestamp:>'now-1y'"), IncludeHidden: includeHidden, Limit: 10,
+					}, nil)
+					Expect(err).NotTo(HaveOccurred())
+					return compositeIDs(res.Alerts)
+				}
+			}
+
+			before := get(ctx)
+			Expect(falcon.Deref(before.Status)).To(Equal("new"))
+			restored := false
+			DeferCleanup(func(ctx SpecContext) {
+				if restored {
+					return
+				}
+				_, err := alerts.Update(ctx, apiClient, []string{id}, alerts.UpdateParams{
+					Status: before.Status, RemoveTags: []string{tag}, ShowInUI: before.ShowInUI,
+				})
+				Expect(err).NotTo(HaveOccurred(), "cleanup failed; restore alert %s by hand (status %s, remove tag %s)",
+					id, falcon.Deref(before.Status), tag)
+			})
+
+			By("changing the status and adding a tag and a comment")
+			update(ctx, alerts.UpdateParams{
+				Status: new("in_progress"), AddTags: []string{tag}, Comment: new("falcon-cli e2e " + tag),
+			})
+			after := get(ctx)
+			Expect(falcon.Deref(after.Status)).To(Equal("in_progress"))
+			Expect(slices.Contains(after.Tags, tag)).To(BeTrue(), "the new tag is not on the alert")
+			Eventually(byTag(true)).WithContext(ctx).WithTimeout(time.Minute).WithPolling(5 * time.Second).Should(ContainElement(id))
+
+			By("hiding it")
+			update(ctx, alerts.UpdateParams{ShowInUI: new(false)})
+			Eventually(byTag(false)).WithContext(ctx).WithTimeout(time.Minute).WithPolling(5 * time.Second).ShouldNot(ContainElement(id))
+			Expect(byTag(true)(ctx)).To(ContainElement(id))
+
+			By("putting it back")
+			update(ctx, alerts.UpdateParams{Status: before.Status, RemoveTags: []string{tag}, ShowInUI: new(true)})
+			restored = true
+			now := get(ctx)
+			Expect(falcon.Deref(now.Status)).To(Equal(falcon.Deref(before.Status)))
+			Expect(falcon.Deref(now.ShowInUI)).To(Equal(falcon.Deref(before.ShowInUI)))
+			Expect(slices.Contains(now.Tags, tag)).To(BeFalse(), "the tag is still on the alert")
+		})
+
+		It("changes nothing for an unknown alert ID", func(ctx SpecContext) {
+			n := call(ctx, func(ctx context.Context) (int64, error) {
+				return alerts.Update(ctx, apiClient, []string{"not-a-real-id"}, alerts.UpdateParams{AddTags: []string{e2ePrefix + "x"}})
+			})
+			Expect(n).To(BeZero())
 		})
 	})
 })

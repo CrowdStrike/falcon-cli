@@ -24,7 +24,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmd/cmdtest"
+	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
 )
 
 func TestList(t *testing.T) {

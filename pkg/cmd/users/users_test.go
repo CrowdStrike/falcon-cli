@@ -21,67 +21,150 @@
 package users
 
 import (
-	"bytes"
-	"fmt"
+	"encoding/json"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 )
 
-func TestTargetCID(t *testing.T) {
+const (
+	queryUsersPath    = "/user-management/queries/users/v1"
+	retrieveUsersPath = "/user-management/entities/users/GET/v1"
+	usersPath         = "/user-management/entities/users/v1"
+	roleActionPath    = "/user-management/entities/user-role-actions/v1"
+	queryRolesPath    = "/user-management/queries/roles/v1"
+	rolesPath         = "/user-management/entities/roles/GET/v2"
+
+	homeCID   = "0123456789abcdef0123456789abcdef"
+	aliceUUID = "aaaaaaaa-1111-4000-8000-000000000001"
+	bobUUID   = "bbbbbbbb-2222-4000-8000-000000000002"
+	carolUUID = "cccccccc-3333-4000-8000-000000000003"
+	nobody    = "nobody@example.com"
+)
+
+// fakeUser is a user record as the fake API returns it.
+type fakeUser struct {
+	UUID      string `json:"uuid"`
+	UID       string `json:"uid"`
+	CID       string `json:"cid"`
+	Status    string `json:"status"`
+	LastLogin string `json:"last_login_at,omitempty"`
+}
+
+var directoryUsers = []fakeUser{
+	{UUID: aliceUUID, UID: "alice@example.com", CID: homeCID, Status: "active", LastLogin: "2026-11-30T08:30:00Z"},
+	{UUID: bobUUID, UID: "bob@example.com", CID: homeCID, Status: "pending"},
+}
+
+// newUsersEnv serves a fake user management API with alice and bob. Email
+// queries match on the uid:'...' clauses in the filter, the way the real API
+// does, so unknown emails resolve to nothing.
+func newUsersEnv(t *testing.T) (*cmdtest.Env, *cmdtest.Recorder) {
+	t.Helper()
+	ok := func(w http.ResponseWriter, body any) { falcontest.WriteJSON(t, w, http.StatusOK, body) }
+	rec := cmdtest.NewRecorder(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case http.MethodGet + " " + queryUsersPath:
+			filter := r.URL.Query().Get("filter")
+			ids := []string{}
+			for _, u := range directoryUsers {
+				if filter == "" || strings.Contains(filter, "'"+u.UID+"'") {
+					ids = append(ids, u.UUID)
+				}
+			}
+			ok(w, map[string]any{"resources": ids})
+		case http.MethodPost + " " + retrieveUsersPath:
+			var body struct {
+				IDs []string `json:"ids"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			found := []fakeUser{}
+			for _, u := range directoryUsers {
+				if slices.Contains(body.IDs, u.UUID) {
+					found = append(found, u)
+				}
+			}
+			ok(w, map[string]any{"resources": found})
+		case http.MethodPost + " " + usersPath:
+			falcontest.WriteJSON(t, w, http.StatusCreated, map[string]any{"resources": []any{
+				map[string]any{"uuid": carolUUID, "uid": "carol@example.com", "cid": homeCID},
+			}})
+		case http.MethodDelete + " " + usersPath, http.MethodPost + " " + roleActionPath:
+			ok(w, map[string]any{"errors": []any{}})
+		case http.MethodGet + " " + queryRolesPath:
+			ok(w, map[string]any{"resources": []string{"detections_analyst", "falcon_console_guest"}})
+		case http.MethodPost + " " + rolesPath:
+			ok(w, map[string]any{"resources": []any{
+				map[string]any{"id": "detections_analyst", "display_name": "Detections Analyst"},
+				map[string]any{"id": "falcon_console_guest", "display_name": "Falcon Console Guest"},
+			}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	return cmdtest.NewEnv(t, rec), rec
+}
+
+// roleAction is the decoded body of a user-role-actions request.
+type roleAction struct {
+	Action  string   `json:"action"`
+	CID     string   `json:"cid"`
+	UUID    string   `json:"uuid"`
+	RoleIDs []string `json:"role_ids"`
+}
+
+func roleActions(t *testing.T, rec *cmdtest.Recorder) []roleAction {
+	t.Helper()
+	var out []roleAction
+	for _, r := range rec.Requests(roleActionPath) {
+		var a roleAction
+		if err := json.Unmarshal([]byte(r.Body), &a); err != nil {
+			t.Fatalf("decode role action: %v", err)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// TestValidationSkipsAPI covers argument checks that must fail before the
+// command sends any request.
+func TestValidationSkipsAPI(t *testing.T) {
 	t.Parallel()
 
-	user := &models.DomainUser{Cid: "homecid"}
 	tests := []struct {
-		name       string
-		configured string
-		want       string
+		name    string
+		args    []string
+		wantErr string
 	}{
-		{name: "falls back to user home cid", configured: "", want: "homecid"},
-		{name: "uses configured cid", configured: "abcdef0123", want: "abcdef0123"},
-		{name: "strips checksum and lowercases", configured: "ABCDEF0123-4F", want: "abcdef0123"},
+		{name: "list limit above maximum", args: []string{"list", "--limit", "501"}, wantErr: "between 1 and 500"},
+		{name: "list limit zero", args: []string{"list", "--limit", "0"}, wantErr: "between 1 and 500"},
+		{name: "get without a user", args: []string{"get"}, wantErr: "requires at least 1 arg"},
+		{name: "create without names", args: []string{"create", "--email", "c@example.com"}, wantErr: "required flag(s)"},
+		{name: "create with a bad email", args: []string{"create", "--email", "carol", "--first-name", "C", "--last-name", "C"}, wantErr: "not an email address"},
+		{name: "delete without --yes in a script", args: []string{"delete", "alice@example.com"}, wantErr: ErrConfirmationRequired.Error()},
+		{name: "grant without a role", args: []string{"roles", "grant", "alice@example.com"}, wantErr: "requires at least 2 arg"},
 	}
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if got := targetCID(tt.configured, user); got != tt.want {
-				t.Errorf("targetCID(%q) = %q, want %q", tt.configured, got, tt.want)
+			env, rec := newUsersEnv(t)
+
+			_, _, err := env.Run(NewUsersCmd(env.Factory), tt.args...)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+			}
+			if n := len(rec.Requests("")); n != 0 {
+				t.Errorf("sent %d requests, want none", n)
 			}
 		})
 	}
 }
 
-func TestConfirm(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		input string
-		want  bool
-	}{
-		{input: "y\n", want: true},
-		{input: "YES\n", want: true},
-		{input: "  yes  \n", want: true},
-		{input: "y", want: true},
-		{input: "n\n", want: false},
-		{input: "\n", want: false},
-		{input: "", want: false},
-		{input: "yep\n", want: false},
-	}
-	for _, tt := range tests {
-		t.Run(fmt.Sprintf("%q", tt.input), func(t *testing.T) {
-			t.Parallel()
-			var out bytes.Buffer
-			got, err := confirm(strings.NewReader(tt.input), &out, "Continue? ")
-			if err != nil {
-				t.Fatalf("confirm: %v", err)
-			}
-			if got != tt.want {
-				t.Errorf("confirm(%q) = %v, want %v", tt.input, got, tt.want)
-			}
-			if out.String() != "Continue? " {
-				t.Errorf("prompt written = %q", out.String())
-			}
-		})
-	}
+func equalAction(a, b roleAction) bool {
+	return a.Action == b.Action && a.CID == b.CID && a.UUID == b.UUID && slices.Equal(a.RoleIDs, b.RoleIDs)
 }

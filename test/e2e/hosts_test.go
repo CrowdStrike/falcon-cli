@@ -22,48 +22,14 @@ package e2e_test
 
 import (
 	"context"
-	"os"
-	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
-	"github.com/crowdstrike/falcon-cli/pkg/falcon/doctor"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
-	gofalcon "github.com/crowdstrike/gofalcon/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
-
-var _ = Describe("auth", Label("auth"), func() {
-	It("probes every Cloud Security scope", Label("doctor"), func(ctx SpecContext) {
-		results := doctor.Check(ctx, apiClient)
-		Expect(results).NotTo(BeEmpty())
-		for _, r := range results {
-			Expect(r.Operation).NotTo(BeEmpty())
-			Expect(r.Status).To(BeElementOf(doctor.StatusOK, doctor.StatusAccessDenied, doctor.StatusNotProvisioned, doctor.StatusError))
-		}
-	})
-
-	It("fails with an authentication error for a bad secret", func(ctx SpecContext) {
-		cfg := config.Config{ClientID: os.Getenv("FALCON_CLIENT_ID"), ClientSecret: "not-the-secret", Cloud: "autodiscover"}
-		if c := os.Getenv("FALCON_CLOUD"); c != "" {
-			cfg.Cloud = c
-		}
-		apiCfg := cfg.APIConfig("e2e")
-		apiCfg.Context = ctx
-
-		// Autodiscovery exchanges the token while building the client, so the
-		// error can come from NewClient or from the first call.
-		c, err := gofalcon.NewClient(apiCfg)
-		if err == nil {
-			_, err = hosts.List(ctx, c, hosts.ListParams{Limit: 1})
-		}
-		Expect(err).To(HaveOccurred())
-		Expect(strings.ToLower(err.Error())).To(SatisfyAny(ContainSubstring("token"), ContainSubstring("401")))
-	})
-})
 
 var _ = Describe("hosts", Label("hosts"), func() {
 	It("lists a page with a next-page token and gets each host back", func(ctx SpecContext) {

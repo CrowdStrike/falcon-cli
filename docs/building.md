@@ -24,7 +24,7 @@ make help        # Show all available targets
 [![CI](https://github.com/CrowdStrike/falcon-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/CrowdStrike/falcon-cli/actions/workflows/ci.yml)
 
 Unit tests run without external dependencies. Command tests in `pkg/cmd/<name>`
-run each command in-process against a fake API (see `pkg/cmd/cmdtest`):
+run each command in-process against a fake API (see `internal/cmdtest`):
 
 ```bash
 make test

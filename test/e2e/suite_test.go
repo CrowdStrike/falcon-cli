@@ -137,3 +137,13 @@ func call[T any](ctx context.Context, fn func(context.Context) (T, error)) T {
 	Expect(err).NotTo(HaveOccurred())
 	return v
 }
+
+// pageSize is the page the list specs ask for. It is small so they stay fast
+// and fetch little tenant data.
+const pageSize = 2
+
+// within checks that a single page honored the requested limit.
+func within[T any](items []T) {
+	GinkgoHelper()
+	Expect(len(items)).To(BeNumerically("<=", pageSize))
+}

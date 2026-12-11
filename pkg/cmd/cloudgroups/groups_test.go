@@ -25,7 +25,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmd/cmdtest"
+	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
 )
 
 const (
