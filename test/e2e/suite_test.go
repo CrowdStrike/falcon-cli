@@ -18,136 +18,132 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Package e2e_test exercises falcon commands end-to-end using in-process cobra
-// execution against an httptest.Server that replays fixture JSON. No network
-// calls, no credentials, no pre-built binary required.
+// Package e2e_test calls the pkg/falcon API packages against a live Falcon
+// tenant, the way kubebuilder's controller suites call reconcilers against a
+// real API server. One gofalcon client is built for the suite with the same
+// config the CLI uses; specs call the code directly and assert on typed
+// results.
+//
+// The suite needs FALCON_CLIENT_ID and FALCON_CLIENT_SECRET (and FALCON_CLOUD
+// or FALCON_BASE_URL outside autodiscovery) and is skipped without them.
+// Specs only read, except those labelled "write", which also need
+// FALCON_E2E_WRITE=1 and undo what they change. Command output, flags and
+// config loading are covered by the unit tests in pkg/cmd and pkg/cli.
 package e2e_test
 
 import (
-	"bytes"
-	"io"
-	"net/http"
-	"net/http/httptest"
+	"context"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	openapi "github.com/go-openapi/runtime"
-	httptransport "github.com/go-openapi/runtime/client"
-	"github.com/go-openapi/strfmt"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmd/root"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
-	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
+	"github.com/crowdstrike/gofalcon/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
 )
 
+// e2ePrefix starts the name or tag of everything the write specs create, so
+// leftovers from an interrupted run are easy to find.
+const e2ePrefix = "falcon-cli-e2e-"
+
+// apiClient is the live client every spec uses. It is nil when the suite has
+// no credentials, and every spec is then skipped.
+var apiClient *client.CrowdStrikeAPISpecification
+
 func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "falcon e2e")
+	suiteConfig, reporterConfig := GinkgoConfiguration()
+	// Each spec makes a few API calls; a few slow pages should not time out
+	// the run, but a hung tenant should.
+	suiteConfig.Timeout = 20 * time.Minute
+	RunSpecs(t, "falcon e2e", suiteConfig, reporterConfig)
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// testdataPath resolves a fixture file under testdata/.
-func testdataPath(name string) string {
-	return filepath.Join("testdata", name)
-}
-
-// mustReadFixture reads a testdata file or fails the test.
-func mustReadFixture(name string) []byte {
-	data, err := os.ReadFile(testdataPath(name))
-	Expect(err).NotTo(HaveOccurred(), "fixture %s", name)
-	return data
-}
-
-// route is a single endpoint mapping for the mock server.
-type route struct {
-	method  string
-	prefix  string
-	fixture string
-	status  int
-}
-
-// newMockServer creates an httptest.Server backed by a list of routes.
-// Routes are matched by method + path prefix (first match wins).
-func newMockServer(routes []route) *httptest.Server {
-	mux := http.NewServeMux()
-
-	// Fallback handler for unmatched routes
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for _, rt := range routes {
-			if r.Method == rt.method && strings.HasPrefix(r.URL.Path, rt.prefix) {
-				status := rt.status
-				if status == 0 {
-					status = http.StatusOK
-				}
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(status)
-				data := mustReadFixture(rt.fixture)
-				_, _ = w.Write(data)
-				return
-			}
-		}
-		// No match — return 404
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"errors":[{"message":"not found"}]}`))
-	})
-	mux.Handle("/", handler)
-	return httptest.NewServer(mux)
-}
-
-// newTestFactory creates a Factory wired to the given httptest.Server.
-// Returns the factory and the stdout buffer for assertion.
-func newTestFactory(server *httptest.Server) (*factory.Factory, *bytes.Buffer) {
-	var stdout bytes.Buffer
-
-	// Build a go-openapi transport pointing at the test server
-	u := server.URL
-	host := strings.TrimPrefix(u, "http://")
-	transport := httptransport.New(host, "/", []string{"http"})
-	transport.Transport = server.Client().Transport
-	// Ensure JSON consumer is used for all responses
-	transport.Consumers["application/json"] = openapi.JSONConsumer()
-	transport.Producers["application/json"] = openapi.JSONProducer()
-
-	falconClient := client.New(transport, strfmt.Default)
-
-	f := &factory.Factory{
-		IOStreams: &iostreams.IOStreams{
-			In:     io.NopCloser(strings.NewReader("")),
-			Out:    &stdout,
-			ErrOut: &stdout,
-		},
-		Config: func() (config.Config, error) {
-			return config.Config{
-				ClientID:     "test-client-id-1234",
-				ClientSecret: "test-secret",
-			}, nil
-		},
-		FalconClient: func() (*client.CrowdStrikeAPISpecification, error) {
-			return falconClient, nil
-		},
+var _ = BeforeSuite(func(ctx SpecContext) {
+	cfg := config.Config{
+		ClientID:     os.Getenv("FALCON_CLIENT_ID"),
+		ClientSecret: os.Getenv("FALCON_CLIENT_SECRET"),
+		MemberCID:    os.Getenv("FALCON_MEMBER_CID"),
+		Cloud:        os.Getenv("FALCON_CLOUD"),
+		BaseURL:      os.Getenv("FALCON_BASE_URL"),
+	}
+	if cfg.ClientID == "" || cfg.ClientSecret == "" {
+		return
+	}
+	if cfg.Cloud == "" {
+		cfg.Cloud = "autodiscover"
 	}
 
-	return f, &stdout
+	// The same ApiConfig the CLI builds: retries, user agent and host
+	// override. Debug stays off, because gofalcon's debug transport would
+	// write the bearer token and every record to the test log.
+	apiCfg := cfg.APIConfig("e2e")
+	apiCfg.Context = ctx
+	apiCfg.Debug = false
+
+	var err error
+	apiClient, err = falcon.NewClient(apiCfg)
+	Expect(err).NotTo(HaveOccurred(), "could not build a Falcon API client from FALCON_CLIENT_ID and FALCON_CLIENT_SECRET")
+}, NodeTimeout(2*time.Minute))
+
+// requireClient skips the spec when the suite has no credentials.
+func requireClient() {
+	if apiClient == nil {
+		Skip("set FALCON_CLIENT_ID and FALCON_CLIENT_SECRET to run the e2e suite")
+	}
 }
 
-// runCmd executes a falcon subcommand in-process through the root command and
-// returns the combined output. It bypasses cli.Run, so no viper config is read.
-func runCmd(f *factory.Factory, stdout *bytes.Buffer, args ...string) (string, error) {
-	stdout.Reset()
-	cmd := root.NewCmdRoot(f, "")
-	cmd.SetArgs(args)
-	// Silence usage/error printing so we only get our output
-	cmd.SilenceUsage = true
-	cmd.SilenceErrors = true
-	err := cmd.Execute()
-	return stdout.String(), err
+// requireWrites skips the spec unless writes to the tenant are allowed.
+func requireWrites() {
+	requireClient()
+	if os.Getenv("FALCON_E2E_WRITE") != "1" {
+		Skip("set FALCON_E2E_WRITE=1 to run specs that change tenant objects")
+	}
+}
+
+var _ = BeforeEach(requireClient)
+
+// unavailable are the messages pkg/falcon.HandleAPIError gives when the API
+// client lacks a scope or the tenant lacks a feature. Tenants differ in both,
+// and neither is a fault in the code under test.
+var unavailable = []string{"access denied (HTTP 403)", "feature not available (HTTP 404)"}
+
+// skipIfUnavailable skips the spec when err says the tenant or the API client
+// can't use this API.
+func skipIfUnavailable(err error) {
+	if err == nil {
+		return
+	}
+	for _, msg := range unavailable {
+		if strings.Contains(err.Error(), msg) {
+			line, _, _ := strings.Cut(err.Error(), "\n")
+			Skip(line)
+		}
+	}
+}
+
+// call runs fn with a per-call timeout and skips the spec when the API is
+// unavailable to this tenant. It fails the spec on any other error.
+func call[T any](ctx context.Context, fn func(context.Context) (T, error)) T {
+	GinkgoHelper()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	v, err := fn(ctx)
+	skipIfUnavailable(err)
+	Expect(err).NotTo(HaveOccurred())
+	return v
+}
+
+// pageSize is the page the list specs ask for. It is small so they stay fast
+// and fetch little tenant data.
+const pageSize = 2
+
+// within checks that a single page honored the requested limit.
+func within[T any](items []T) {
+	GinkgoHelper()
+	Expect(len(items)).To(BeNumerically("<=", pageSize))
 }

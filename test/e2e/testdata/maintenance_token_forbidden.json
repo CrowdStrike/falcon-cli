@@ -1,4 +1,0 @@
-{
-  "meta": {"query_time": 0.01, "trace_id": "trace-mt-403"},
-  "errors": [{"code": 403, "message": "access denied, authorization failed"}]
-}

@@ -22,6 +22,9 @@ package rtr
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -190,4 +193,294 @@ func TestRunTableRowFlattensOutput(t *testing.T) {
 	if strings.Join(row, "|") != strings.Join(want, "|") {
 		t.Errorf("row = %q, want %q", row, want)
 	}
+}
+
+// batchRoutes serves a batch session for aid-0001..3 and cmdPath's command.
+func batchRoutes(cmdPath string) []route {
+	return []route{
+		{method: http.MethodPost, path: pathBatchInit, fixture: "batch_init.json", status: http.StatusCreated},
+		{method: http.MethodPost, path: cmdPath, fixture: "batch_cmd.json", status: http.StatusCreated},
+		{method: http.MethodGet, path: pathHosts, fixture: "hosts_combined.json"},
+	}
+}
+
+// runResult mirrors the JSON rtr run emits per host.
+type runResult struct {
+	DeviceID  string   `json:"device_id"`
+	SessionID string   `json:"session_id"`
+	Status    string   `json:"status"`
+	Stdout    string   `json:"stdout"`
+	Stderr    string   `json:"stderr"`
+	Errors    []string `json:"errors"`
+}
+
+func decodeResults(t *testing.T, out string) []runResult {
+	t.Helper()
+	var results []runResult
+	if err := json.Unmarshal([]byte(out), &results); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+	}
+	return results
+}
+
+func TestRun_ReadOnlyOnOneHost(t *testing.T) {
+	t.Parallel()
+	env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+	out, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", `ls C:\Windows\Temp`, "--timeout", "45s")
+	if err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	if errOut != "" {
+		t.Errorf("stderr = %q, want no confirmation notice for one read-only host", errOut)
+	}
+	if got := paths(rec); !slices.Equal(got, []string{pathBatchInit, pathBatchCmd}) {
+		t.Errorf("requests = %v", got)
+	}
+
+	if q := rec.Requests(pathBatchInit)[0].Query.Get("timeout_duration"); q != "45s" {
+		t.Errorf("init timeout_duration = %q, want 45s", q)
+	}
+	init := body(t, rec, pathBatchInit)
+	if !slices.Equal(strs(init["host_ids"]), []string{"aid-0001"}) || init["queue_offline"] != false {
+		t.Errorf("init body = %v", init)
+	}
+	if q := rec.Requests(pathBatchCmd)[0].Query.Get("timeout_duration"); q != "45s" {
+		t.Errorf("command timeout_duration = %q, want 45s", q)
+	}
+	cmd := body(t, rec, pathBatchCmd)
+	if cmd["batch_id"] != "batch-0001" || cmd["base_command"] != "ls" || cmd["command_string"] != `ls C:\Windows\Temp` ||
+		!slices.Equal(strs(cmd["optional_hosts"]), []string{"aid-0001"}) {
+		t.Errorf("command body = %v", cmd)
+	}
+
+	for _, s := range []string{"DEVICE_ID", "aid-0001", "complete", `Directory listing for C:\Windows\Temp Name Type S…`} {
+		if !strings.Contains(out, s) {
+			t.Errorf("stdout missing %q:\n%s", s, out)
+		}
+	}
+	// Table output is one line per host, so long output is truncated.
+	if strings.Contains(out, "file2.tmp") {
+		t.Errorf("table output was not truncated:\n%s", out)
+	}
+}
+
+func TestRun_JSONHasEveryHost(t *testing.T) {
+	t.Parallel()
+	env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+	out, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001,aid-0002,aid-0003", "--command", "ls", "--yes", "--output", "json")
+	if err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	if !strings.Contains(errOut, "Matched 3 host(s).") {
+		t.Errorf("stderr = %q", errOut)
+	}
+	// Hosts that failed to connect are not sent the command.
+	if got := strs(body(t, rec, pathBatchCmd)["optional_hosts"]); !slices.Equal(got, []string{"aid-0001", "aid-0002"}) {
+		t.Errorf("optional_hosts = %v", got)
+	}
+
+	r := decodeResults(t, out)
+	if len(r) != 3 {
+		t.Fatalf("results = %d, want 3", len(r))
+	}
+	if r[0].DeviceID != "aid-0001" || r[0].Status != "complete" || r[0].SessionID != "sess-0001" ||
+		!strings.Contains(r[0].Stdout, "file1.log  .log  1024\nfile2.tmp") {
+		t.Errorf("result 0 = %+v", r[0])
+	}
+	if r[1].DeviceID != "aid-0002" || r[1].Status != "incomplete" {
+		t.Errorf("result 1 = %+v", r[1])
+	}
+	if r[2].DeviceID != "aid-0003" || r[2].Status != "error" || !slices.ContainsFunc(r[2].Errors, func(e string) bool {
+		return strings.Contains(e, "Could not find sensor for aid")
+	}) {
+		t.Errorf("result 2 = %+v", r[2])
+	}
+}
+
+func TestRun_JSONL(t *testing.T) {
+	t.Parallel()
+	env, _ := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+	out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--host", "aid-0002", "--command", "ls", "--yes", "--output", "jsonl")
+	if err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	var first runResult
+	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.DeviceID != "aid-0001" {
+		t.Errorf("jsonl output =\n%s", out)
+	}
+}
+
+func TestRun_LevelSelectsEndpoint(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		level, command, path string
+	}{
+		{"read-only", "ps", pathBatchCmd},
+		{"active-responder", "kill 1234", pathBatchAR},
+		{"admin", "runscript -Raw=```Get-Process```", pathBatchAdmin},
+		{"admin", "ls", pathBatchAdmin},
+	}
+	for _, tt := range tests {
+		t.Run(tt.level+" "+tt.command, func(t *testing.T) {
+			t.Parallel()
+			env, rec := newRTREnv(t, batchRoutes(tt.path)...)
+
+			if _, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--level", tt.level, "--command", tt.command); err != nil {
+				t.Fatalf("run error = %v", err)
+			}
+			if got := paths(rec); !slices.Equal(got, []string{pathBatchInit, tt.path}) {
+				t.Errorf("requests = %v", got)
+			}
+			if got := body(t, rec, tt.path)["base_command"]; got != strings.Fields(tt.command)[0] {
+				t.Errorf("base_command = %v", got)
+			}
+		})
+	}
+}
+
+// TestRun_RejectedBeforeAPI covers input checks that must stop a run before
+// any session is opened or host queried.
+func TestRun_RejectedBeforeAPI(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"command above the level", []string{"--host", "aid-0001", "--command", "kill 1234"}, "requires --level active-responder"},
+		{"unknown command", []string{"--host", "aid-0001", "--command", "format c:"}, "unknown RTR command"},
+		{"no host or filter", []string{"--command", "ls"}, "host filter"},
+		{"host and filter", []string{"--command", "ls", "--host", "a", "--filter", "hostname:'x'"}, "none of the others can be"},
+		{"malformed filter", []string{"--filter", "hostname", "--command", "ls"}, "invalid FQL filter"},
+		{"timeout above the maximum", []string{"--host", "aid-0001", "--command", "ls", "--timeout", "10m"}, "invalid --timeout"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+			_, _, err := env.Run(NewRTRCmd(env.Factory), append([]string{"run"}, tt.args...)...)
+			wantErr(t, err, tt.wantErr)
+			if got := paths(rec); len(got) != 0 {
+				t.Errorf("requests = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestRun_ConfirmationForSeveralHosts(t *testing.T) {
+	t.Parallel()
+
+	t.Run("host list", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+		_, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001,aid-0002", "--command", "ls")
+		wantErr(t, err, "re-run with --yes")
+		if !strings.Contains(errOut, "Matched 2 host(s).") {
+			t.Errorf("stderr = %q", errOut)
+		}
+		if got := paths(rec); len(got) != 0 {
+			t.Errorf("requests = %v, want none", got)
+		}
+	})
+
+	t.Run("filter", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+		_, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--filter", "hostname:'web*'", "--command", "ls")
+		wantErr(t, err, "re-run with --yes")
+		if !strings.Contains(errOut, "Matched 2 host(s).") {
+			t.Errorf("stderr = %q", errOut)
+		}
+		if got := paths(rec); !slices.Equal(got, []string{pathHosts}) {
+			t.Errorf("requests = %v, want only the host query", got)
+		}
+
+		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--filter", "hostname:'web*'", "--command", "ls", "--yes")
+		if err != nil {
+			t.Fatalf("run --yes error = %v", err)
+		}
+		if f := rec.Requests(pathHosts)[0].Query.Get("filter"); f != "hostname:'web*'" {
+			t.Errorf("host filter = %q", f)
+		}
+		if got := strs(body(t, rec, pathBatchInit)["host_ids"]); !slices.Equal(got, []string{"aid-0001", "aid-0002"}) {
+			t.Errorf("host_ids = %v", got)
+		}
+		// Hostnames come from the host query at no extra cost.
+		for _, h := range []string{"web-win-01", "web-lnx-02"} {
+			if !strings.Contains(out, h) {
+				t.Errorf("stdout missing %s:\n%s", h, out)
+			}
+		}
+	})
+}
+
+func TestRun_QueueOffline(t *testing.T) {
+	t.Parallel()
+	env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+	if _, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", "ls", "--queue-offline"); err != nil {
+		t.Fatalf("run error = %v", err)
+	}
+	if body(t, rec, pathBatchInit)["queue_offline"] != true || body(t, rec, pathBatchCmd)["persist_all"] != true {
+		t.Errorf("queue_offline / persist_all not sent")
+	}
+}
+
+func TestRun_Failures(t *testing.T) {
+	t.Parallel()
+
+	t.Run("403 names the admin scope", func(t *testing.T) {
+		t.Parallel()
+		env, _ := newRTREnv(t,
+			route{method: http.MethodPost, path: pathBatchInit, fixture: "batch_init.json", status: http.StatusCreated},
+			route{method: http.MethodPost, path: pathBatchAdmin, fixture: "forbidden.json", status: http.StatusForbidden},
+		)
+		_, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--level", "admin", "--command", "put tool.exe")
+		wantErr(t, err, "Required scope: Real Time Response (Admin): Write")
+	})
+
+	t.Run("no host connected", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0003", "--command", "ls")
+		wantErr(t, err, "could not be run on any of the 1 host(s)")
+		if !strings.Contains(out, "Could not find sensor for aid") {
+			t.Errorf("the per-host result was not printed:\n%s", out)
+		}
+		if got := paths(rec); !slices.Equal(got, []string{pathBatchInit}) {
+			t.Errorf("requests = %v, want no command sent", got)
+		}
+	})
+
+	t.Run("the API does not answer in time", func(t *testing.T) {
+		t.Parallel()
+		env, _ := newRTREnv(t, route{method: http.MethodPost, path: pathBatchInit})
+
+		_, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", "ls", "--timeout", "1s")
+		wantErr(t, err, "no response from the Falcon API")
+	})
+
+	t.Run("stderr marks the host failed without failing the run", func(t *testing.T) {
+		t.Parallel()
+		env, _ := newRTREnv(t,
+			route{method: http.MethodPost, path: pathBatchInit, fixture: "batch_init.json", status: http.StatusCreated},
+			route{method: http.MethodPost, path: pathBatchCmd, fixture: "batch_cmd_stderr.json", status: http.StatusCreated},
+		)
+		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", `cat C:\missing.txt`, "--output", "json")
+		if err != nil {
+			t.Fatalf("run error = %v", err)
+		}
+		r := decodeResults(t, out)
+		if len(r) != 1 || r[0].Status != "failed" || !strings.Contains(r[0].Stderr, "cannot find the file") {
+			t.Errorf("results = %+v", r)
+		}
+	})
 }

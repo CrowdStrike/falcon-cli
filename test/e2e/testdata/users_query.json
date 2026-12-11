@@ -1,8 +1,0 @@
-{
-  "meta": {"query_time": 0.01, "trace_id": "t-users-query", "pagination": {"offset": 0, "limit": 100, "total": 2}},
-  "resources": [
-    "aaaaaaaa-1111-4000-8000-000000000001",
-    "bbbbbbbb-2222-4000-8000-000000000002"
-  ],
-  "errors": []
-}
