@@ -71,14 +71,13 @@ type Printer interface {
 
 // NewPrinter returns a Printer for the given format.
 func NewPrinter(format Format, def *TableDefinition, tableOpts ...*TableOptions) Printer {
+	// Without options, truncate to 50. With options, MaxColWidth 0 means
+	// unlimited, as --max-col-width 0 documents.
 	var opts *TableOptions
 	if len(tableOpts) > 0 && tableOpts[0] != nil {
 		opts = tableOpts[0]
 	} else {
-		opts = &TableOptions{}
-	}
-	if opts.MaxColWidth == 0 && !opts.NoTruncate {
-		opts.MaxColWidth = 50
+		opts = &TableOptions{MaxColWidth: 50}
 	}
 
 	switch format {

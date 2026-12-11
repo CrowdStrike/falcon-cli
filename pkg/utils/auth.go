@@ -54,6 +54,12 @@ func IsAuthCheckEnabled(cmd *cobra.Command) bool {
 		if c.Annotations != nil && c.Annotations["skipAuthCheck"] == "true" {
 			return false
 		}
+		// Cobra adds the default "completion" command (and its bash, zsh,
+		// fish and powershell subcommands) under the root during Execute,
+		// so it can't be annotated ahead of time.
+		if c.Name() == "completion" && c.Parent() == c.Root() {
+			return false
+		}
 	}
 
 	return true

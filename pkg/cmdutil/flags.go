@@ -113,10 +113,8 @@ func (o *TableFormattingOptions) ToOutputTableOptions() *output.TableOptions {
 			}
 		}
 	}
+	// The flag defaults to 50; an explicit 0 means unlimited.
 	maxColWidth := o.MaxColWidth
-	if maxColWidth == 0 {
-		maxColWidth = 50
-	}
 	if o.NoTruncate {
 		maxColWidth = 0
 	}

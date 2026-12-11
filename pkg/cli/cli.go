@@ -43,15 +43,16 @@ import (
 func Run() error {
 	cmdFactory := factory.New(version.Version)
 	rootCmd := root.NewCmdRoot(cmdFactory, version.Version)
+	rootCmd.PersistentPreRunE = persistentPreRun(cmdFactory)
 
-	cfg, err := cmdFactory.Config()
+	return rootCmd.Execute()
+}
 
-	stderr := cmdFactory.IOStreams.ErrOut
-	if err != nil {
-		fmt.Fprintf(stderr, "Error loading config: %v", err)
-	}
-
-	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+// persistentPreRun returns the root command's pre-run hook. It loads the
+// config for every command, then requires credentials unless the command is
+// exempt from the auth check.
+func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, _ []string) error {
 		err := initConfig(cmd)
 		if err != nil {
 			return err
@@ -61,17 +62,23 @@ func Run() error {
 			return fmt.Errorf("binding flags to viper: %w", err)
 		}
 
+		// Load the config for every command, with or without auth, after
+		// initConfig has loaded the file and bound --profile, the flags and
+		// the FALCON_* env vars.
+		cfg, err := f.Config()
+		if err != nil {
+			return fmt.Errorf("loading config: %w", err)
+		}
+
 		//Do auth check if the command requires authentication
 		if utils.IsAuthCheckEnabled(cmd) && !utils.CheckAuth(cfg) {
 			return errors.New(authHelp())
 		}
 
-		setupLogging(stderr, viper.GetBool("verbose"))
+		setupLogging(f.IOStreams.ErrOut, viper.GetBool("verbose"))
 
 		return nil
 	}
-
-	return rootCmd.Execute()
 }
 
 // setupLogging makes a text handler on w the default slog logger, at debug

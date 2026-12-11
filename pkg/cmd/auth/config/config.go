@@ -64,7 +64,7 @@ func NewCmdConfig(f *factory.Factory) *cobra.Command {
 			opts.Config = cfg
 
 			if len(args) > 0 {
-				opts.Selector = args[1]
+				opts.Selector = args[0]
 			}
 
 			if !opts.IO.CanPrompt() {
