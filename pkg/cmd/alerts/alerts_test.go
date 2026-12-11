@@ -209,6 +209,58 @@ func TestList_MaxResultsNeedsAll(t *testing.T) {
 	}
 }
 
+// TestInvalidInputSkipsAPI covers argument and flag errors that must fail
+// before the command builds a client. run passes no API client, so any
+// attempt to call the API fails with a different error.
+func TestInvalidInputSkipsAPI(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{"unknown severity", []string{"list", "--severity", "urgent"}, "invalid --severity"},
+		{"unknown status", []string{"list", "--status", "open"}, "invalid --status"},
+		{"bad --since", []string{"list", "--since", "3days"}, "invalid --since"},
+		{"zero limit", []string{"list", "--limit", "0"}, "--limit must be a positive number"},
+		{"negative limit", []string{"list", "--limit", "-3"}, "--limit must be a positive number"},
+		{"quiet with output", []string{"list", "-q", "--output", "json"}, "none of the others can be"},
+		{"query with after", []string{"list", "--query", "x", "--after", "y"}, "none of the others can be"},
+		{"aggregate without group-by", []string{"aggregate"}, `required flag(s) "group-by" not set`},
+		{"aggregate bad interval", []string{"aggregate", "--group-by", "created_timestamp", "--interval", "fortnight"}, "invalid --interval"},
+		{"update assign and unassign", []string{"update", "x", "--assign", "a@example.com", "--unassign"}, "none of the others can be"},
+		{"update long comment", []string{"update", "x", "--comment", strings.Repeat("x", 1025)}, "1024 characters"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := run(t, nil, "", tt.args...)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
+			}
+			if strings.Contains(err.Error(), "no API client") {
+				t.Errorf("command built a client before rejecting its input: %v", err)
+			}
+		})
+	}
+}
+
+func TestUpdate_DryRunListsEveryAction(t *testing.T) {
+	t.Parallel()
+	out, err := run(t, nil, "", "update", "a", "b", "--status", "CLOSED", "--add-tag", "t1,t2", "--comment", "hi", "--show-in-ui=false", "--dry-run")
+	if err != nil {
+		t.Fatalf("update --dry-run error = %v", err)
+	}
+	for _, want := range []string{"Would update 2 alerts", `update_status="closed"`, `show_in_ui="false"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "add_tag="); n != 2 {
+		t.Errorf("add_tag actions = %d, want one per tag:\n%s", n, out)
+	}
+}
+
 func TestDetectionsAlias(t *testing.T) {
 	t.Parallel()
 	cmd := NewAlertsCmd(&factory.Factory{})
