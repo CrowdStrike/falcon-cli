@@ -1,0 +1,62 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package output
+
+import (
+	"bytes"
+	"strings"
+	"testing"
+)
+
+func TestTablePrinterMaxColWidth(t *testing.T) {
+	t.Parallel()
+
+	long := strings.Repeat("x", 120)
+
+	tests := []struct {
+		name    string
+		opts    []*TableOptions
+		wantLen int
+	}{
+		{name: "no options defaults to 50", opts: nil, wantLen: 50},
+		{name: "nil options defaults to 50", opts: []*TableOptions{nil}, wantLen: 50},
+		{name: "explicit width", opts: []*TableOptions{{MaxColWidth: 10}}, wantLen: 10},
+		{name: "zero width is unlimited", opts: []*TableOptions{{MaxColWidth: 0}}, wantLen: 120},
+		{name: "no-truncate", opts: []*TableOptions{{NoTruncate: true, MaxColWidth: 10}}, wantLen: 120},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			p := NewPrinter(FormatTable, csvItemDef, tt.opts...)
+			if err := p.Print(&buf, []*csvItem{{ID: "a", Name: "b", Note: long}}); err != nil {
+				t.Fatalf("Print: %v", err)
+			}
+			lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+			fields := strings.Fields(lines[len(lines)-1])
+			note := fields[len(fields)-1]
+			if got := len([]rune(note)); got != tt.wantLen {
+				t.Errorf("note column has %d runes, want %d (%q)", got, tt.wantLen, note)
+			}
+		})
+	}
+}

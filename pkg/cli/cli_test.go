@@ -245,3 +245,83 @@ func TestInitConfig(t *testing.T) {
 		})
 	}
 }
+
+// runHook runs `falcon <args>` through the real root command and pre-run hook,
+// with a no-op RunE on the leaf command so that nothing calls the API.
+func runHook(t *testing.T, args ...string) error {
+	t.Helper()
+
+	viper.Reset()
+	config.ConfigFile = ""
+	t.Cleanup(func() {
+		viper.Reset()
+		config.ConfigFile = ""
+	})
+
+	f := factory.New("test")
+	f.IOStreams.Out = io.Discard
+	f.IOStreams.ErrOut = io.Discard
+
+	rootCmd := root.NewCmdRoot(f, "test")
+	rootCmd.SetOut(io.Discard)
+	rootCmd.SetErr(io.Discard)
+	rootCmd.PersistentPreRunE = persistentPreRun(f)
+
+	leaf := &cobra.Command{Use: "leaf", RunE: func(*cobra.Command, []string) error { return nil }}
+	rootCmd.AddCommand(leaf)
+
+	rootCmd.SetArgs(args)
+	return rootCmd.Execute()
+}
+
+func TestPersistentPreRunAuth(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	const creds = "default:\n  client_id: id-from-file\n  client_secret: secret-from-file\n" +
+		"other:\n  client_id: id-from-other\n  client_secret: secret-from-other\n"
+
+	tests := []struct {
+		name     string
+		args     []string
+		env      map[string]string
+		file     string
+		wantAuth bool // want the auth help error
+	}{
+		{name: "no credentials", args: []string{"leaf"}, wantAuth: true},
+		{name: "only client id", args: []string{"leaf"}, env: map[string]string{"FALCON_CLIENT_ID": "id"}, wantAuth: true},
+		{
+			name: "env credentials",
+			args: []string{"leaf"},
+			env:  map[string]string{"FALCON_CLIENT_ID": "id", "FALCON_CLIENT_SECRET": "secret"},
+		},
+		{name: "flag credentials", args: []string{"leaf", "--client-id", "id", "--client-secret", "secret"}},
+		{name: "config file credentials", args: []string{"leaf"}, file: creds},
+		{name: "profile from config file", args: []string{"leaf", "--profile", "other"}, file: creds},
+		{name: "profile without credentials", args: []string{"leaf", "--profile", "nosuch"}, file: creds, wantAuth: true},
+		{name: "version without credentials", args: []string{"version"}},
+		{name: "completion without credentials", args: []string{"completion", "zsh"}},
+		{name: "help without credentials", args: []string{"help"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := isolateEnv(t)
+			if tt.file != "" {
+				writeFile(t, filepath.Join(home, ".falcon", "config.yaml"), tt.file)
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			err := runHook(t, tt.args...)
+			gotAuth := err != nil && err.Error() == authHelp()
+			if gotAuth != tt.wantAuth {
+				t.Fatalf("Execute(%v) error = %v, want auth help: %v", tt.args, err, tt.wantAuth)
+			}
+			if !tt.wantAuth && err != nil {
+				t.Fatalf("Execute(%v) error = %v, want nil", tt.args, err)
+			}
+		})
+	}
+}
