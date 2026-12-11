@@ -58,6 +58,36 @@ Download a package for your platform from the [Releases](https://github.com/Crow
 
 Each release also has `.tar.gz` and `.zip` archives and plain binaries. `checksums.txt` lists the SHA-256 of the archives, binaries, and Linux packages; the macOS and Windows installers each have a `.sha256` file.
 
+### Install script
+
+The install scripts download the archive for your platform from the latest release, check its SHA-256 against the release's `checksums.txt`, and install the `falcon` binary. They stop without installing anything if the checksum does not match.
+
+On Linux and macOS, this installs `falcon` to `/usr/local/bin`, using `sudo` if that directory is not writable:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/CrowdStrike/falcon-cli/main/scripts/install.sh | sh
+```
+
+To install a specific release or into another directory, pass options after `sh -s --`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/CrowdStrike/falcon-cli/main/scripts/install.sh | sh -s -- --version v<version> --install-dir "$HOME/.local/bin"
+```
+
+On Windows, this installs `falcon.exe` to `%LOCALAPPDATA%\Programs\falcon` and adds that folder to your user `PATH`, without administrator rights:
+
+```powershell
+irm https://raw.githubusercontent.com/CrowdStrike/falcon-cli/main/scripts/install.ps1 | iex
+```
+
+To pass options on Windows, run the script as a script block:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/CrowdStrike/falcon-cli/main/scripts/install.ps1))) -Version v<version> -InstallDir C:\tools\falcon
+```
+
+Run `sh install.sh --help` or `Get-Help .\install.ps1` for all options. To remove a CLI installed this way, delete the `falcon` or `falcon.exe` file. On Windows, also remove its folder from your user `PATH`.
+
 ### Linux
 
 ```bash
