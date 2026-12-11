@@ -56,6 +56,7 @@ These commands were under `falcon fcs` before; that group has been removed. Drop
 |---------|-------------|
 | `falcon hosts` | Query Falcon sensor hosts |
 | `falcon maintenance-token get` | Reveal sensor maintenance (uninstall) tokens |
+| `falcon rtr` | Run Real Time Response commands on hosts |
 | `falcon users` | Manage Falcon users and their roles |
 
 ## Hosts (`hosts`) subcommands
@@ -176,6 +177,100 @@ falcon maintenance-token get --bulk --audit-message "CHG-42 fleet upgrade"
 # Reveal tokens for hosts that match a filter, as JSON
 falcon maintenance-token get --filter "platform_name:'Windows'" --audit-message "CHG-42" --output json
 ```
+
+## Real Time Response (`rtr`) subcommands
+
+| Subcommand | Description |
+|------------|-------------|
+| `rtr run` | Run an RTR command on one or more hosts through a batch session |
+| `rtr sessions list` | List the RTR sessions created by this API client |
+| `rtr audit list` | List the RTR sessions of every user and API client, from the audit log |
+| `rtr scripts list` / `get <id>...` | View custom RTR scripts |
+| `rtr put-files list` / `get <id>...` | View RTR put-files (metadata only) |
+
+`rtr run` selects hosts with `--host <device-id>` (repeat or comma-separate) or
+with an FQL host filter, `--filter`. The first word of `--command` is the RTR base
+command. `--level` selects the RTR permission level and the batch endpoint that
+is called. The command must be allowed at that level:
+
+| `--level` | Endpoint | Required API scope | Example commands |
+|-----------|----------|--------------------|------------------|
+| `read-only` (default) | `batch-command` | Real Time Response: Read | `ls`, `ps`, `netstat`, `reg query`, `cat` |
+| `active-responder` | `batch-active-responder-command` | Real Time Response: Write | `kill`, `rm`, `cp`, `reg set`, `runscript -CloudFile` |
+| `admin` | `batch-admin-command` | Real Time Response (Admin): Write | `put`, `run`, `runscript -Raw` |
+
+`--filter` also needs the **Hosts: Read** scope. Run `falcon rtr run --help` for the
+full list of commands at each level. `get` (file retrieval) is not supported yet.
+
+RTR commands change state on endpoints. When a run targets more than one host, or
+uses `--filter`, the CLI prints the number of matched hosts to stderr and asks
+for confirmation. Pass `--yes` (`-y`) to skip the prompt. `--yes` is required when
+the terminal cannot prompt, for example in CI or when `FALCON_DISABLE_PROMPT=true`.
+
+Other `rtr run` flags:
+
+```
+      --timeout duration   How long the RTR cloud waits for hosts to answer each request, 1s to 5m (default 30s)
+      --queue-offline      Queue the session and command for hosts that are offline
+      --output string      table (default), json, jsonl, or toon
+```
+
+Table output shows one row per host (`DEVICE_ID`, `HOSTNAME`, `STATUS`, `STDOUT`,
+`STDERR`), with output collapsed onto one line and truncated. Use `--no-truncate`,
+or `--output json`/`jsonl`, for the full stdout and stderr. `STATUS` is one of:
+
+| Status | Meaning |
+|--------|---------|
+| `complete` | The command finished and wrote nothing to stderr |
+| `failed` | The command finished but wrote to stderr |
+| `incomplete` | The host did not finish within `--timeout` |
+| `queued` | The host is offline and the command was queued (`--queue-offline`) |
+| `error` | The command could not be run on the host, for example no session started |
+
+The command exits non-zero only when every host has status `error`.
+
+### RTR audit log
+
+`rtr sessions list` shows only the sessions this API client started. `rtr audit
+list` reads the RTR audit log instead. That log holds the sessions of every user and
+API client in the CID, including those started in the console and by workflows, for
+about 90 days. It requires the **Real Time Response Audit: Read** scope.
+
+```
+      --filter string   FQL filter, e.g. "created_at:>'now-1d'" or "hostname:'web-01'"
+      --sort string     created_at, updated_at or deleted_at, with |asc or |desc
+      --limit int       Sessions per page, 1-1000 (default 100)
+      --all             Fetch every page
+      --with-commands   Include each session's command log
+```
+
+Without `--all`, only the first page is printed, and a note on stderr says how many
+sessions match. `--with-commands` adds each session's `logs` (base command, full
+command line and working directory) to JSON output and a `COMMANDS` count to the
+table. Command lines can hold sensitive arguments. Filterable fields include
+`created_at`, `updated_at`, `deleted_at`, `user_id`, `origin`, `hostname`
+(case-sensitive), `aid`, `offline_queued` and `commands_queued`. The CLI retries a
+page up to three times when the API reports that it could not list sessions, which
+happens intermittently.
+
+### RTR scripts and put-files
+
+`rtr scripts` shows the custom scripts that `runscript -CloudFile` runs, and `rtr
+put-files` shows the files that `put` copies to hosts. Both require the **Real Time
+Response (Admin): Write** scope, even to read, because the API has no read-only
+scope for them.
+
+- Names can repeat, so `get` takes IDs. IDs that are not found are reported on
+  stderr.
+- `list` returns every match, oldest first unless `--sort` is given (for example
+  `name|asc`). It accepts `--filter` on fields such as `platform`, `name`,
+  `created_by`, `sha256`, `size` and `created_timestamp`.
+- `rtr scripts list` leaves out private scripts unless you pass `--include-private`.
+  Private scripts include those of other users. A `--filter` that names
+  `permission_type` selects scripts by that field instead.
+- Script content is shown only with `rtr scripts get --show-content`, and only in
+  json, jsonl and toon output, because scripts can hold credentials.
+- Put-file contents are never downloaded.
 
 ## Global Flags
 
@@ -330,4 +425,13 @@ falcon users get jdoe@example.com
 
 # Delete a user from a script
 falcon users delete jdoe@example.com --yes
+
+# Run a read-only RTR command on one host
+falcon rtr run --host <device-id> --command "ls C:\Windows\Temp"
+
+# Run an RTR command on every host that matches a filter, without a prompt
+falcon rtr run --filter "platform_name:'Windows'" --command "netstat" --yes --output json
+
+# See every RTR session from the last day, with the commands that were run
+falcon rtr audit list --filter "created_at:>'now-1d'" --all --with-commands --output json
 ```

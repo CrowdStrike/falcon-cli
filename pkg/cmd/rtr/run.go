@@ -1,0 +1,503 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package rtr
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
+	falconrtr "github.com/crowdstrike/falcon-cli/pkg/falcon/rtr"
+	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/client"
+	"github.com/spf13/cobra"
+	"k8s.io/kubectl/pkg/util/templates"
+)
+
+const (
+	// maxBatchHosts is the most hosts one RTR batch session can hold. It is
+	// also the page size of the hosts endpoint, so one page covers a batch.
+	maxBatchHosts = int(hosts.MaxListLimit)
+	// minTimeout and maxTimeout bound --timeout; 5 minutes is the RTR API maximum.
+	minTimeout = time.Second
+	maxTimeout = 5 * time.Minute
+	// maxDeadlineGrace caps the extra time the CLI waits past --timeout for
+	// the API to return the partial results it collected.
+	maxDeadlineGrace = 10 * time.Second
+)
+
+// Host result statuses. error means the CLI or the API could not run the
+// command on the host; failed means the command ran and wrote to stderr.
+const (
+	statusComplete   = "complete"
+	statusFailed     = "failed"
+	statusIncomplete = "incomplete"
+	statusQueued     = "queued"
+	statusError      = "error"
+)
+
+type runOptions struct {
+	Factory *factory.Factory
+
+	Hosts        []string
+	Filter       string
+	Command      string
+	Level        string
+	Timeout      time.Duration
+	QueueOffline bool
+	Yes          bool
+	Output       string
+	Table        cmdutil.TableFormattingOptions
+	Client       cmdutil.ClientFilterOptions
+}
+
+// NewCmdRun represents the rtr run command.
+func NewCmdRun(f *factory.Factory) *cobra.Command {
+	opts := &runOptions{Factory: f}
+
+	cmd := &cobra.Command{
+		Use:   "run",
+		Short: "Run a Real Time Response command on one or more hosts",
+		Long: templates.LongDesc(`
+			Run a Real Time Response (RTR) command on one or more hosts through a
+			batch session, then print the result for each host.
+
+			Select hosts by ID with --host, or with an FQL host filter with --filter.
+			The first word of --command is the RTR base command. --level selects the
+			RTR permission level and its batch endpoint; the command must be allowed
+			at that level.
+
+			RTR commands change state on endpoints. When a run targets more than
+			one host, or uses --filter, the CLI prints the number of matched hosts
+			and asks for confirmation. Pass --yes to skip the prompt; it is required
+			when the terminal cannot prompt.
+
+			--timeout sets how long the RTR cloud waits for hosts to answer each
+			request (session start, then command). Hosts that do not answer in time
+			are reported as incomplete.
+
+			STATUS is complete, failed (the command ran but wrote to stderr),
+			incomplete, queued (offline host, with --queue-offline), or error (the
+			command could not be run on the host). The exit status is non-zero only
+			when every host has status error; check the STATUS of each host for the
+			rest.`) +
+			"\n\n" + commandsHelp(),
+		Example: templates.Examples(`
+			# List a directory on one host
+			falcon rtr run --host <device-id> --command "ls C:\Windows\Temp"
+
+			# Run a read-only command on every Windows host that matches a filter
+			falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "netstat" --yes
+
+			# Kill a process as an Active Responder
+			falcon rtr run --host <id1>,<id2> --level active-responder --command "kill 1234"
+
+			# Run an inline PowerShell script as an RTR Administrator, full JSON output
+			falcon rtr run --host <device-id> --level admin --command 'runscript -Raw=` + "```Get-Process```" + `' --output json
+
+			# Queue the command for hosts that are offline
+			falcon rtr run --host <device-id> --command "ps" --queue-offline
+		`),
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runRun(cmd.Context(), opts)
+		},
+	}
+
+	cmd.Flags().StringSliceVar(&opts.Hosts, "host", nil, "Host (device) ID to run the command on (repeat flag or comma-separated)")
+	cmd.Flags().StringVar(&opts.Filter, "filter", "", "FQL host filter that selects the hosts (e.g. \"platform_name:'Windows'\")")
+	cmd.Flags().StringVar(&opts.Command, "command", "", "RTR command line to run, e.g. \"ls C:\\Windows\"")
+	cmd.Flags().StringVar(&opts.Level, "level", levelReadOnly.String(), "RTR permission level: read-only, active-responder, or admin")
+	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30*time.Second, "How long to wait for hosts to answer each RTR request (1s to 5m)")
+	cmd.Flags().BoolVar(&opts.QueueOffline, "queue-offline", false, "Queue the session and command for hosts that are offline")
+	cmd.Flags().BoolVarP(&opts.Yes, "yes", "y", false, "Run without asking for confirmation")
+	_ = cmd.MarkFlagRequired("command")
+	cmd.MarkFlagsOneRequired("host", "filter")
+	cmd.MarkFlagsMutuallyExclusive("host", "filter")
+
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+
+	return cmd
+}
+
+// target is a host the command will run on.
+type target struct {
+	DeviceID string
+	Hostname string
+}
+
+// hostResult is the outcome of the run on one host.
+type hostResult struct {
+	DeviceID      string   `json:"device_id"`
+	Hostname      string   `json:"hostname,omitempty"`
+	SessionID     string   `json:"session_id,omitempty"`
+	Status        string   `json:"status"`
+	Complete      bool     `json:"complete"`
+	OfflineQueued bool     `json:"offline_queued"`
+	Stdout        string   `json:"stdout"`
+	Stderr        string   `json:"stderr"`
+	Errors        []string `json:"errors,omitempty"`
+
+	// responded is set when the host appears in the command response.
+	responded bool
+}
+
+var runTableDef = &output.TableDefinition{
+	Headers: []string{"DEVICE_ID", "HOSTNAME", "STATUS", "STDOUT", "STDERR"},
+	RowFunc: func(item any) []string {
+		r, ok := item.(*hostResult)
+		if !ok || r == nil {
+			return []string{"", "", "", "", ""}
+		}
+		stderr := r.Stderr
+		if len(r.Errors) > 0 {
+			stderr = strings.TrimSpace(strings.Join(r.Errors, "; ") + " " + stderr)
+		}
+		return []string{r.DeviceID, r.Hostname, r.Status, flatten(r.Stdout), flatten(stderr)}
+	},
+}
+
+func runRun(ctx context.Context, opts *runOptions) error {
+	lvl, err := parseLevel(opts.Level)
+	if err != nil {
+		return err
+	}
+	rc, err := parseCommand(opts.Command)
+	if err != nil {
+		return err
+	}
+	if err := checkLevel(rc, lvl); err != nil {
+		return err
+	}
+	if err := validateTimeout(opts.Timeout); err != nil {
+		return err
+	}
+	if err := cmdutil.ValidateFQLFilter(opts.Filter); err != nil {
+		return err
+	}
+
+	falconClient, err := opts.Factory.FalconClient()
+	if err != nil {
+		return err
+	}
+
+	targets, err := resolveTargets(ctx, falconClient, opts.Hosts, opts.Filter)
+	if err != nil {
+		return err
+	}
+
+	if err := confirmRun(opts, rc, lvl, len(targets)); err != nil {
+		return err
+	}
+
+	results, err := runBatch(ctx, falconClient, batchRequest{
+		Targets:      targets,
+		Command:      rc,
+		Level:        lvl,
+		Timeout:      opts.Timeout,
+		QueueOffline: opts.QueueOffline,
+	})
+	if err != nil {
+		return err
+	}
+
+	printer := output.NewPrinter(output.Format(opts.Output), runTableDef, opts.Table.ToOutputTableOptions())
+	shown := output.FilterAndSort(results, runTableDef, opts.Client.ToFilterOptions())
+	if err := printer.Print(opts.Factory.IOStreams.Out, shown); err != nil {
+		return err
+	}
+
+	if n := errorCount(results); n == len(results) {
+		return fmt.Errorf("RTR command could not be run on any of the %d host(s); see the STATUS and STDERR of each host", n)
+	}
+	return nil
+}
+
+// validateTimeout checks --timeout against the limits of the RTR API.
+func validateTimeout(d time.Duration) error {
+	if d < minTimeout || d > maxTimeout {
+		return fmt.Errorf("invalid --timeout %s: must be between %s and %s", d, minTimeout, maxTimeout)
+	}
+	return nil
+}
+
+// clientDeadline is how long the CLI waits for one RTR request. The API
+// answers with partial results once its own timeout expires, so the CLI
+// waits a little longer than that to receive them.
+func clientDeadline(timeout time.Duration) time.Duration {
+	return timeout + min(timeout/2, maxDeadlineGrace)
+}
+
+// needsConfirmation reports whether a run must be confirmed: it targets
+// more than one host, or its hosts came from a filter.
+func needsConfirmation(hostCount int, byFilter bool) bool {
+	return byFilter || hostCount > 1
+}
+
+// confirmRun prints the number of matched hosts and asks for approval when
+// the run needs it.
+func confirmRun(opts *runOptions, rc rtrCommand, lvl level, hostCount int) error {
+	if !needsConfirmation(hostCount, opts.Filter != "") {
+		return nil
+	}
+	ios := opts.Factory.IOStreams
+	fmt.Fprintf(ios.ErrOut, "Matched %d host(s).\n", hostCount)
+	if opts.Yes {
+		return nil
+	}
+	if !ios.CanPrompt() {
+		return errConfirmationRequired
+	}
+	prompt := fmt.Sprintf("Run %q at level %s on %d host(s)?", rc.CommandString, lvl, hostCount)
+	ok, err := confirm(ios.In, ios.ErrOut, prompt)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errAborted
+	}
+	return nil
+}
+
+// resolveTargets returns the hosts to run on, from --host IDs or an FQL filter.
+func resolveTargets(ctx context.Context, falconClient *client.CrowdStrikeAPISpecification, hostIDs []string, filter string) ([]target, error) {
+	if filter == "" {
+		return targetsFromIDs(hostIDs)
+	}
+
+	res, err := hosts.List(ctx, falconClient, hosts.ListParams{
+		Filter: filter,
+		Limit:  int64(maxBatchHosts),
+		Fields: "device_id,hostname",
+	})
+	if err != nil {
+		return nil, err
+	}
+	if res.Total > int64(maxBatchHosts) {
+		return nil, fmt.Errorf("--filter matches %d hosts; an RTR batch session holds at most %d, so narrow the filter", res.Total, maxBatchHosts)
+	}
+
+	var targets []target
+	for _, d := range res.Devices {
+		if d == nil || falcon.Deref(d.DeviceID) == "" {
+			continue
+		}
+		targets = append(targets, target{DeviceID: *d.DeviceID, Hostname: d.Hostname})
+	}
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("no hosts match --filter %q", filter)
+	}
+	return targets, nil
+}
+
+// targetsFromIDs trims and de-duplicates --host values, keeping their order.
+func targetsFromIDs(ids []string) ([]target, error) {
+	seen := make(map[string]bool, len(ids))
+	var targets []target
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		targets = append(targets, target{DeviceID: id})
+	}
+	if len(targets) == 0 {
+		return nil, errors.New("--host must contain at least one host ID")
+	}
+	if len(targets) > maxBatchHosts {
+		return nil, fmt.Errorf("%d hosts given; an RTR batch session holds at most %d", len(targets), maxBatchHosts)
+	}
+	return targets, nil
+}
+
+// batchRequest describes one batch run.
+type batchRequest struct {
+	Targets      []target
+	Command      rtrCommand
+	Level        level
+	Timeout      time.Duration
+	QueueOffline bool
+}
+
+// runBatch starts a batch session on the targets and runs the command on
+// every host that connected. It returns one result per target, in order.
+func runBatch(ctx context.Context, falconClient *client.CrowdStrikeAPISpecification, req batchRequest) ([]*hostResult, error) {
+	results := make([]*hostResult, len(req.Targets))
+	byID := make(map[string]*hostResult, len(req.Targets))
+	ids := make([]string, len(req.Targets))
+	for i, t := range req.Targets {
+		results[i] = &hostResult{DeviceID: t.DeviceID, Hostname: t.Hostname}
+		byID[t.DeviceID] = results[i]
+		ids[i] = t.DeviceID
+	}
+
+	batchID, sessions, err := initSession(ctx, falconClient, ids, req)
+	if err != nil {
+		return nil, err
+	}
+
+	var connected []string
+	for _, id := range ids {
+		s, ok := sessions[id]
+		r := byID[id]
+		if !ok {
+			r.Errors = append(r.Errors, "no session was started for this host")
+			continue
+		}
+		r.SessionID = falcon.Deref(s.SessionID)
+		r.OfflineQueued = falcon.Deref(s.OfflineQueued)
+		if msgs := falconrtr.ErrorMessages(s.Errors); len(msgs) > 0 {
+			r.Errors = append(r.Errors, msgs...)
+			continue
+		}
+		connected = append(connected, id)
+	}
+
+	if len(connected) > 0 {
+		resources, err := executeCommand(ctx, falconClient, batchID, connected, req)
+		if err != nil {
+			return nil, err
+		}
+		applyCommandResults(byID, resources)
+	}
+
+	for _, id := range connected {
+		if r := byID[id]; !r.responded && !r.OfflineQueued {
+			r.Errors = append(r.Errors, "no response to the command")
+		}
+	}
+	for _, r := range results {
+		r.Status = resultStatus(r)
+	}
+	return results, nil
+}
+
+// initSession opens the batch session and returns its ID and the per-host
+// session state.
+func initSession(ctx context.Context, falconClient *client.CrowdStrikeAPISpecification, ids []string, req batchRequest) (string, map[string]falconrtr.HostSession, error) {
+	ctx, cancel := context.WithTimeout(ctx, clientDeadline(req.Timeout))
+	defer cancel()
+
+	batchID, sessions, err := falconrtr.InitBatch(ctx, falconClient, falconrtr.InitBatchParams{
+		HostIDs:      ids,
+		Timeout:      req.Timeout,
+		QueueOffline: req.QueueOffline,
+	})
+	if err != nil {
+		return "", nil, callError(err, "BatchInitSessions", req.Timeout)
+	}
+	return batchID, sessions, nil
+}
+
+// executeCommand sends the command to the batch endpoint of the selected level.
+func executeCommand(ctx context.Context, falconClient *client.CrowdStrikeAPISpecification, batchID string, hostIDs []string, req batchRequest) (map[string]falconrtr.HostSession, error) {
+	ctx, cancel := context.WithTimeout(ctx, clientDeadline(req.Timeout))
+	defer cancel()
+
+	resources, err := falconrtr.Execute(ctx, falconClient, falconrtr.ExecuteParams{
+		BatchID:       batchID,
+		HostIDs:       hostIDs,
+		Level:         req.Level,
+		BaseCommand:   req.Command.Base,
+		CommandString: req.Command.CommandString,
+		Timeout:       req.Timeout,
+		// Persisting the command is what queues it for offline hosts.
+		Persist: req.QueueOffline,
+	})
+	if err != nil {
+		return nil, callError(err, req.Level.Operation(), req.Timeout)
+	}
+	return resources, nil
+}
+
+// applyCommandResults copies the per-host command output into the results.
+func applyCommandResults(byID map[string]*hostResult, resources map[string]falconrtr.HostSession) {
+	for id, s := range resources {
+		if aid := falcon.Deref(s.Aid); aid != "" {
+			id = aid
+		}
+		r, ok := byID[id]
+		if !ok {
+			continue
+		}
+		r.responded = true
+		r.Complete = falcon.Deref(s.Complete)
+		r.OfflineQueued = r.OfflineQueued || falcon.Deref(s.OfflineQueued)
+		r.Stdout = falcon.Deref(s.Stdout)
+		r.Stderr = falcon.Deref(s.Stderr)
+		if sid := falcon.Deref(s.SessionID); sid != "" {
+			r.SessionID = sid
+		}
+		r.Errors = append(r.Errors, falconrtr.ErrorMessages(s.Errors)...)
+	}
+}
+
+// resultStatus summarizes a host result in one word.
+func resultStatus(r *hostResult) string {
+	switch {
+	case len(r.Errors) > 0:
+		return statusError
+	case r.Complete && strings.TrimSpace(r.Stderr) != "":
+		return statusFailed
+	case r.Complete:
+		return statusComplete
+	case r.OfflineQueued:
+		return statusQueued
+	default:
+		return statusIncomplete
+	}
+}
+
+// errorCount counts the results whose status is error.
+func errorCount(results []*hostResult) int {
+	n := 0
+	for _, r := range results {
+		if r.Status == statusError {
+			n++
+		}
+	}
+	return n
+}
+
+// callError adds a clear hint to an RTR call error when the CLI gave up
+// waiting. The error is already wrapped by falcon.HandleAPIError.
+func callError(err error, op string, timeout time.Duration) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("%s: no response from the Falcon API within %s (--timeout %s): %w",
+			op, clientDeadline(timeout), timeout, err)
+	}
+	return err
+}
+
+// flatten collapses all whitespace, including newlines, to single spaces so
+// multi-line command output fits on one table row.
+func flatten(s string) string {
+	return strings.Join(strings.Fields(s), " ")
+}

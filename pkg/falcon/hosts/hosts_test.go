@@ -54,7 +54,7 @@ func TestList(t *testing.T) {
 		})
 	}))
 
-	got, err := hosts.List(t.Context(), c, hosts.ListParams{Filter: "platform_name:'Linux'", Sort: "hostname.asc", Limit: 2, Offset: "tok1"})
+	got, err := hosts.List(t.Context(), c, hosts.ListParams{Filter: "platform_name:'Linux'", Sort: "hostname.asc", Limit: 2, Offset: "tok1", Fields: "device_id,hostname"})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
@@ -64,7 +64,7 @@ func TestList(t *testing.T) {
 	if got.Next != "tok2" || got.Total != 7 {
 		t.Errorf("List() Next, Total = %q, %d, want tok2, 7", got.Next, got.Total)
 	}
-	for _, want := range []string{"limit=2", "offset=tok1", "filter=platform_name", "sort=hostname.asc"} {
+	for _, want := range []string{"limit=2", "offset=tok1", "filter=platform_name", "sort=hostname.asc", "fields=device_id%2Chostname"} {
 		if !strings.Contains(gotQuery, want) {
 			t.Errorf("query %q missing %q", gotQuery, want)
 		}
@@ -86,7 +86,7 @@ func TestList_EmptyPage(t *testing.T) {
 	if got.Devices == nil || len(got.Devices) != 0 || got.Next != "" {
 		t.Errorf("List() = %#v, want an empty non-nil page with no next token", got)
 	}
-	for _, unwanted := range []string{"offset=", "filter=", "sort="} {
+	for _, unwanted := range []string{"offset=", "filter=", "sort=", "fields="} {
 		if strings.Contains(gotQuery, unwanted) {
 			t.Errorf("query %q has %q, want it omitted when empty", gotQuery, unwanted)
 		}

@@ -1,0 +1,47 @@
+{
+  "meta": {"query_time": 0.01, "trace_id": "trace-se"},
+  "resources": [
+    {
+      "id": "script-0001",
+      "name": "Collect-Logs",
+      "description": "Collect event logs",
+      "file_type": "script",
+      "platform": ["windows"],
+      "permission_type": "public",
+      "size": 512,
+      "sha256": "aaaa",
+      "content": "Get-EventLog -LogName System",
+      "created_by": "analyst@example.com",
+      "created_timestamp": "2026-10-01T10:00:00Z",
+      "modified_by": "analyst@example.com",
+      "modified_timestamp": "2026-11-02T10:00:00Z"
+    },
+    {
+      "id": "script-0002",
+      "name": "Collect-Logs",
+      "file_type": "script",
+      "platform": ["linux", "mac"],
+      "permission_type": "group",
+      "size": 128,
+      "sha256": "bbbb",
+      "content": "journalctl -n 100",
+      "created_by": "admin@example.com",
+      "created_timestamp": "2026-10-05T10:00:00Z",
+      "modified_timestamp": "2026-10-05T10:00:00Z"
+    },
+    {
+      "id": "script-0003",
+      "name": "My-Private",
+      "file_type": "script",
+      "platform": ["windows"],
+      "permission_type": "private",
+      "size": 64,
+      "sha256": "cccc",
+      "content": "$token = 'do-not-print'",
+      "created_by": "other@example.com",
+      "created_timestamp": "2026-10-07T10:00:00Z",
+      "modified_timestamp": "2026-10-07T10:00:00Z"
+    }
+  ],
+  "errors": []
+}

@@ -40,6 +40,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/kubernetes"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/maintenancetoken"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/risks"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/rtr"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/suppression"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/users"
 	versionCmd "github.com/crowdstrike/falcon-cli/pkg/cmd/version"
@@ -134,6 +135,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 		alerts.NewAlertsCmd(f),
 		hosts.NewHostsCmd(f),
 		maintenancetoken.NewMaintenanceTokenCmd(f),
+		rtr.NewRTRCmd(f),
 		users.NewUsersCmd(f),
 	)
 
