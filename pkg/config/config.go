@@ -24,6 +24,8 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/crowdstrike/falcon-cli/internal/version"
@@ -51,6 +53,27 @@ type Config struct {
 	RegistryToken string `yaml:"registry_token,omitempty"`
 	// The Profile to use for the CLI
 	Profile string `yaml:"profile,omitempty"`
+	// PageSize is the number of results list commands return per page when
+	// --limit is not set. 0 means DefaultPageSize.
+	PageSize int64 `yaml:"page_size,omitempty"`
+}
+
+// DefaultPageSize is the page size of list commands when neither --limit,
+// FALCON_PAGE_SIZE nor page_size in the profile sets one.
+const DefaultPageSize = int64(30)
+
+// PageSize returns the page size for list commands: FALCON_PAGE_SIZE, then
+// page_size in the active profile, then DefaultPageSize. Values that are not
+// positive integers are ignored.
+func PageSize() int64 {
+	if n, err := strconv.ParseInt(os.Getenv("FALCON_PAGE_SIZE"), 10, 64); err == nil && n > 0 {
+		return n
+	}
+	profile := viper.GetViper().GetString("profile")
+	if n, err := strconv.ParseInt(getViperKey("page_size", profile), 10, 64); err == nil && n > 0 {
+		return n
+	}
+	return DefaultPageSize
 }
 
 var ConfigFile string

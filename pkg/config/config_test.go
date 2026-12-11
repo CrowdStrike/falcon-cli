@@ -25,6 +25,7 @@ import (
 	"time"
 
 	httptransport "github.com/go-openapi/runtime/client"
+	"github.com/spf13/viper"
 )
 
 func TestAPIConfig_Retry(t *testing.T) {
@@ -50,5 +51,27 @@ func TestAPIConfig_Retry(t *testing.T) {
 	}
 	if budget := httptransport.DefaultTimeout; worstWait >= budget*3/4 {
 		t.Errorf("worst-case retry wait %s leaves too little of the %s request timeout", worstWait, budget)
+	}
+}
+
+func TestPageSize(t *testing.T) {
+	viper.Set("profile", "pagetest")
+	t.Cleanup(func() { viper.Set("profile", ""); viper.Set("pagetest.page_size", nil) })
+
+	t.Setenv("FALCON_PAGE_SIZE", "")
+	if got := PageSize(); got != DefaultPageSize {
+		t.Errorf("PageSize() = %d, want the default %d", got, DefaultPageSize)
+	}
+	viper.Set("pagetest.page_size", 50)
+	if got := PageSize(); got != 50 {
+		t.Errorf("PageSize() = %d, want 50 from the profile", got)
+	}
+	t.Setenv("FALCON_PAGE_SIZE", "12")
+	if got := PageSize(); got != 12 {
+		t.Errorf("PageSize() = %d, want 12: FALCON_PAGE_SIZE wins over the profile", got)
+	}
+	t.Setenv("FALCON_PAGE_SIZE", "zero")
+	if got := PageSize(); got != 50 {
+		t.Errorf("PageSize() = %d, want 50: an invalid FALCON_PAGE_SIZE is ignored", got)
 	}
 }
