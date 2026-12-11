@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -124,7 +125,8 @@ func (hs *hostsServer) handle(w http.ResponseWriter, r *http.Request) {
 			fixture = "hosts_combined_last.json"
 		}
 	case r.Method == http.MethodPost && r.URL.Path == hostsDetailsPath:
-		fixture = "hosts_details.json"
+		writeDeviceDetails(w, body)
+		return
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"errors":[{"code":404,"message":"not found"}]}`))
@@ -172,6 +174,53 @@ func writeGeneratedHosts(w http.ResponseWriter, n int) {
 
 func generatedHostID(i int) string {
 	return fmt.Sprintf("%032x", i+1)
+}
+
+// writeDeviceDetails answers PostDeviceDetailsV2 the way the API does: it
+// returns the requested hosts from hosts_details.json alongside one error per
+// unknown ID. A well-formed ID with no host gets "No matching device found for
+// ID <id>" and makes the status HTTP 404; any other ID gets "invalid device id
+// [<id>]", which is HTTP 400 when no ID was well-formed.
+var wellFormedDeviceID = regexp.MustCompile(`^[0-9a-fA-F]{32}$`)
+
+func writeDeviceDetails(w http.ResponseWriter, reqBody []byte) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	_ = json.Unmarshal(reqBody, &req)
+
+	var fixture struct {
+		Meta      json.RawMessage  `json:"meta"`
+		Resources []map[string]any `json:"resources"`
+	}
+	_ = json.Unmarshal(mustReadFixture("hosts_details.json"), &fixture)
+	byID := map[string]map[string]any{}
+	for _, d := range fixture.Resources {
+		if id, ok := d["device_id"].(string); ok {
+			byID[strings.ToLower(id)] = d
+		}
+	}
+
+	resources := []map[string]any{}
+	apiErrors := []map[string]any{}
+	status := http.StatusOK
+	for _, id := range req.IDs {
+		switch d, ok := byID[strings.ToLower(id)]; {
+		case ok:
+			resources = append(resources, d)
+		case wellFormedDeviceID.MatchString(id):
+			apiErrors = append(apiErrors, map[string]any{"code": 404, "message": "No matching device found for ID " + strings.ToLower(id)})
+			status = http.StatusNotFound
+		default:
+			apiErrors = append(apiErrors, map[string]any{"code": 400, "message": "invalid device id [" + id + "]"})
+			if status == http.StatusOK {
+				status = http.StatusBadRequest
+			}
+		}
+	}
+
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"meta": fixture.Meta, "resources": resources, "errors": apiErrors})
 }
 
 // denyAll makes every subsequent request return HTTP 403.
@@ -365,6 +414,30 @@ var _ = Describe("falcon hosts", Label("hosts"), func() {
 			Expect(err).NotTo(HaveOccurred(), out+errOut)
 			Expect(out).To(ContainSubstring("web-prod-01"))
 			Expect(out).To(ContainSubstring("Ubuntu 22.04"))
+			Expect(errOut).To(ContainSubstring("Not found: ffffffffffff4fff8fffffffffffffff"))
+		})
+
+		It("reports malformed IDs as not found alongside the hosts it found", func() {
+			out, errOut, err := runHosts(f, stdout, stderr, "get",
+				"0a1b2c3d4e5f40718293a4b5c6d7e8f9", "abc123", "ffffffffffff4fff8fffffffffffffff", "--output", "json")
+			Expect(err).NotTo(HaveOccurred(), out+errOut)
+			var devices []map[string]any
+			Expect(json.Unmarshal([]byte(out), &devices)).To(Succeed(), out)
+			Expect(devices).To(HaveLen(1))
+			Expect(errOut).To(ContainSubstring("Not found: abc123, ffffffffffff4fff8fffffffffffffff"))
+		})
+
+		It("reports a malformed ID as not found when it is the only one", func() {
+			out, errOut, err := runHosts(f, stdout, stderr, "get", "abc123", "--output", "json")
+			Expect(err).NotTo(HaveOccurred(), out+errOut)
+			Expect(strings.TrimSpace(out)).To(Equal("[]"))
+			Expect(errOut).To(ContainSubstring("Not found: abc123"))
+		})
+
+		It("reports every ID as not found when none of them match a host", func() {
+			out, errOut, err := runHosts(f, stdout, stderr, "get", "ffffffffffff4fff8fffffffffffffff", "--output", "json")
+			Expect(err).NotTo(HaveOccurred(), out+errOut)
+			Expect(strings.TrimSpace(out)).To(Equal("[]"))
 			Expect(errOut).To(ContainSubstring("Not found: ffffffffffff4fff8fffffffffffffff"))
 		})
 
