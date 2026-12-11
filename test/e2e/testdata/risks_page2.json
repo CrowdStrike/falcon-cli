@@ -1,6 +1,0 @@
-{
-  "resources": [
-    {"id": "risk-003", "severity": "Critical", "rule_name": "Open firewall", "provider": "gcp", "status": "open", "first_seen": "2025-06-03T12:00:00Z"}
-  ],
-  "meta": {"pagination": {"limit": 2, "offset": 2, "total": 3}}
-}

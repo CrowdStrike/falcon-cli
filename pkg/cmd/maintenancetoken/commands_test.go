@@ -1,0 +1,248 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package maintenancetoken
+
+import (
+	"encoding/json"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/cmdtest"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
+)
+
+const (
+	revealPath    = "/policy/combined/reveal-uninstall-token/v1"
+	hostQueryPath = "/devices/queries/devices/v1"
+	aid1          = "aid1aaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	aid2          = "aid2bbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+// tokenFor is the fake token the API reveals for a device.
+func tokenFor(id string) string { return "tok-" + id[:4] }
+
+// newTokenEnv serves reveal calls for known (aid1, aid2, the bulk ID) and
+// returns 404 for any other device. The hosts query matches hostIDs and
+// reports total matching hosts.
+func newTokenEnv(t *testing.T, hostIDs []string, total int) (*cmdtest.Env, *cmdtest.Recorder) {
+	t.Helper()
+	known := []string{aid1, aid2, "MAINTENANCE"}
+	rec := cmdtest.NewRecorder(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case http.MethodPost + " " + revealPath:
+			var req struct {
+				DeviceID string `json:"device_id"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&req)
+			if !slices.Contains(known, req.DeviceID) {
+				falcontest.WriteJSON(t, w, http.StatusNotFound, map[string]any{
+					"errors": []any{map[string]any{"code": 404, "message": "device not found"}}, "resources": []any{},
+				})
+				return
+			}
+			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []any{
+				map[string]any{"device_id": req.DeviceID, "uninstall_token": tokenFor(req.DeviceID)},
+			}})
+		case http.MethodGet + " " + hostQueryPath:
+			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+				"meta":      map[string]any{"pagination": map[string]any{"total": total}},
+				"resources": hostIDs,
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	return cmdtest.NewEnv(t, rec), rec
+}
+
+// revealedIDs returns the device_id of every reveal request, in order.
+func revealedIDs(t *testing.T, rec *cmdtest.Recorder) []string {
+	t.Helper()
+	var ids []string
+	for _, r := range rec.Requests(revealPath) {
+		var req struct {
+			DeviceID     string `json:"device_id"`
+			AuditMessage string `json:"audit_message"`
+		}
+		if err := json.Unmarshal([]byte(r.Body), &req); err != nil {
+			t.Fatalf("decode reveal body: %v", err)
+		}
+		if req.AuditMessage != "CHG-1" {
+			t.Errorf("audit_message = %q, want CHG-1", req.AuditMessage)
+		}
+		ids = append(ids, req.DeviceID)
+	}
+	return ids
+}
+
+func TestGet(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantOut  string   // exact stdout, when set
+		wantRe   []string // regexps stdout must match
+		wantJSON int      // number of JSON records, when > 0
+		wantIDs  []string
+	}{
+		{
+			name:    "single device prints only the token",
+			args:    []string{"--device-id", aid1},
+			wantOut: tokenFor(aid1) + "\n",
+			wantIDs: []string{aid1},
+		},
+		{
+			name:    "bulk uses the MAINTENANCE device id",
+			args:    []string{"--bulk"},
+			wantOut: tokenFor("MAINTENANCE") + "\n",
+			wantIDs: []string{"MAINTENANCE"},
+		},
+		{
+			name:    "several devices print a table and dedupe ids",
+			args:    []string{"--device-id", aid1 + "," + aid2, "--device-id", aid1, "--no-truncate"},
+			wantRe:  []string{`DEVICE_ID\s+TOKEN`, aid1 + `\s+` + tokenFor(aid1), aid2 + `\s+` + tokenFor(aid2)},
+			wantIDs: []string{aid1, aid2},
+		},
+		{
+			name:    "filter resolves hosts and reveals each",
+			args:    []string{"--filter", "platform_name:'Windows'", "--no-truncate"},
+			wantRe:  []string{`DEVICE_ID\s+TOKEN`, aid1 + `\s+` + tokenFor(aid1), aid2 + `\s+` + tokenFor(aid2)},
+			wantIDs: []string{aid1, aid2},
+		},
+		{
+			name:     "json is a list of records even for one device",
+			args:     []string{"--device-id", aid1, "--output", "json"},
+			wantJSON: 1,
+			wantIDs:  []string{aid1},
+		},
+		{
+			name:    "jsonl prints one line per device",
+			args:    []string{"--device-id", aid1, "--device-id", aid2, "--output", "jsonl"},
+			wantRe:  []string{`(?m)\A\{[^\n]*` + tokenFor(aid1) + `[^\n]*\}\n\{[^\n]*` + tokenFor(aid2) + `[^\n]*\}\n\z`},
+			wantIDs: []string{aid1, aid2},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env, rec := newTokenEnv(t, []string{aid1, aid2}, 2)
+
+			args := append([]string{"get", "--audit-message", "CHG-1"}, tt.args...)
+			out, _, err := env.Run(NewMaintenanceTokenCmd(env.Factory), args...)
+			if err != nil {
+				t.Fatalf("get error = %v", err)
+			}
+			if tt.wantOut != "" && out != tt.wantOut {
+				t.Errorf("stdout = %q, want %q", out, tt.wantOut)
+			}
+			for _, re := range tt.wantRe {
+				if !regexp.MustCompile(re).MatchString(out) {
+					t.Errorf("stdout does not match %s:\n%s", re, out)
+				}
+			}
+			if tt.wantJSON > 0 {
+				var recs []map[string]any
+				if err := json.Unmarshal([]byte(out), &recs); err != nil {
+					t.Fatalf("stdout is not a JSON array: %v\n%s", err, out)
+				}
+				if len(recs) != tt.wantJSON || recs[0]["uninstall_token"] != tokenFor(aid1) {
+					t.Errorf("records = %v", recs)
+				}
+			}
+			if got := revealedIDs(t, rec); !slices.Equal(got, tt.wantIDs) {
+				t.Errorf("revealed = %q, want %q", got, tt.wantIDs)
+			}
+		})
+	}
+}
+
+func TestGet_FilterSentToHostQuery(t *testing.T) {
+	t.Parallel()
+	env, rec := newTokenEnv(t, []string{aid1}, 1)
+
+	out, _, err := env.Run(NewMaintenanceTokenCmd(env.Factory), "get", "--audit-message", "CHG-1",
+		"--filter", "platform_name:'Windows'", "--max-devices", "7", "--no-truncate")
+	if err != nil {
+		t.Fatalf("get error = %v", err)
+	}
+	q := rec.Requests(hostQueryPath)[0].Query
+	if q.Get("filter") != "platform_name:'Windows'" || q.Get("limit") != "7" {
+		t.Errorf("host query = %v, want the filter and limit=7", q)
+	}
+	// A filter can match any number of hosts, so even one match keeps the
+	// DEVICE_ID column; otherwise a script can't tell whose token it got.
+	if !regexp.MustCompile(`DEVICE_ID\s+TOKEN\n` + aid1 + `\s+` + tokenFor(aid1)).MatchString(out) {
+		t.Errorf("stdout should be a DEVICE_ID/TOKEN table:\n%s", out)
+	}
+}
+
+// TestGet_PrintsNothingOnFailure checks that a partial failure never leaves
+// some tokens on stdout, where a script could mistake them for the full set.
+func TestGet_PrintsNothingOnFailure(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		args        []string
+		hostIDs     []string
+		total       int
+		wantErr     string
+		wantReveals int
+	}{
+		{
+			name:        "a later device fails",
+			args:        []string{"--device-id", aid1 + ",unknown-aid"},
+			wantErr:     "unknown-aid",
+			wantReveals: 2,
+		},
+		{
+			name:    "filter matches more than --max-devices",
+			args:    []string{"--filter", "platform_name:'Windows'", "--max-devices", "1"},
+			hostIDs: []string{aid1},
+			total:   2,
+			wantErr: "matched 2 hosts",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env, rec := newTokenEnv(t, tt.hostIDs, tt.total)
+
+			args := append([]string{"get", "--audit-message", "CHG-1"}, tt.args...)
+			out, _, err := env.Run(NewMaintenanceTokenCmd(env.Factory), args...)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("get error = %v, want it to contain %q", err, tt.wantErr)
+			}
+			if out != "" {
+				t.Errorf("stdout = %q, want nothing", out)
+			}
+			if n := len(rec.Requests(revealPath)); n != tt.wantReveals {
+				t.Errorf("reveal requests = %d, want %d", n, tt.wantReveals)
+			}
+		})
+	}
+}
