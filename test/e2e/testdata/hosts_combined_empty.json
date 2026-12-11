@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "query_time": 0.0051,
+    "powered_by": "device-api",
+    "trace_id": "00000000-0000-4000-8000-000000000007",
+    "pagination": {
+      "offset": "",
+      "limit": 10000,
+      "total": 0,
+      "next": ""
+    }
+  },
+  "resources": [],
+  "errors": []
+}

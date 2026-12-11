@@ -35,6 +35,7 @@ const (
 	combinedPath = "/devices/combined/devices/v1"
 	detailsPath  = "/devices/entities/devices/v2"
 	queryPath    = "/devices/queries/devices/v1"
+	actionPath   = "/devices/entities/devices-actions/v2"
 )
 
 var forbidden = map[string]any{"errors": []map[string]any{{"code": 403, "message": "denied"}}}
@@ -234,5 +235,121 @@ func TestQueryIDs_APIError(t *testing.T) {
 	_, _, err := hosts.QueryIDs(t.Context(), c, "hostname:'x'", 10)
 	if err == nil || !strings.Contains(err.Error(), "Hosts: Read") {
 		t.Errorf("QueryIDs() error = %v, want the Hosts: Read scope hint", err)
+	}
+}
+
+func TestListAll(t *testing.T) {
+	t.Parallel()
+	var gotOffsets, gotLimits []string
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != combinedPath {
+			http.NotFound(w, r)
+			return
+		}
+		q := r.URL.Query()
+		gotOffsets = append(gotOffsets, q.Get("offset"))
+		gotLimits = append(gotLimits, q.Get("limit"))
+		if q.Get("filter") != "tags:'x'" {
+			t.Errorf("filter = %q, want tags:'x'", q.Get("filter"))
+		}
+		if q.Get("offset") == "" {
+			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+				"meta":      map[string]any{"pagination": map[string]any{"next": "tok2"}},
+				"resources": []map[string]any{{"device_id": "a"}},
+			})
+			return
+		}
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"device_id": "b"}}})
+	}))
+
+	got, err := hosts.ListAll(t.Context(), c, "tags:'x'")
+	if err != nil {
+		t.Fatalf("ListAll() error = %v", err)
+	}
+	if len(got) != 2 || *got[0].DeviceID != "a" || *got[1].DeviceID != "b" {
+		t.Errorf("ListAll() = %v, want devices a, b", got)
+	}
+	if strings.Join(gotOffsets, ",") != ",tok2" {
+		t.Errorf("offsets = %q, want none then tok2", gotOffsets)
+	}
+	if gotLimits[0] != "10000" {
+		t.Errorf("limit = %q, want the API maximum 10000", gotLimits[0])
+	}
+}
+
+func TestListAll_APIError(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusForbidden, forbidden)
+	}))
+
+	_, err := hosts.ListAll(t.Context(), c, "tags:'x'")
+	if err == nil || !strings.Contains(err.Error(), "Hosts: Read") {
+		t.Errorf("ListAll() error = %v, want the Hosts: Read scope hint", err)
+	}
+}
+
+func TestPerformAction(t *testing.T) {
+	t.Parallel()
+
+	affected := map[string]any{
+		"resources": []map[string]any{{"id": "a"}},
+		"errors":    []map[string]any{{"code": 409, "message": "Device b is already contained"}},
+	}
+	tests := []struct {
+		name        string
+		status      int
+		body        map[string]any
+		wantPayload bool
+		wantErr     string
+	}{
+		{name: "202 returns the payload", status: http.StatusAccepted, body: map[string]any{"resources": []map[string]any{{"id": "a"}}}, wantPayload: true},
+		{name: "409 keeps the per-host payload", status: http.StatusConflict, body: affected, wantPayload: true, wantErr: "PerformActionV2"},
+		{name: "500 keeps the per-host payload", status: http.StatusInternalServerError, body: affected, wantPayload: true, wantErr: "server error"},
+		{name: "403 has no per-host payload and names the scope", status: http.StatusForbidden, body: forbidden, wantErr: "Required scope: Hosts: Write"},
+		{name: "429 has no per-host payload", status: http.StatusTooManyRequests, body: forbidden, wantErr: "rate limited"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var gotAction string
+			var gotIDs []string
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != actionPath {
+					http.NotFound(w, r)
+					return
+				}
+				gotAction = r.URL.Query().Get("action_name")
+				var body struct {
+					IDs []string `json:"ids"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Errorf("decode body: %v", err)
+				}
+				gotIDs = body.IDs
+				falcontest.WriteJSON(t, w, tt.status, tt.body)
+			}))
+
+			payload, err := hosts.PerformAction(t.Context(), c, hosts.ActionLiftContainment, []string{"a", "b"})
+			if gotAction != "lift_containment" || strings.Join(gotIDs, ",") != "a,b" {
+				t.Errorf("request action_name=%q ids=%v, want lift_containment and [a b]", gotAction, gotIDs)
+			}
+			if (payload != nil) != tt.wantPayload {
+				t.Errorf("payload = %v, want present: %v", payload, tt.wantPayload)
+			}
+			if tt.wantPayload && (len(payload.Resources) != 1 || *payload.Resources[0].ID != "a") {
+				t.Errorf("payload resources = %v, want [a]", payload.Resources)
+			}
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Errorf("PerformAction() error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("PerformAction() error = %v, want it to contain %q", err, tt.wantErr)
+			}
+		})
 	}
 }

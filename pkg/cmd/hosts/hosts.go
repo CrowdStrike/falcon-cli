@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 // Package hosts implements the "falcon hosts" command group for querying
-// Falcon sensor hosts (devices).
+// Falcon sensor hosts (devices) and managing their network containment.
 package hosts
 
 import (
@@ -32,8 +32,8 @@ import (
 func NewHostsCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hosts",
-		Short: "Query Falcon sensor hosts",
-		Long:  templates.LongDesc(`Query and describe hosts (devices) running the Falcon sensor.`),
+		Short: "Query and contain Falcon sensor hosts",
+		Long:  templates.LongDesc(`Query, describe and network contain hosts (devices) running the Falcon sensor.`),
 		Example: templates.Examples(`
             # List hosts
             falcon hosts list
@@ -43,12 +43,18 @@ func NewHostsCmd(f *factory.Factory) *cobra.Command {
 
             # Describe specific hosts
             falcon hosts get <device-id> <device-id>
+
+            # Network contain a host, then lift containment
+            falcon hosts contain <device-id>
+            falcon hosts uncontain <device-id>
         `),
 	}
 
 	cmd.AddCommand(
 		NewCmdList(f),
 		NewCmdGet(f),
+		NewCmdContain(f),
+		NewCmdUncontain(f),
 	)
 	return cmd
 }
