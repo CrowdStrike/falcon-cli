@@ -41,6 +41,10 @@ func TestJSONPrinters(t *testing.T) {
 	}{
 		{name: "json list", format: FormatJSON, data: two, want: "[\n  {\n    \"id\": \"a\"\n  },\n  {\n    \"id\": \"b\"\n  }\n]\n"},
 		{name: "json empty list is []", format: FormatJSON, data: []*jsonItem{}, want: "[]\n"},
+		{name: "json nil list is []", format: FormatJSON, data: []*jsonItem(nil), want: "[]\n"},
+		{name: "json untyped nil is []", format: FormatJSON, data: nil, want: "[]\n"},
+		{name: "jsonl untyped nil prints nothing", format: FormatJSONL, data: nil, want: ""},
+		{name: "json single object", format: FormatJSON, data: &jsonItem{ID: "a"}, want: "{\n  \"id\": \"a\"\n}\n"},
 		{name: "jsonl one object per line", format: FormatJSONL, data: two, want: "{\"id\":\"a\"}\n{\"id\":\"b\"}\n"},
 		{name: "jsonl empty list prints nothing", format: FormatJSONL, data: []*jsonItem{}, want: ""},
 		{name: "jsonl single object", format: FormatJSONL, data: &jsonItem{ID: "a"}, want: "{\"id\":\"a\"}\n"},
