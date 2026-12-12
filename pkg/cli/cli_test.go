@@ -22,6 +22,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -394,6 +395,74 @@ func TestPersistentPreRunConfig(t *testing.T) {
 			}
 			if got.BaseURL != tt.want {
 				t.Errorf("BaseURL = %q, want %q", got.BaseURL, tt.want)
+			}
+		})
+	}
+}
+
+// TestUsageOnlyForUsageErrors checks that a runtime error prints only the
+// error, and that a flag or argument mistake still prints the usage text.
+func TestUsageOnlyForUsageErrors(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	tests := []struct {
+		name      string
+		args      []string
+		wantUsage bool
+	}{
+		{name: "auth error", args: []string{"leaf"}},
+		{name: "error from the command", args: []string{"leaf", "--fail"}},
+		{name: "unknown flag", args: []string{"leaf", "--nope"}, wantUsage: true},
+		{name: "too many arguments", args: []string{"leaf", "extra"}, wantUsage: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolateEnv(t)
+			viper.Reset()
+			config.ConfigFile = ""
+			t.Cleanup(func() {
+				viper.Reset()
+				config.ConfigFile = ""
+			})
+			if tt.name == "error from the command" {
+				t.Setenv("FALCON_CLIENT_ID", "id")
+				t.Setenv("FALCON_CLIENT_SECRET", "secret")
+			}
+
+			f := factory.New("test")
+			var stderr bytes.Buffer
+			f.IOStreams.Out = io.Discard
+			f.IOStreams.ErrOut = &stderr
+			rootCmd := root.NewCmdRoot(f, "test")
+			// Cobra prints the usage text with OutOrStderr, so capture both.
+			rootCmd.SetOut(&stderr)
+			rootCmd.SetErr(&stderr)
+			rootCmd.PersistentPreRunE = persistentPreRun(f)
+
+			var fail bool
+			leaf := &cobra.Command{
+				Use:  "leaf",
+				Args: cobra.NoArgs,
+				RunE: func(*cobra.Command, []string) error {
+					if fail {
+						return errors.New("the API said no")
+					}
+					return nil
+				},
+			}
+			leaf.Flags().BoolVar(&fail, "fail", false, "")
+			rootCmd.AddCommand(leaf)
+			rootCmd.SetArgs(tt.args)
+
+			if err := rootCmd.Execute(); err == nil {
+				t.Fatalf("Execute(%v) error = nil, want an error", tt.args)
+			}
+			if got := strings.Contains(stderr.String(), "Usage:"); got != tt.wantUsage {
+				t.Errorf("stderr has usage = %v, want %v; stderr:\n%s", got, tt.wantUsage, stderr.String())
+			}
+			if n := strings.Count(stderr.String(), "Error:"); n != 1 {
+				t.Errorf("stderr has %d Error: lines, want 1; stderr:\n%s", n, stderr.String())
 			}
 		})
 	}

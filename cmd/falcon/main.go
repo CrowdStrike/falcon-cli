@@ -21,15 +21,15 @@
 package main
 
 import (
-	"log"
 	"os"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cli"
 )
 
 func main() {
+	// Cobra has already printed "Error: ..." to stderr, so only the exit
+	// status is left to set.
 	if err := cli.Run(); err != nil {
-		log.Fatal(err)
+		os.Exit(1)
 	}
-	os.Exit(0)
 }

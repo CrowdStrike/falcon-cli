@@ -53,6 +53,12 @@ func Run() error {
 // exempt from the auth check.
 func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, _ []string) error {
+		// Cobra has parsed the flags and checked the arguments by now, so a
+		// usage mistake still prints the usage text. Errors from here on (auth,
+		// config, API) are not usage mistakes, and the usage text would only
+		// bury the message.
+		cmd.SilenceUsage = true
+
 		err := initConfig(cmd)
 		if err != nil {
 			return err
