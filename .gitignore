@@ -27,3 +27,6 @@ bin/
 dist/
 /falcon
 mise.toml
+
+# e2e JUnit report
+e2e-report.xml

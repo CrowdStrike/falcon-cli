@@ -10,7 +10,8 @@
 ```bash
 make build       # Build the falcon binary
 make test        # Run unit tests with race detector and coverage
-make test-e2e    # Run end-to-end tests against a live Falcon tenant
+make test-e2e    # Run the CLI against a live Falcon tenant
+make e2e-sweep   # Delete objects that an interrupted write run left
 make lint        # Run golangci-lint
 make fmt         # Format code
 make vet         # Run go vet
@@ -32,39 +33,64 @@ make test
 
 ### End-to-end tests
 
-`test/e2e` calls the `pkg/falcon` API packages directly against a live Falcon
-tenant, the way kubebuilder's controller suites call reconcilers against a real
-API server. The suite builds one gofalcon client from your environment with the
-same config the CLI uses (retries, user agent, `FALCON_CLOUD` / `FALCON_BASE_URL`),
-and each spec asserts on typed results. Command output, flags and config loading
-are covered by the unit tests in `pkg/cmd` and `pkg/cli`.
+`test/e2e` builds the `falcon` binary and runs it against a live Falcon tenant,
+the same way a user or a script runs it. Each command runs with an empty `HOME`,
+so your own `~/.falcon/config.yaml` can't change the result. Specs check the exit
+status, that the output parses, and that the results agree with the flags. They
+don't check data values, because tenant data changes. The unit tests in `pkg/cmd`
+and `pkg/cli` cover the request details.
+
+Credentials come from the environment only. A `.env` file works well:
 
 ```bash
-export FALCON_CLIENT_ID=<id>
-export FALCON_CLIENT_SECRET=<secret>
+set -a; source .env; set +a
 make test-e2e
 
-# Include the specs that change the tenant (test tenants only)
-FALCON_E2E_WRITE=1 make test-e2e
-
-# Filter by label
+# Only some areas
 GINKGO_LABEL_FILTER="alerts" make test-e2e
-GINKGO_LABEL_FILTER="hosts || rtr" make test-e2e
+GINKGO_LABEL_FILTER="hosts || auth" make test-e2e
 ```
 
-- Without credentials every spec is skipped, so `make test-e2e` passes anywhere.
-- Specs only read, except those labelled `write`. Those need `FALCON_E2E_WRITE=1`:
-  they create, read and delete a `falcon-cli-e2e-*` suppression rule, and change
-  one new alert's status, tag and visibility and then restore it. The alert keeps
-  a `falcon-cli e2e` comment, because the API can't delete comments.
-- A spec is skipped, not failed, when the API client lacks its scope (HTTP 403) or
-  the tenant lacks the feature (HTTP 404).
-- `rtr run` opens sessions on hosts, so it has no live spec.
+| Variable | Effect |
+|----------|--------|
+| `FALCON_CLIENT_ID`, `FALCON_CLIENT_SECRET` | Required. Without them the suite fails, so a run that tested nothing can't pass. |
+| `FALCON_CLOUD` or `FALCON_BASE_URL` | Optional. Autodiscover by default. |
+| `FALCON_MEMBER_CID` | Optional, for a Flight Control child CID. |
+| `FALCON_E2E_STRICT=1` | A missing scope (HTTP 403), a missing feature (HTTP 404), or too little tenant data fails the spec. Without it, the spec is skipped. Use it on the team test tenant, where every feature is expected to work: otherwise a command that calls the wrong endpoint also gets a 404 and is skipped. |
+| `FALCON_E2E_WRITE=<CID>` | Runs the specs labelled `write`, but only if the API client belongs to this CID. If it doesn't, the suite stops before any spec runs. The check needs the Sensor download: Read scope. |
 
-CI does not run `test/e2e`. If an interrupted `write` run leaves objects behind,
-delete suppression rules whose name starts with `falcon-cli-e2e-`, and remove the
-`falcon-cli-e2e-*` tag from any alert
-(`falcon alerts list --filter "tags:'falcon-cli-e2e-*'" --include-hidden -q`).
+The suite writes a JUnit report to `test/e2e/e2e-report.xml`.
+
+#### Rules for write specs
+
+A write spec only creates, changes and deletes objects that it owns. It never
+changes an existing object, and it never does something that can't be undone.
+
+| Command | Live spec |
+|---------|-----------|
+| `cloud-groups create`, `update`, `delete` | Full lifecycle on a `falcon-cli-e2e-*` group. The CLI creates groups with no selectors, so the group matches no assets. |
+| `hosts contain`, `uncontain` | `--dry-run` only. The dry run still looks the hosts up on the live API. |
+| `alerts update` | None. It changes existing alerts, and comments can't be removed. Its `--dry-run` makes no API call. |
+| `suppression create` | None. The CLI creates a rule for all assets without a `rule_selection_filter`, and what such a rule suppresses is not documented. |
+| `rtr run`, `maintenance-token get`, `users create`, `users roles grant` | None. These act on real hosts or users, or write audit records. |
+
+The unit tests in `pkg/cmd` check what each of these commands sends.
+
+Every object a write spec creates is deleted at the end of the spec, also when
+the spec fails. If a run is interrupted (Ctrl-C twice, a crash), delete what it
+left with:
+
+```bash
+FALCON_E2E_WRITE=<CID> make e2e-sweep
+```
+
+The sweep only deletes objects whose name starts with `falcon-cli-e2e-`.
+
+#### CI
+
+CI does not run `test/e2e`, because GitHub secrets are not allowed in this
+organization. Run the suite locally before you open a pull request that changes
+a command, and say in the pull request which labels you ran.
 
 ## Project Structure
 
@@ -87,5 +113,5 @@ pkg/
   output/            Output formatting
   utils/             Shared helpers
   version/           Version metadata
-test/e2e/            Live tests of pkg/falcon against a tenant (Ginkgo)
+test/e2e/            Live tests of the built CLI against a tenant (Ginkgo)
 ```

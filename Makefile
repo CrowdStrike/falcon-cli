@@ -49,9 +49,18 @@ generate: ## Run go generate (regenerate the embedded FQL guide).
 test: fmt vet ## Run unit tests with the race detector and coverage.
 	go test -race $(shell go list ./... | grep -v /test/e2e) -coverprofile cover.out
 
+# E2E_LABELS is the Ginkgo label filter for test-e2e. The sweep is never part
+# of a test run; GINKGO_LABEL_FILTER narrows the run further.
+E2E_LABELS := !sweep$(if $(GINKGO_LABEL_FILTER), && ($(GINKGO_LABEL_FILTER)))
+E2E_ARGS   := -count=1 -timeout 30m ./test/e2e/... -args -ginkgo.junit-report=e2e-report.xml
+
 .PHONY: test-e2e
-test-e2e: ## Run live e2e tests against a real Falcon tenant (needs FALCON_CLIENT_ID/SECRET; skipped without). FALCON_E2E_WRITE=1 adds write specs; filter with GINKGO_LABEL_FILTER.
-	go test -race -count=1 -timeout 30m -v ./test/e2e/... -args -ginkgo.vv $(if $(GINKGO_LABEL_FILTER),-ginkgo.label-filter='$(GINKGO_LABEL_FILTER)')
+test-e2e: ## Run the built CLI against a live tenant (needs FALCON_CLIENT_ID/SECRET). See docs/building.md for FALCON_E2E_STRICT, FALCON_E2E_WRITE and GINKGO_LABEL_FILTER.
+	go test -v $(E2E_ARGS) -ginkgo.v -ginkgo.label-filter='$(E2E_LABELS)'
+
+.PHONY: e2e-sweep
+e2e-sweep: ## Delete falcon-cli-e2e-* objects that an interrupted write run left (needs FALCON_E2E_WRITE).
+	go test -v $(E2E_ARGS) -ginkgo.v -ginkgo.label-filter='sweep'
 
 .PHONY: license
 license: addlicense ## Run addlicense to add license headers to source code.

@@ -21,18 +21,33 @@
 package e2e_test
 
 import (
-	"context"
+	"fmt"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
-
-	"github.com/crowdstrike/falcon-cli/pkg/falcon/imageassessment"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-var _ = Describe("image assessment", Label("image-assessment"), func() {
-	It("lists image assessment policies", func(ctx SpecContext) {
-		call(ctx, func(ctx context.Context) ([]*models.ModelsAPIPolicyEntity, error) {
-			return imageassessment.List(ctx, apiClient)
-		})
+// The sweep deletes what an interrupted write run left behind. It is not a
+// test: `make test-e2e` leaves it out, and `make e2e-sweep` runs only it. It
+// needs FALCON_E2E_WRITE like the write specs, and it only deletes objects
+// whose name starts with e2ePrefix.
+var _ = Describe("sweep", Label("sweep"), func() {
+	BeforeEach(requireWrites)
+
+	It("deletes leftover cloud groups", func(ctx SpecContext) {
+		groups := falcon("cloud-groups", "list", "--all", "--filter", "name:*'"+e2ePrefix+"*'").records(ctx)
+		var ids []string
+		for _, g := range groups {
+			// The filter is a wildcard match, so check the prefix again
+			// before anything is deleted.
+			if name := str(g, "name"); strings.HasPrefix(name, e2ePrefix) {
+				ids = append(ids, str(g, "id"))
+				fmt.Fprintf(GinkgoWriter, "deleting cloud group %s (%s)\n", str(g, "id"), name)
+			}
+		}
+		if len(ids) == 0 {
+			Skip("no leftover cloud groups")
+		}
+		falcon("cloud-groups", "delete", "--ids", strings.Join(ids, ",")).ok(ctx)
 	})
 })
