@@ -302,6 +302,8 @@ func TestPersistentPreRunAuth(t *testing.T) {
 		{name: "version without credentials", args: []string{"version"}},
 		{name: "completion without credentials", args: []string{"completion", "zsh"}},
 		{name: "help without credentials", args: []string{"help"}},
+		{name: "subcommand help without credentials", args: []string{"alerts", "--help"}},
+		{name: "flag value completion without credentials", args: []string{"__complete", "alerts", "list", "--product", ""}},
 	}
 
 	for _, tt := range tests {
@@ -321,6 +323,77 @@ func TestPersistentPreRunAuth(t *testing.T) {
 			}
 			if !tt.wantAuth && err != nil {
 				t.Fatalf("Execute(%v) error = %v, want nil", tt.args, err)
+			}
+		})
+	}
+}
+
+// TestPersistentPreRunConfig checks the Config that commands get after the
+// pre-run hook, for the settings that pick the API host: flag, then env, then
+// the active profile in the config file.
+func TestPersistentPreRunConfig(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	const file = "default:\n  client_id: id\n  client_secret: secret\n  base_url: https://file.example\n" +
+		"other:\n  client_id: id\n  client_secret: secret\n  base_url: https://other.example\n"
+
+	tests := []struct {
+		name string
+		args []string
+		env  map[string]string
+		want string
+	}{
+		{name: "config file", want: "https://file.example"},
+		{name: "env over file", env: map[string]string{"FALCON_BASE_URL": "https://env.example"}, want: "https://env.example"},
+		{
+			name: "flag over env",
+			args: []string{"--base-url", "https://flag.example"},
+			env:  map[string]string{"FALCON_BASE_URL": "https://env.example"},
+			want: "https://flag.example",
+		},
+		{name: "--profile", args: []string{"--profile", "other"}, want: "https://other.example"},
+		{name: "FALCON_PROFILE", env: map[string]string{"FALCON_PROFILE": "other"}, want: "https://other.example"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := isolateEnv(t)
+			writeFile(t, filepath.Join(home, ".falcon", "config.yaml"), file)
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			viper.Reset()
+			config.ConfigFile = ""
+			t.Cleanup(func() {
+				viper.Reset()
+				config.ConfigFile = ""
+			})
+
+			f := factory.New("test")
+			f.IOStreams.Out = io.Discard
+			f.IOStreams.ErrOut = io.Discard
+			rootCmd := root.NewCmdRoot(f, "test")
+			rootCmd.SetOut(io.Discard)
+			rootCmd.SetErr(io.Discard)
+			rootCmd.PersistentPreRunE = persistentPreRun(f)
+
+			var got config.Config
+			rootCmd.AddCommand(&cobra.Command{
+				Use: "leaf",
+				RunE: func(*cobra.Command, []string) error {
+					var err error
+					got, err = f.Config()
+					return err
+				},
+			})
+			rootCmd.SetArgs(append([]string{"leaf"}, tt.args...))
+			if err := rootCmd.Execute(); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if got.BaseURL != tt.want {
+				t.Errorf("BaseURL = %q, want %q", got.BaseURL, tt.want)
 			}
 		})
 	}

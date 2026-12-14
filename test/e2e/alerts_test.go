@@ -1,0 +1,132 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package e2e_test
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+)
+
+// alerts update has no live spec. Every change it makes is to an existing
+// alert, and a comment can't be removed. Its --dry-run sends nothing to the
+// API, so the unit tests in pkg/cmd/alerts cover it completely.
+var _ = Describe("alerts", Label("alerts"), func() {
+	It("lists alerts within --limit, without hidden ones", func(ctx SpecContext) {
+		list := falcon("alerts", "list", "--limit", "5").records(ctx)
+		needData(len(list), 1, "alerts")
+		Expect(len(list)).To(BeNumerically("<=", 5))
+		for _, a := range list {
+			Expect(a["show_in_ui"]).To(BeTrue(), "list returned a hidden alert without --include-hidden")
+		}
+	})
+
+	It("applies the shortcut filter flags on the API", func(ctx SpecContext) {
+		list := falcon("alerts", "list", "--severity", "critical,HIGH", "--status", "new,in_progress",
+			"--since", "30d", "--limit", "10").records(ctx)
+		for _, a := range list {
+			Expect(str(a, "severity_name")).To(BeElementOf("Critical", "High"))
+			Expect(str(a, "status")).To(BeElementOf("new", "in_progress"))
+			created, err := time.Parse(time.RFC3339, str(a, "created_timestamp"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(created).To(BeTemporally(">", time.Now().AddDate(0, 0, -31)))
+		}
+	})
+
+	It("sorts with --sort", func(ctx SpecContext) {
+		list := falcon("alerts", "list", "--sort", "created_timestamp|asc", "--since", "7d", "--limit", "10").records(ctx)
+		times := field(list, "created_timestamp")
+		Expect(slices.IsSorted(times)).To(BeTrue(), "alerts are not in ascending created_timestamp order")
+	})
+
+	It("stops --all at --max-results and resumes from the --after token without overlap", Label("pagination"), func(ctx SpecContext) {
+		cmd := falcon("alerts", "list", "--all", "--limit", "2", "--max-results", "4", "--output", "json")
+		res := cmd.ok(ctx)
+		first := mustRecords(res)
+		needData(len(first), 4, "visible alerts")
+		Expect(first).To(HaveLen(4))
+		Expect(res.Stderr).To(ContainSubstring("Stopped at --max-results"))
+
+		after := token(res.Stderr, "--after")
+		Expect(after).NotTo(BeEmpty(), "no --after token on stderr:\n%s", res.Stderr)
+		next := falcon("alerts", "list", "--after", after, "--limit", "4").records(ctx)
+		Expect(next).NotTo(BeEmpty())
+		seen := field(first, "composite_id")
+		for _, id := range field(next, "composite_id") {
+			Expect(seen).NotTo(ContainElement(id), "the next page repeats an alert")
+		}
+	})
+
+	It("rejects --max-results without --all before it calls the API", func(ctx SpecContext) {
+		falcon("alerts", "list", "--max-results", "5").fails(ctx, "--max-results")
+	})
+
+	It("rejects an unknown --status before it calls the API", func(ctx SpecContext) {
+		falcon("alerts", "list", "--status", "open").fails(ctx, `invalid --status "open"`)
+	})
+
+	It("prints only composite IDs with -q, and get reads them from stdin", func(ctx SpecContext) {
+		res := falcon("alerts", "list", "--limit", "3", "-q").ok(ctx)
+		ids := lines(res.Stdout)
+		needData(len(ids), 1, "alerts")
+		for _, id := range ids {
+			Expect(strings.Count(id, ":")).To(BeNumerically(">=", 2), "-q printed %q, not a composite ID", id)
+		}
+
+		got := falcon("alerts", "get", "-", "--output", "json").withStdin(strings.Join(ids, "\n")).ok(ctx)
+		Expect(field(mustRecords(got), "composite_id")).To(ConsistOf(ids))
+	})
+
+	It("leaves out an unknown ID with a warning, and still prints the known ones", func(ctx SpecContext) {
+		ids := lines(falcon("alerts", "list", "--limit", "1", "-q").ok(ctx).Stdout)
+		needData(len(ids), 1, "alerts")
+
+		res := falcon("alerts", "get", ids[0], "not-a-real-id", "--output", "json").ok(ctx)
+		Expect(field(mustRecords(res), "composite_id")).To(Equal(ids))
+		Expect(res.Stderr).To(ContainSubstring("1 of 2 IDs did not match"))
+	})
+
+	It("counts alerts by product within --size", func(ctx SpecContext) {
+		buckets := falcon("alerts", "aggregate", "--group-by", "product", "--size", "20").records(ctx)
+		needData(len(buckets), 1, "alert products")
+		for _, b := range buckets {
+			Expect(str(b, "value")).NotTo(BeEmpty())
+			Expect(b["count"]).To(BeNumerically(">", 0))
+		}
+		one := falcon("alerts", "aggregate", "--group-by", "product", "--size", "1").records(ctx)
+		Expect(one).To(HaveLen(1))
+	})
+
+	It("builds a daily histogram with --interval", func(ctx SpecContext) {
+		buckets := falcon("alerts", "aggregate", "--group-by", "created_timestamp", "--interval", "day", "--since", "7d").records(ctx)
+		Expect(len(buckets)).To(BeNumerically("<=", 9))
+	})
+
+	It("prints a table with a header row by default", func(ctx SpecContext) {
+		res := falcon("alerts", "list", "--limit", "2").ok(ctx)
+		rows := lines(res.Stdout)
+		needData(len(rows)-1, 1, "alerts")
+		Expect(rows[0]).To(Equal(strings.ToUpper(rows[0])), "the first table row is not a header")
+	})
+})

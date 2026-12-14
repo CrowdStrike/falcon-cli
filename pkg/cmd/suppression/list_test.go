@@ -1,0 +1,51 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package suppression
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
+)
+
+func TestList(t *testing.T) {
+	t.Parallel()
+	api := cmdtest.Routes{
+		http.MethodGet + " /cloud-policies/queries/suppression-rules/v1": cmdtest.OK(map[string]any{"resources": []string{"s1", "s2"}}),
+		http.MethodGet + " /cloud-policies/entities/suppression-rules/v1": cmdtest.OK(map[string]any{"resources": []any{
+			map[string]any{"id": "s1", "name": "Allow public S3", "description": "known", "disabled": false},
+			map[string]any{"id": "s2", "name": "Old rule", "disabled": true},
+		}}),
+	}
+	env := cmdtest.NewEnv(t, api.Handler(t))
+
+	out, _, err := env.Run(NewSuppressionCmd(env.Factory), "list", "--output", "csv")
+	if err != nil {
+		t.Fatalf("list error = %v", err)
+	}
+	want := "ID,NAME,DESCRIPTION,STATUS,CREATED\n" +
+		"s1,Allow public S3,known,enabled,\n" +
+		"s2,Old rule,,disabled,\n"
+	if out != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
+	}
+}

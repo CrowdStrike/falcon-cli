@@ -1,5 +1,0 @@
-{
-  "meta": {"query_time": 0.01, "trace_id": "t-roles-query"},
-  "resources": ["detections_analyst", "falcon_console_guest"],
-  "errors": []
-}

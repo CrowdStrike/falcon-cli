@@ -18,136 +18,94 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Package e2e_test exercises falcon commands end-to-end using in-process cobra
-// execution against an httptest.Server that replays fixture JSON. No network
-// calls, no credentials, no pre-built binary required.
+// Package e2e_test runs falcon command lines against a live Falcon tenant.
+//
+// Each command line runs in its own process, which is this test binary
+// running cli.Run, the function main calls (see TestMain). So specs exercise
+// the real command tree, flag parsing, config loading, auth check and API
+// client, and get the real exit status, without building a falcon binary.
+// Each command runs in an empty HOME with only the FALCON_* connection
+// variables, so no local config file or shell setting can change the result.
+// Specs check that the command succeeds or fails, that stdout parses, and
+// that results agree with the flags. They don't check data values, because
+// tenant data changes.
+//
+// Settings, all from the environment:
+//
+//	FALCON_CLIENT_ID, FALCON_CLIENT_SECRET  required; the suite fails without them
+//	FALCON_CLOUD or FALCON_BASE_URL         optional; autodiscover by default
+//	FALCON_MEMBER_CID                       optional; for a Flight Control child
+//	FALCON_E2E_STRICT=1                     a missing scope, feature or test data
+//	                                        fails the spec instead of skipping it
+//	FALCON_E2E_WRITE=<CID>                  run the write specs, but only when the
+//	                                        API client belongs to this CID
+//
+// Write specs only change objects that they create and can delete. Commands
+// that change an existing object or can't be undone (alerts update, hosts
+// contain, rtr run, maintenance-token get, users create) have no live write
+// spec; unit tests in pkg/cmd check what they send.
 package e2e_test
 
 import (
-	"bytes"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+	"time"
 
-	openapi "github.com/go-openapi/runtime"
-	httptransport "github.com/go-openapi/runtime/client"
-	"github.com/go-openapi/strfmt"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/crowdstrike/falcon-cli/pkg/cmd/root"
-	"github.com/crowdstrike/falcon-cli/pkg/config"
-	"github.com/crowdstrike/falcon-cli/pkg/factory"
-	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
-	"github.com/crowdstrike/gofalcon/falcon/client"
+	"github.com/crowdstrike/falcon-cli/pkg/cli"
 )
+
+// asCLIEnv, set to 1, makes the test binary run as falcon instead of running
+// the tests. The specs start a command this way.
+const asCLIEnv = "FALCON_E2E_AS_CLI"
+
+// TestMain runs the suite, or, when started by a spec with asCLIEnv set, runs
+// one falcon command line and exits with its status the way main does.
+func TestMain(m *testing.M) {
+	if os.Getenv(asCLIEnv) == "1" {
+		if err := cli.Run(); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// e2ePrefix starts the name of everything the write specs create, so
+// `make e2e-sweep` can find what an interrupted run left behind.
+const e2ePrefix = "falcon-cli-e2e-"
+
+// strict makes a missing scope, feature or test data fail the spec.
+var strict bool
 
 func TestE2E(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "falcon e2e")
+	suiteConfig, reporterConfig := GinkgoConfiguration()
+	// Each command makes a few API calls. A few slow pages must not time out
+	// the run, but a hung tenant must.
+	suiteConfig.Timeout = 20 * time.Minute
+	RunSpecs(t, "falcon e2e", suiteConfig, reporterConfig)
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+var _ = BeforeSuite(func(SpecContext) {
+	// The suite exists to run against a tenant. A run without credentials
+	// tests nothing, so it must not report a pass.
+	Expect(os.Getenv("FALCON_CLIENT_ID")).NotTo(BeEmpty(), "set FALCON_CLIENT_ID and FALCON_CLIENT_SECRET to run the e2e suite")
+	Expect(os.Getenv("FALCON_CLIENT_SECRET")).NotTo(BeEmpty(), "set FALCON_CLIENT_ID and FALCON_CLIENT_SECRET to run the e2e suite")
 
-// testdataPath resolves a fixture file under testdata/.
-func testdataPath(name string) string {
-	return filepath.Join("testdata", name)
-}
-
-// mustReadFixture reads a testdata file or fails the test.
-func mustReadFixture(name string) []byte {
-	data, err := os.ReadFile(testdataPath(name))
-	Expect(err).NotTo(HaveOccurred(), "fixture %s", name)
-	return data
-}
-
-// route is a single endpoint mapping for the mock server.
-type route struct {
-	method  string
-	prefix  string
-	fixture string
-	status  int
-}
-
-// newMockServer creates an httptest.Server backed by a list of routes.
-// Routes are matched by method + path prefix (first match wins).
-func newMockServer(routes []route) *httptest.Server {
-	mux := http.NewServeMux()
-
-	// Fallback handler for unmatched routes
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for _, rt := range routes {
-			if r.Method == rt.method && strings.HasPrefix(r.URL.Path, rt.prefix) {
-				status := rt.status
-				if status == 0 {
-					status = http.StatusOK
-				}
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(status)
-				data := mustReadFixture(rt.fixture)
-				_, _ = w.Write(data)
-				return
-			}
-		}
-		// No match — return 404
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"errors":[{"message":"not found"}]}`))
-	})
-	mux.Handle("/", handler)
-	return httptest.NewServer(mux)
-}
-
-// newTestFactory creates a Factory wired to the given httptest.Server.
-// Returns the factory and the stdout buffer for assertion.
-func newTestFactory(server *httptest.Server) (*factory.Factory, *bytes.Buffer) {
-	var stdout bytes.Buffer
-
-	// Build a go-openapi transport pointing at the test server
-	u := server.URL
-	host := strings.TrimPrefix(u, "http://")
-	transport := httptransport.New(host, "/", []string{"http"})
-	transport.Transport = server.Client().Transport
-	// Ensure JSON consumer is used for all responses
-	transport.Consumers["application/json"] = openapi.JSONConsumer()
-	transport.Producers["application/json"] = openapi.JSONProducer()
-
-	falconClient := client.New(transport, strfmt.Default)
-
-	f := &factory.Factory{
-		IOStreams: &iostreams.IOStreams{
-			In:     io.NopCloser(strings.NewReader("")),
-			Out:    &stdout,
-			ErrOut: &stdout,
-		},
-		Config: func() (config.Config, error) {
-			return config.Config{
-				ClientID:     "test-client-id-1234",
-				ClientSecret: "test-secret",
-			}, nil
-		},
-		FalconClient: func() (*client.CrowdStrikeAPISpecification, error) {
-			return falconClient, nil
-		},
+	strict = os.Getenv("FALCON_E2E_STRICT") == "1"
+	if guard := os.Getenv("FALCON_E2E_WRITE"); guard != "" {
+		checkWriteGuard(guard)
 	}
+}, NodeTimeout(5*time.Minute))
 
-	return f, &stdout
-}
-
-// runCmd executes a falcon subcommand in-process through the root command and
-// returns the combined output. It bypasses cli.Run, so no viper config is read.
-func runCmd(f *factory.Factory, stdout *bytes.Buffer, args ...string) (string, error) {
-	stdout.Reset()
-	cmd := root.NewCmdRoot(f, "")
-	cmd.SetArgs(args)
-	// Silence usage/error printing so we only get our output
-	cmd.SilenceUsage = true
-	cmd.SilenceErrors = true
-	err := cmd.Execute()
-	return stdout.String(), err
+// testHome makes an empty HOME for one command, so that no
+// ~/.falcon/config.yaml on the machine can change the result.
+func testHome() string {
+	home := GinkgoT().TempDir()
+	Expect(os.MkdirAll(filepath.Join(home, ".falcon"), 0o700)).To(Succeed())
+	return home
 }
