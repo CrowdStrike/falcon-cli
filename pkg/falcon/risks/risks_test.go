@@ -21,6 +21,7 @@
 package risks_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -55,6 +56,60 @@ func TestList(t *testing.T) {
 		if !strings.Contains(gotQuery, want) {
 			t.Errorf("query %q missing %q", gotQuery, want)
 		}
+	}
+}
+
+// The API returns remediation_plan and risk_summary as objects although the
+// spec, and so the gofalcon model, declares strings.
+func TestList_ObjectFieldsDeclaredAsStrings(t *testing.T) {
+	t.Parallel()
+	plan := map[string]any{
+		"summary": "Restrict public access",
+		"steps":   []map[string]any{{"title": "Block public access", "links": []map[string]any{{"url": "https://example.com"}}}},
+	}
+	summary := map[string]any{"narrative": "Public bucket", "severity_tone": "high", "risk_factors": []string{"public"}, "adversaries": []string{}}
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+			"resources": []map[string]any{
+				{"id": "r1", "severity": "High", "remediation_plan": plan, "risk_summary": summary},
+				{"id": "r2", "remediation_plan": nil},
+				{"id": "r3", "remediation_plan": "Rotate the key"},
+			},
+			"meta": map[string]any{"pagination": map[string]any{"total": 3}},
+		})
+	}))
+
+	got, err := risks.List(t.Context(), c, risks.ListParams{Limit: 10})
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(got) != 3 || got[0].ID == nil || *got[0].ID != "r1" || got[0].Severity == nil || *got[0].Severity != "High" {
+		t.Fatalf("List() = %v, want risks r1, r2, r3", got)
+	}
+
+	out, err := json.Marshal(got[0])
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(out, &decoded); err != nil {
+		t.Fatalf("Unmarshal(%s) error = %v", out, err)
+	}
+	for key, want := range map[string]any{"remediation_plan": plan, "risk_summary": summary} {
+		wantJSON, _ := json.Marshal(want)
+		gotJSON, _ := json.Marshal(decoded[key])
+		if string(gotJSON) != string(wantJSON) {
+			t.Errorf("%s = %s, want %s", key, gotJSON, wantJSON)
+		}
+		if n := strings.Count(string(out), `"`+key+`"`); n != 1 {
+			t.Errorf("marshaled risk has %d %s keys, want 1", n, key)
+		}
+	}
+	if decoded["id"] != "r1" || decoded["severity"] != "High" {
+		t.Errorf("marshaled risk %s lost the embedded model fields", out)
+	}
+	if s := string(got[2].RemediationPlan); s != `"Rotate the key"` {
+		t.Errorf("string remediation_plan = %s, want it kept", s)
 	}
 }
 

@@ -28,7 +28,6 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/risks"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -108,7 +107,7 @@ func runList(ctx context.Context, opts *listOptions) error {
 	def := &output.TableDefinition{
 		Headers: []string{"ID", "SEVERITY", "TITLE", "PROVIDER", "STATUS", "CREATED"},
 		RowFunc: func(item any) []string {
-			r, ok := item.(*models.RisksUnionCloudRisk)
+			r, ok := item.(*risks.CloudRisk)
 			if !ok || r == nil {
 				return []string{"", "", "", "", "", ""}
 			}

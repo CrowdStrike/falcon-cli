@@ -23,11 +23,14 @@ package risks
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
 	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/go-openapi/runtime"
 )
 
 // maxListLimit is the largest page size List requests with All.
@@ -47,21 +50,68 @@ type ListParams struct {
 	All bool
 }
 
+// CloudRisk is a cloud risk as the API returns it. It is the gofalcon model
+// with two fields corrected: the spec declares remediation_plan and
+// risk_summary as strings, but the API returns objects or null. The raw JSON
+// is kept, so the values print as the API sent them, also if their shape
+// changes.
+type CloudRisk struct {
+	models.RisksUnionCloudRisk
+	// RemediationPlan shadows the string field of the embedded model. The
+	// API sends an object with summary and steps.
+	RemediationPlan json.RawMessage `json:"remediation_plan,omitempty"`
+	// RiskSummary shadows the string field of the embedded model. The API
+	// sends an object with narrative, severity_tone, risk_factors and
+	// adversaries.
+	RiskSummary json.RawMessage `json:"risk_summary,omitempty"`
+}
+
+// cloudRisksPage is the HTTP 200 body of CombinedCloudRisks.
+type cloudRisksPage struct {
+	Meta      *models.MsaMetaInfo `json:"meta"`
+	Resources []*CloudRisk        `json:"resources"`
+}
+
+// cloudRisksReader decodes the HTTP 200 body into cloudRisksPage, because
+// the generated model cannot decode remediation_plan and risk_summary. Every other status
+// goes to the generated reader, which builds the typed API errors.
+type cloudRisksReader struct {
+	runtime.ClientResponseReader
+	page *cloudRisksPage
+}
+
+// ReadResponse implements runtime.ClientResponseReader.
+func (r *cloudRisksReader) ReadResponse(resp runtime.ClientResponse, consumer runtime.Consumer) (any, error) {
+	if resp.Code() != http.StatusOK {
+		return r.ClientResponseReader.ReadResponse(resp, consumer)
+	}
+	page := &cloudRisksPage{}
+	if err := consumer.Consume(resp.Body(), page); err != nil {
+		return nil, err
+	}
+	r.page = page
+	// The generated method requires its own success type.
+	return cloud_security.NewCombinedCloudRisksOK(), nil
+}
+
 // List returns the cloud risks matching p, in API order. With All the result
 // is never nil on success.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.RisksUnionCloudRisk, error) {
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*CloudRisk, error) {
 	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxListLimit, All: p.All}
-	resources, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.RisksUnionCloudRisk, int64, error) {
+	resources, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*CloudRisk, int64, error) {
 		q := cloud_security.NewCombinedCloudRisksParams().WithContext(ctx)
 		q.Limit = &limit
 		q.Offset = &offset
 		q.Filter = falcon.StringPtr(p.Filter)
 		q.Sort = falcon.StringPtr(p.Sort)
-		resp, err := c.CloudSecurity.CombinedCloudRisks(q)
-		if err != nil || resp.Payload == nil {
+		reader := &cloudRisksReader{}
+		if _, err := c.CloudSecurity.CombinedCloudRisks(q, func(op *runtime.ClientOperation) {
+			reader.ClientResponseReader = op.Reader
+			op.Reader = reader
+		}); err != nil || reader.page == nil {
 			return nil, 0, err
 		}
-		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+		return reader.page.Resources, falcon.MetaTotal(reader.page.Meta), nil
 	})
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "list cloud risks")
