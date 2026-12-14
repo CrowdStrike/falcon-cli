@@ -21,44 +21,113 @@
 package e2e_test
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	gofalcon "github.com/crowdstrike/gofalcon/falcon"
-
-	"github.com/crowdstrike/falcon-cli/pkg/config"
-	"github.com/crowdstrike/falcon-cli/pkg/falcon/doctor"
-	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
 )
 
-var _ = Describe("auth", Label("auth"), func() {
-	It("probes every Cloud Security scope", Label("doctor"), func(ctx SpecContext) {
-		results := doctor.Check(ctx, apiClient)
-		Expect(results).NotTo(BeEmpty())
-		for _, r := range results {
-			Expect(r.Operation).NotTo(BeEmpty())
-			Expect(r.Status).To(BeElementOf(doctor.StatusOK, doctor.StatusAccessDenied, doctor.StatusNotProvisioned, doctor.StatusError))
+// writeConfig writes a config file with the given YAML into a new HOME, and
+// returns that HOME.
+func writeConfig(yaml string) string {
+	GinkgoHelper()
+	home := testHome()
+	Expect(os.WriteFile(filepath.Join(home, ".falcon", "config.yaml"), []byte(yaml), 0o600)).To(Succeed())
+	return home
+}
+
+// profileYAML is a config profile with the suite's credentials.
+func profileYAML(name string) string {
+	s := fmt.Sprintf("%s:\n  client_id: %s\n  client_secret: %s\n", name, os.Getenv("FALCON_CLIENT_ID"), os.Getenv("FALCON_CLIENT_SECRET"))
+	if c := os.Getenv("FALCON_CLOUD"); c != "" {
+		s += "  cloud: " + c + "\n"
+	}
+	if u := os.Getenv("FALCON_BASE_URL"); u != "" {
+		s += "  base_url: " + u + "\n"
+	}
+	if m := os.Getenv("FALCON_MEMBER_CID"); m != "" {
+		s += "  member_cid: " + m + "\n"
+	}
+	return s
+}
+
+// noCreds removes the suite's credentials from a command's environment.
+func noCreds(c *cmd) *cmd {
+	for _, k := range []string{"FALCON_CLIENT_ID", "FALCON_CLIENT_SECRET", "FALCON_CLOUD", "FALCON_BASE_URL", "FALCON_MEMBER_CID"} {
+		c.withEnv(k, "")
+	}
+	return c
+}
+
+var _ = Describe("auth and config", Label("auth"), func() {
+	It("asks for credentials when there are none", func(ctx SpecContext) {
+		noCreds(falcon("hosts", "list", "--limit", "1")).fails(ctx, "Authentication is required")
+	})
+
+	It("runs version and help without credentials", func(ctx SpecContext) {
+		noCreds(falcon("version")).ok(ctx)
+		noCreds(falcon("alerts", "--help")).ok(ctx)
+		noCreds(falcon("completion", "zsh")).ok(ctx)
+	})
+
+	It("reports a bad secret as one error line, without the secret", func(ctx SpecContext) {
+		res := falcon("hosts", "list", "--limit", "1").withEnv("FALCON_CLIENT_SECRET", "not-the-secret").fails(ctx, "403")
+		Expect(res.Stderr).NotTo(ContainSubstring("not-the-secret"))
+	})
+
+	It("reads credentials from the default profile in the config file", func(ctx SpecContext) {
+		home := writeConfig(profileYAML("default"))
+		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home)).records(ctx)
+	})
+
+	It("reads credentials from --profile", func(ctx SpecContext) {
+		home := writeConfig("default:\n  client_id: wrong\n  client_secret: wrong\n" + profileYAML("e2e"))
+		noCreds(falcon("hosts", "list", "--limit", "1", "--profile", "e2e").inHome(home)).records(ctx)
+		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home).withEnv("FALCON_PROFILE", "e2e")).records(ctx)
+	})
+
+	It("gives flags precedence over the environment", func(ctx SpecContext) {
+		falcon("hosts", "list", "--limit", "1",
+			"--client-id", os.Getenv("FALCON_CLIENT_ID"), "--client-secret", os.Getenv("FALCON_CLIENT_SECRET")).
+			withEnv("FALCON_CLIENT_ID", "wrong").
+			withEnv("FALCON_CLIENT_SECRET", "wrong").records(ctx)
+	})
+
+	It("gives the environment precedence over the config file", func(ctx SpecContext) {
+		home := writeConfig("default:\n  client_id: wrong\n  client_secret: wrong\n")
+		falcon("hosts", "list", "--limit", "1").inHome(home).records(ctx)
+	})
+
+	It("fails clearly on a config file that is not YAML", func(ctx SpecContext) {
+		home := writeConfig("default: [unclosed\n")
+		falcon("hosts", "list", "--limit", "1").inHome(home).fails(ctx, "reading config file")
+	})
+
+	It("reports each scope with doctor", Label("doctor"), func(ctx SpecContext) {
+		checks := falcon("doctor").records(ctx)
+		Expect(checks).NotTo(BeEmpty())
+		for _, c := range checks {
+			Expect(str(c, "command")).NotTo(BeEmpty())
+			Expect(str(c, "scope")).NotTo(BeEmpty())
+			Expect(str(c, "status")).NotTo(BeEmpty())
 		}
 	})
 
-	It("fails with an authentication error for a bad secret", func(ctx SpecContext) {
-		cfg := config.Config{ClientID: os.Getenv("FALCON_CLIENT_ID"), ClientSecret: "not-the-secret", Cloud: "autodiscover"}
-		if c := os.Getenv("FALCON_CLOUD"); c != "" {
-			cfg.Cloud = c
+	// doctor is only useful if "ok" means that the commands work. Each check
+	// names its commands, so run the first one of every check that is ok.
+	It("reports ok only for commands that work", Label("doctor"), func(ctx SpecContext) {
+		for _, c := range falcon("doctor").records(ctx) {
+			if str(c, "status") != "ok" {
+				continue
+			}
+			first, _, _ := strings.Cut(str(c, "command"), " / ")
+			args := append(strings.Fields(first), "--output", "json")
+			res := falcon(args...).run(ctx)
+			Expect(res.Code).To(BeZero(), "doctor says %q is ok for %q, but the command failed:\n%s",
+				str(c, "scope"), first, redact(res.Stderr))
 		}
-		apiCfg := cfg.APIConfig("e2e")
-		apiCfg.Context = ctx
-
-		// Autodiscovery exchanges the token while building the client, so the
-		// error can come from NewClient or from the first call.
-		c, err := gofalcon.NewClient(apiCfg)
-		if err == nil {
-			_, err = hosts.List(ctx, c, hosts.ListParams{Limit: 1})
-		}
-		Expect(err).To(HaveOccurred())
-		Expect(strings.ToLower(err.Error())).To(SatisfyAny(ContainSubstring("token"), ContainSubstring("401")))
 	})
 })

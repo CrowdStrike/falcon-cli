@@ -21,98 +21,100 @@
 package e2e_test
 
 import (
-	"context"
+	"encoding/json"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	"github.com/crowdstrike/falcon-cli/pkg/falcon"
-	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
+// unknownDeviceID is a well-formed device ID that no tenant has.
+const unknownDeviceID = "ffffffffffff4fff8fffffffffffffff"
+
 var _ = Describe("hosts", Label("hosts"), func() {
-	It("lists a page with a next-page token and gets each host back", func(ctx SpecContext) {
-		page := call(ctx, func(ctx context.Context) (hosts.ListResult, error) {
-			return hosts.List(ctx, apiClient, hosts.ListParams{Limit: 2})
-		})
-		Expect(len(page.Devices)).To(BeNumerically("<=", 2))
-		if len(page.Devices) == 0 {
-			Skip("the tenant has no hosts")
-		}
-		if page.Total > int64(len(page.Devices)) {
-			Expect(page.Next).NotTo(BeEmpty(), "a partial page has no next-page token")
-		}
+	It("lists hosts within --limit and gets each one back by ID", func(ctx SpecContext) {
+		list := falcon("hosts", "list", "--limit", "2").records(ctx)
+		needData(len(list), 1, "hosts")
+		Expect(len(list)).To(BeNumerically("<=", 2))
 
-		ids := make([]string, 0, len(page.Devices))
-		for _, d := range page.Devices {
-			ids = append(ids, falcon.Deref(d.DeviceID))
-		}
-		got := call(ctx, func(ctx context.Context) ([]*models.DeviceapiDeviceSwagger, error) {
-			return hosts.Get(ctx, apiClient, ids)
-		})
-		gotIDs := make([]string, 0, len(got))
-		for _, d := range got {
-			gotIDs = append(gotIDs, falcon.Deref(d.DeviceID))
-		}
-		Expect(gotIDs).To(ConsistOf(ids))
+		ids := field(list, "device_id")
+		got := falcon(append([]string{"hosts", "get"}, ids...)...).records(ctx)
+		Expect(field(got, "device_id")).To(ConsistOf(ids))
 	})
 
-	It("follows the next-page token without repeating hosts", func(ctx SpecContext) {
-		first := call(ctx, func(ctx context.Context) (hosts.ListResult, error) {
-			return hosts.List(ctx, apiClient, hosts.ListParams{Limit: 1})
-		})
-		if first.Next == "" {
-			Skip("the tenant has fewer than 2 hosts")
+	It("follows the --offset token without repeating a host", Label("pagination"), func(ctx SpecContext) {
+		res := falcon("hosts", "list", "--limit", "1", "--output", "json").ok(ctx)
+		first := mustRecords(res)
+		next := token(res.Stderr, "--offset")
+		if next == "" {
+			needData(len(first), 2, "hosts")
 		}
-		second := call(ctx, func(ctx context.Context) (hosts.ListResult, error) {
-			return hosts.List(ctx, apiClient, hosts.ListParams{Limit: 1, Offset: first.Next})
-		})
-		Expect(second.Devices).To(HaveLen(1))
-		Expect(falcon.Deref(second.Devices[0].DeviceID)).NotTo(Equal(falcon.Deref(first.Devices[0].DeviceID)))
+		Expect(next).NotTo(BeEmpty(), "no --offset token on stderr:\n%s", res.Stderr)
+
+		second := falcon("hosts", "list", "--limit", "1", "--offset", next).records(ctx)
+		Expect(second).To(HaveLen(1))
+		Expect(str(second[0], "device_id")).NotTo(Equal(str(first[0], "device_id")))
 	})
 
-	It("returns found hosts and drops IDs the API does not know", func(ctx SpecContext) {
-		page := call(ctx, func(ctx context.Context) (hosts.ListResult, error) {
-			return hosts.List(ctx, apiClient, hosts.ListParams{Limit: 1})
-		})
-		if len(page.Devices) == 0 {
-			Skip("the tenant has no hosts")
-		}
-		known := falcon.Deref(page.Devices[0].DeviceID)
-
-		got := call(ctx, func(ctx context.Context) ([]*models.DeviceapiDeviceSwagger, error) {
-			return hosts.Get(ctx, apiClient, []string{known, "ffffffffffff4fff8fffffffffffffff", "not-a-device-id"})
-		})
-		Expect(got).To(HaveLen(1))
-		Expect(falcon.Deref(got[0].DeviceID)).To(Equal(known))
-
-		got = call(ctx, func(ctx context.Context) ([]*models.DeviceapiDeviceSwagger, error) {
-			return hosts.Get(ctx, apiClient, []string{"not-a-device-id"})
-		})
-		Expect(got).To(BeEmpty())
-	})
-
-	It("filters on the API with FQL", func(ctx SpecContext) {
-		page := call(ctx, func(ctx context.Context) (hosts.ListResult, error) {
-			return hosts.List(ctx, apiClient, hosts.ListParams{Limit: 5, Filter: "status:'normal'"})
-		})
-		for _, d := range page.Devices {
-			Expect(d.Status).To(Equal("normal"))
+	It("filters on the API with --filter", func(ctx SpecContext) {
+		for _, h := range falcon("hosts", "list", "--limit", "5", "--filter", "status:'normal'").records(ctx) {
+			Expect(str(h, "status")).To(Equal("normal"))
 		}
 	})
 
-	It("maps a filter the API rejects to a 400 message", func(ctx SpecContext) {
-		_, err := hosts.List(ctx, apiClient, hosts.ListParams{Limit: 1, Filter: "no_such_field:'x'"})
-		skipIfUnavailable(err)
-		Expect(err).To(MatchError(ContainSubstring("bad request (HTTP 400)")))
+	It("prints [] for a filter that matches nothing", func(ctx SpecContext) {
+		list := falcon("hosts", "list", "--limit", "1", "--filter", "hostname:'"+e2ePrefix+"no-such-host'").records(ctx)
+		Expect(list).To(BeEmpty())
 	})
 
-	It("counts hosts by filter for maintenance-token selection", Label("maintenance-token"), func(ctx SpecContext) {
-		ids, total, err := hosts.QueryIDs(ctx, apiClient, "", 2)
-		skipIfUnavailable(err)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(len(ids)).To(BeNumerically("<=", 2))
-		Expect(total).To(BeNumerically(">=", len(ids)))
+	It("reports a filter the API rejects as a single error line", func(ctx SpecContext) {
+		falcon("hosts", "list", "--limit", "1", "--filter", "no_such_field:'x'").fails(ctx, "bad request (HTTP 400)")
+	})
+
+	It("selects only --columns in a table", func(ctx SpecContext) {
+		rows := lines(falcon("hosts", "list", "--limit", "2", "--columns", "hostname,platform").ok(ctx).Stdout)
+		needData(len(rows)-1, 1, "hosts")
+		Expect(strings.Fields(rows[0])).To(Equal([]string{"HOSTNAME", "PLATFORM"}))
+	})
+
+	It("writes one JSON object per line with --output jsonl", func(ctx SpecContext) {
+		out := lines(falcon("hosts", "list", "--limit", "2", "--output", "jsonl").ok(ctx).Stdout)
+		needData(len(out), 1, "hosts")
+		for _, l := range out {
+			var rec map[string]any
+			Expect(json.Unmarshal([]byte(l), &rec)).To(Succeed(), "a jsonl line is not a JSON object")
+		}
+	})
+
+	// contain and uncontain change existing hosts, so they run only with
+	// --dry-run. The dry run still looks the hosts up on the live API.
+	Describe("contain --dry-run", Label("containment"), func() {
+		It("previews a known host and changes nothing", func(ctx SpecContext) {
+			list := falcon("hosts", "list", "--limit", "1").records(ctx)
+			needData(len(list), 1, "hosts")
+			id := str(list[0], "device_id")
+			before := str(list[0], "status")
+
+			for _, verb := range []string{"contain", "uncontain"} {
+				res := falcon("hosts", verb, id, "--dry-run", "--output", "json").ok(ctx)
+				out := mustRecords(res)
+				Expect(out).To(HaveLen(1))
+				Expect(str(out[0], "device_id")).To(Equal(id))
+				Expect(str(out[0], "result")).To(Equal("dry run"))
+			}
+
+			after := falcon("hosts", "get", id).records(ctx)
+			Expect(str(after[0], "status")).To(Equal(before), "a dry run changed the containment status")
+		})
+
+		It("skips an unknown device ID and fails when nothing matched", func(ctx SpecContext) {
+			res := falcon("hosts", "contain", unknownDeviceID, "--dry-run", "--output", "json").run(ctx)
+			Expect(res.Code).To(Equal(1))
+			Expect(res.Stderr).To(ContainSubstring("none of the 1 device IDs matched a host"))
+		})
+
+		// There is no live spec for the confirmation prompt: if the prompt
+		// check had a bug, the spec would contain a real host. The unit
+		// tests in pkg/cmd/hosts cover it.
 	})
 })
