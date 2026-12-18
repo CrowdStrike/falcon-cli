@@ -111,6 +111,8 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 		tenantID string
 	}{}
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Register an Azure tenant",
@@ -120,6 +122,11 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
             falcon cloud-registration azure create --tenant-id <uuid>
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "register Azure tenant " + opts.tenantID, Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -142,6 +149,7 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.tenantID, "tenant-id", "", "Azure tenant ID (required)")
 	_ = cmd.MarkFlagRequired("tenant-id")
 	return cmd
@@ -149,6 +157,8 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 
 func newCmdAzureDelete(f *factory.Factory) *cobra.Command {
 	var tenantIDs []string
+
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "delete",
@@ -159,6 +169,11 @@ func newCmdAzureDelete(f *factory.Factory) *cobra.Command {
             falcon cloud-registration azure delete --tenant-ids <uuid>
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(tenantIDs), "Azure registration", "Azure registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(tenantIDs)}})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -173,6 +188,7 @@ func newCmdAzureDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringSliceVar(&tenantIDs, "tenant-ids", nil, "Azure tenant IDs to delete (required)")
 	_ = cmd.MarkFlagRequired("tenant-ids")
 	return cmd

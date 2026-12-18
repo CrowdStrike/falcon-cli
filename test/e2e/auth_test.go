@@ -133,6 +133,15 @@ var _ = Describe("auth and config", Label("auth"), func() {
 		falcon("hosts", "list", "--limit", "1").inHome(home).records(ctx)
 	})
 
+	It("rejects an unknown --output value before it calls the API", func(ctx SpecContext) {
+		noCreds(falcon("hosts", "list", "-o", "josn")).fails(ctx, `invalid argument "josn" for "-o, --output"`)
+	})
+
+	It("refuses a write without --yes when it can't prompt, before it calls the API", func(ctx SpecContext) {
+		res := falcon("cloud-groups", "delete", "--ids", "not-a-real-id").fails(ctx, "re-run with --yes")
+		Expect(res.Stderr).NotTo(ContainSubstring("Deleted"))
+	})
+
 	It("fails clearly on a config file that is not YAML", func(ctx SpecContext) {
 		home := writeConfig("falcon: [unclosed\n")
 		falcon("hosts", "list", "--limit", "1").inHome(home).fails(ctx, "reading config file")

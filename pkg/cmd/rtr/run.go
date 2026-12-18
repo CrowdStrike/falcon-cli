@@ -69,7 +69,7 @@ type runOptions struct {
 	Level        string
 	Timeout      time.Duration
 	QueueOffline bool
-	Yes          bool
+	Write        cmdutil.WriteOptions
 	Output       string
 	Table        cmdutil.TableFormattingOptions
 	Client       cmdutil.ClientFilterOptions
@@ -91,10 +91,10 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 			RTR permission level and its batch endpoint; the command must be allowed
 			at that level.
 
-			RTR commands change state on endpoints. When a run targets more than
-			one host, or uses --filter, the CLI prints the number of matched hosts
-			and asks for confirmation. Pass --yes to skip the prompt; it is required
-			when the terminal cannot prompt.
+			RTR commands run on real endpoints, so every run prints the command and
+			the number of matched hosts and asks for confirmation. Pass --yes to
+			skip the prompt; it is required when the terminal cannot prompt.
+			--dry-run looks the hosts up, prints them, and runs nothing.
 
 			--timeout sets how long the RTR cloud waits for hosts to answer each
 			request (session start, then command). Hosts that do not answer in time
@@ -107,8 +107,11 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 			then fails with a count of the hosts that did not complete.`) +
 			"\n\n" + commandsHelp(),
 		Example: templates.Examples(`
-			# List a directory on one host
+			# List a directory on one host, with a confirmation prompt
 			falcon rtr run --host <device-id> --command "ls C:\Windows\Temp"
+
+			# See which hosts a filter selects, and run nothing
+			falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "netstat" --dry-run
 
 			# Run a read-only command on every Windows host that matches a filter
 			falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "netstat" --yes
@@ -134,7 +137,7 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&opts.Level, "level", levelReadOnly.String(), "RTR permission level: read-only, active-responder, or admin")
 	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30*time.Second, "How long to wait for hosts to answer each RTR request (1s to 5m)")
 	cmd.Flags().BoolVar(&opts.QueueOffline, "queue-offline", false, "Queue the session and command for hosts that are offline")
-	cmd.Flags().BoolVarP(&opts.Yes, "yes", "y", false, "Run without asking for confirmation")
+	cmdutil.AddWriteFlags(cmd, &opts.Write)
 	_ = cmd.MarkFlagRequired("command")
 	cmd.MarkFlagsOneRequired("host", "filter")
 	cmd.MarkFlagsMutuallyExclusive("host", "filter")
@@ -202,6 +205,12 @@ func runRun(ctx context.Context, opts *runOptions) error {
 		return err
 	}
 
+	// Every run needs a prompt or --yes. Refuse before any request, the host
+	// query included, when the terminal can't prompt.
+	if err := opts.Write.CheckCanConfirm(opts.Factory.IOStreams, "run an RTR command"); err != nil {
+		return errConfirmationRequired
+	}
+
 	falconClient, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
@@ -212,7 +221,8 @@ func runRun(ctx context.Context, opts *runOptions) error {
 		return err
 	}
 
-	if err := confirmRun(opts, rc, lvl, len(targets)); err != nil {
+	proceed, err := confirmRun(opts, rc, lvl, targets)
+	if err != nil || !proceed {
 		return err
 	}
 
@@ -280,35 +290,28 @@ func clientDeadline(timeout time.Duration) time.Duration {
 	return timeout + min(timeout/2, maxDeadlineGrace)
 }
 
-// needsConfirmation reports whether a run must be confirmed: it targets
-// more than one host, or its hosts came from a filter.
-func needsConfirmation(hostCount int, byFilter bool) bool {
-	return byFilter || hostCount > 1
-}
-
-// confirmRun prints the number of matched hosts and asks for approval when
-// the run needs it.
-func confirmRun(opts *runOptions, rc rtrCommand, lvl level, hostCount int) error {
-	if !needsConfirmation(hostCount, opts.Filter != "") {
-		return nil
-	}
+// confirmRun prints the number of matched hosts, then asks for approval
+// unless --yes was given. With --dry-run it prints the hosts and the command
+// to stdout instead, and reports that the run must not proceed.
+func confirmRun(opts *runOptions, rc rtrCommand, lvl level, targets []target) (bool, error) {
 	ios := opts.Factory.IOStreams
-	fmt.Fprintf(ios.ErrOut, "Matched %d host(s).\n", hostCount)
-	if opts.Yes {
-		return nil
+	fmt.Fprintf(ios.ErrOut, "Matched %d host(s).\n", len(targets))
+
+	hosts := make([]string, len(targets))
+	for i, t := range targets {
+		hosts[i] = t.DeviceID
+		if t.Hostname != "" {
+			hosts[i] += " (" + t.Hostname + ")"
+		}
 	}
-	if !ios.CanPrompt() {
-		return errConfirmationRequired
+	proceed, err := opts.Write.Begin(ios, cmdutil.Plan{
+		Action: fmt.Sprintf("run %q at level %s on %d host(s)", rc.CommandString, lvl, len(targets)),
+		Fields: []cmdutil.PlanField{{Name: "hosts", Value: strings.Join(hosts, ", ")}},
+	})
+	if errors.Is(err, cmdutil.ErrAborted) {
+		return false, errAborted
 	}
-	prompt := fmt.Sprintf("Run %q at level %s on %d host(s)?", rc.CommandString, lvl, hostCount)
-	ok, err := confirm(ios.In, ios.ErrOut, prompt)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errAborted
-	}
-	return nil
+	return proceed, err
 }
 
 // resolveTargets returns the hosts to run on, from --host IDs or an FQL filter.

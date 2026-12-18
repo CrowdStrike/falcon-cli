@@ -36,6 +36,9 @@ const (
 	FormatCSV   Format = "csv"
 )
 
+// Formats are the values --output accepts, in the order help lists them.
+var Formats = []Format{FormatTable, FormatJSON, FormatJSONL, FormatTOON, FormatCSV}
+
 // TableDefinition describes how to render a slice of items as a table.
 type TableDefinition struct {
 	// Headers is the list of column headers.

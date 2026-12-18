@@ -22,7 +22,9 @@ package suppression
 
 import (
 	"fmt"
+	"strconv"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/spf13/cobra"
@@ -39,6 +41,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 		suppressionReason string
 		ruleSelectionType string
 	}{}
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -49,6 +52,11 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
             falcon suppression create --name "My Rule" --description "Suppress false positives"
         `),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create suppression rule " + strconv.Quote(opts.name), Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -74,6 +82,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Name of the suppression rule")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Description of the suppression rule")
 	cmd.Flags().StringVar(&opts.domain, "domain", "cspm", "Domain (default: cspm)")

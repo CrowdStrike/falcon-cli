@@ -23,6 +23,7 @@ package cloudgroups
 import (
 	"fmt"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
@@ -37,6 +38,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		environment  string
 		businessUnit string
 	}{}
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -47,6 +49,11 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
             falcon cloud-groups update --id <id> --name "New Name"
         `),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update cloud group " + opts.id, Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -72,6 +79,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.id, "id", "", "Group ID to update")
 	cmd.Flags().StringVar(&opts.name, "name", "", "New name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New description")

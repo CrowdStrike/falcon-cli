@@ -156,8 +156,9 @@ falcon hosts uncontain <device-id>
 Wherever a user is expected you can pass the user's UUID or login email; emails are
 resolved to UUIDs. Every user must exist before anything is changed.
 
-`users delete` asks for confirmation in an interactive terminal. In scripts, or when
-`FALCON_DISABLE_PROMPT=true`, it refuses to run unless `--yes` (`-y`) is given.
+`users create`, `users delete` and `users roles grant|revoke` follow the
+[write command rules](#write-commands): they ask for confirmation, `--yes` (`-y`)
+skips the prompt, and `--dry-run` shows the change without making it.
 
 Role grants apply to the CID from `--cid` / `FALCON_CID` when set, otherwise to the
 user's home CID.
@@ -245,17 +246,18 @@ is called. The command must be allowed at that level:
 `--filter` also needs the **Hosts: Read** scope. Run `falcon rtr run --help` for the
 full list of commands at each level. `get` (file retrieval) is not supported yet.
 
-RTR commands change state on endpoints. When a run targets more than one host, or
-uses `--filter`, the CLI prints the number of matched hosts to stderr and asks
-for confirmation. Pass `--yes` (`-y`) to skip the prompt. `--yes` is required when
-the terminal cannot prompt, for example in CI or when `FALCON_DISABLE_PROMPT=true`.
+RTR commands run on real endpoints, so `rtr run` follows the
+[write command rules](#write-commands): every run prints the number of matched
+hosts to stderr and asks for confirmation, even for one host. Pass `--yes` (`-y`)
+to skip the prompt. `--dry-run` looks the hosts up, prints them with the command,
+and runs nothing.
 
 Other `rtr run` flags:
 
 ```
       --timeout duration   How long the RTR cloud waits for hosts to answer each request, 1s to 5m (default 30s)
       --queue-offline      Queue the session and command for hosts that are offline
-      --output string      table (default), json, jsonl, or toon
+  -o, --output string      table (default), json, jsonl, toon or csv
 ```
 
 Table output shows one row per host (`DEVICE_ID`, `HOSTNAME`, `STATUS`, `STDOUT`,
@@ -380,7 +382,8 @@ The CLI retries a request that gets HTTP 429 (rate limited), a 5xx error, or a n
 
 ## Output Formats
 
-Most list and get commands accept `--output` (default `table`):
+Most list and get commands accept `-o` / `--output` (default `table`). An unknown
+value is an error, before the command calls the API:
 
 | Format | Description |
 |--------|-------------|
@@ -413,6 +416,32 @@ falcon cloud-assets list --output csv --columns id,name,provider --no-headers
 > may show non-ASCII characters incorrectly when the file is opened by
 > double-click. Use **Data > From Text/CSV** and choose UTF-8 (65001) as the
 > file origin instead.
+
+## Write commands
+
+Every command that changes tenant state follows the same rules: `create`,
+`update` and `delete` in every command group, `cloud-groups`, `cloud-policies rules`
+and `overrides`, `cloud-registration`, `cloud-compliance controls`, `image-assessment`,
+`suppression`, `users` (including `roles grant|revoke`), `hosts contain|uncontain`,
+`rtr run` and `alerts update`.
+
+- **It asks for confirmation.** On a terminal the command shows what will change
+  and asks `... [y/N]`. Anything but `y` or `yes` changes nothing and exits `2`.
+- **`-y` / `--yes` skips the prompt.** Without it, the command refuses to run when
+  it can't prompt: stdin or stdout is not a terminal, IDs come from stdin, or
+  `FALCON_DISABLE_PROMPT=true`. It refuses before any request and exits `1`, so a
+  script that forgot `--yes` changes nothing.
+- **`--dry-run` shows the change and makes none.** It prints the values the
+  request would send to stdout. Commands that look things up first (`hosts
+  contain`, `users delete`, `users roles`, `rtr run`, `alerts update`) still do the
+  lookups, so the dry run shows what the real run would act on. The API never sees
+  the change, so a dry run can't catch a value the API would reject.
+
+```bash
+# See what a delete would do, then do it without a prompt
+falcon cloud-groups delete --ids <id> --dry-run
+falcon cloud-groups delete --ids <id> --yes
+```
 
 ## Authentication
 
@@ -486,7 +515,7 @@ When a command prints some of what you asked for but not all of it, it exits wit
 
 - `--all` stopped at an API's 10,000-result limit. `--max-results` stops early on purpose and exits `0`.
 - A `get` command was given IDs that match nothing (`hosts get`, `alerts get`, `rtr scripts get`, `rtr put-files get`).
-- `alerts update` changed fewer alerts than it was given IDs.
+- `alerts update` was given IDs that match no alert. It updates the alerts it found and reports the rest as `not found`.
 - `rtr run` did not complete on every host, or `hosts contain` / `uncontain` did not change every host.
 
 A list with no results is not an error and exits `0`.

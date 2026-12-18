@@ -37,6 +37,9 @@ type IOStreams struct {
 	stderrIsTTY bool
 
 	neverPrompt bool
+	// forcePrompt makes CanPrompt report true without a terminal, for tests
+	// of the confirmation prompt.
+	forcePrompt bool
 }
 
 func (s *IOStreams) NewIOStreams() *IOStreams {
@@ -75,7 +78,17 @@ func (s *IOStreams) CanPrompt() bool {
 	if s.neverPrompt {
 		return false
 	}
+	if s.forcePrompt {
+		return true
+	}
 	return s.IsStdinTTY() && s.IsStdoutTTY()
+}
+
+// SetForcePrompt makes CanPrompt report true even without a terminal, so a
+// test can drive the confirmation prompt through In. FALCON_DISABLE_PROMPT
+// still wins.
+func (s *IOStreams) SetForcePrompt(force bool) {
+	s.forcePrompt = force
 }
 
 func (s *IOStreams) GetNeverPrompt() bool {

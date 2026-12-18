@@ -21,7 +21,6 @@
 package users
 
 import (
-	"context"
 	"fmt"
 	"strings"
 
@@ -39,6 +38,7 @@ type createOptions struct {
 	FirstName string
 	LastName  string
 	Roles     []string
+	Write     cmdutil.WriteOptions
 }
 
 // NewCmdCreate represents the users create command.
@@ -63,7 +63,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runCreate(cmd.Context(), opts)
+			return runCreate(cmd, opts)
 		},
 	}
 
@@ -71,15 +71,24 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&opts.FirstName, "first-name", "", "First name")
 	cmd.Flags().StringVar(&opts.LastName, "last-name", "", "Last name")
 	cmd.Flags().StringSliceVar(&opts.Roles, "role", nil, "Role ID to grant (repeat flag or comma-separated)")
+	cmdutil.AddWriteFlags(cmd, &opts.Write)
 	_ = cmd.MarkFlagRequired("email")
 	_ = cmd.MarkFlagRequired("first-name")
 	_ = cmd.MarkFlagRequired("last-name")
 	return cmd
 }
 
-func runCreate(ctx context.Context, opts *createOptions) error {
+func runCreate(cmd *cobra.Command, opts *createOptions) error {
+	ctx := cmd.Context()
 	if !users.IsEmail(opts.Email) {
 		return cmdutil.FlagErrorf("--email %q is not an email address", opts.Email)
+	}
+	proceed, err := opts.Write.Begin(opts.Factory.IOStreams, cmdutil.Plan{
+		Action: "create user " + opts.Email,
+		Fields: cmdutil.FlagFields(cmd, false),
+	})
+	if err != nil || !proceed {
+		return err
 	}
 
 	client, err := opts.Factory.FalconClient()

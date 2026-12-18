@@ -130,7 +130,8 @@ func newCmdRoleAction(f *factory.Factory, action string) *cobra.Command {
 		verb, prep = "Revoke", "from"
 	}
 
-	return &cobra.Command{
+	var write cmdutil.WriteOptions
+	cmd := &cobra.Command{
 		Use:   action + " <uuid|email> <role-id>...",
 		Short: fmt.Sprintf("%s roles %s a user", verb, prep),
 		Long: templates.LongDesc(fmt.Sprintf(`
@@ -142,6 +143,9 @@ func newCmdRoleAction(f *factory.Factory, action string) *cobra.Command {
 		`, verb, prep, action)),
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := write.CheckCanConfirm(f.IOStreams, action+" roles"); err != nil {
+				return err
+			}
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -163,6 +167,13 @@ func newCmdRoleAction(f *factory.Factory, action string) *cobra.Command {
 				UUID:    user.UUID,
 				RoleIDs: args[1:],
 			}
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{
+				Action: fmt.Sprintf("%s %d role(s) %s %s", strings.ToLower(verb), len(req.RoleIDs), prep, describeUser(user)),
+				Fields: []cmdutil.PlanField{{Name: "roles", Value: strings.Join(req.RoleIDs, ", ")}, {Name: "cid", Value: req.CID}},
+			})
+			if err != nil || !proceed {
+				return err
+			}
 			if err := users.ChangeRoles(cmd.Context(), client, req); err != nil {
 				return err
 			}
@@ -173,6 +184,8 @@ func newCmdRoleAction(f *factory.Factory, action string) *cobra.Command {
 			return nil
 		},
 	}
+	cmdutil.AddWriteFlags(cmd, &write)
+	return cmd
 }
 
 // targetCID returns the CID that role grants apply to: the configured CID
