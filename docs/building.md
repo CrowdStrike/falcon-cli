@@ -106,7 +106,6 @@ pkg/
   cmd/               Command implementations (cobra), one package per top-level command
     auth/            Authentication commands
     cloudassets/     cloud-assets (and cloudcompliance/, cloudgroups/, ... for the other Cloud Security groups)
-    doctor/          API permission check
     hosts/           Host commands
     root/            Root command registration and help groups
     users/           User management commands
