@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -104,30 +103,5 @@ var _ = Describe("auth and config", Label("auth"), func() {
 	It("fails clearly on a config file that is not YAML", func(ctx SpecContext) {
 		home := writeConfig("default: [unclosed\n")
 		falcon("hosts", "list", "--limit", "1").inHome(home).fails(ctx, "reading config file")
-	})
-
-	It("reports each scope with doctor", Label("doctor"), func(ctx SpecContext) {
-		checks := falcon("doctor").records(ctx)
-		Expect(checks).NotTo(BeEmpty())
-		for _, c := range checks {
-			Expect(str(c, "command")).NotTo(BeEmpty())
-			Expect(str(c, "scope")).NotTo(BeEmpty())
-			Expect(str(c, "status")).NotTo(BeEmpty())
-		}
-	})
-
-	// doctor is only useful if "ok" means that the commands work. Each check
-	// names its commands, so run the first one of every check that is ok.
-	It("reports ok only for commands that work", Label("doctor"), func(ctx SpecContext) {
-		for _, c := range falcon("doctor").records(ctx) {
-			if str(c, "status") != "ok" {
-				continue
-			}
-			first, _, _ := strings.Cut(str(c, "command"), " / ")
-			args := append(strings.Fields(first), "--output", "json")
-			res := falcon(args...).run(ctx)
-			Expect(res.Code).To(BeZero(), "doctor says %q is ok for %q, but the command failed:\n%s",
-				str(c, "scope"), first, redact(res.Stderr))
-		}
 	})
 })

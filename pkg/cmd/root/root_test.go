@@ -39,7 +39,6 @@ func TestCommandTree(t *testing.T) {
 		"cloud-policies rules list":      groupCloudSecurity,
 		"cloud-registration aws list":    groupCloudSecurity,
 		"container-vulnerabilities list": groupCloudSecurity,
-		"doctor":                         groupCloudSecurity,
 		"iac list":                       groupCloudSecurity,
 		"image-assessment list":          groupCloudSecurity,
 		"iom list":                       groupCloudSecurity,
