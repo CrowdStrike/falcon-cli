@@ -78,13 +78,13 @@ var _ = Describe("auth and config", Label("auth"), func() {
 		Expect(res.Stderr).NotTo(ContainSubstring("not-the-secret"))
 	})
 
-	It("reads credentials from the default profile in the config file", func(ctx SpecContext) {
-		home := writeConfig(profileYAML("default"))
+	It("reads credentials from the falcon section of the config file", func(ctx SpecContext) {
+		home := writeConfig(profileYAML("falcon"))
 		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home)).records(ctx)
 	})
 
 	It("reads credentials from --profile", func(ctx SpecContext) {
-		home := writeConfig("default:\n  client_id: wrong\n  client_secret: wrong\n" + profileYAML("e2e"))
+		home := writeConfig("falcon:\n  client_id: wrong\n  client_secret: wrong\n" + profileYAML("e2e"))
 		noCreds(falcon("hosts", "list", "--limit", "1", "--profile", "e2e").inHome(home)).records(ctx)
 		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home).withEnv("FALCON_PROFILE", "e2e")).records(ctx)
 	})
@@ -97,12 +97,12 @@ var _ = Describe("auth and config", Label("auth"), func() {
 	})
 
 	It("gives the environment precedence over the config file", func(ctx SpecContext) {
-		home := writeConfig("default:\n  client_id: wrong\n  client_secret: wrong\n")
+		home := writeConfig("falcon:\n  client_id: wrong\n  client_secret: wrong\n")
 		falcon("hosts", "list", "--limit", "1").inHome(home).records(ctx)
 	})
 
 	It("fails clearly on a config file that is not YAML", func(ctx SpecContext) {
-		home := writeConfig("default: [unclosed\n")
+		home := writeConfig("falcon: [unclosed\n")
 		falcon("hosts", "list", "--limit", "1").inHome(home).fails(ctx, "reading config file")
 	})
 

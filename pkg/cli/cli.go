@@ -53,8 +53,10 @@ func Run() error {
 // exempt from the auth check.
 func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, _ []string) error {
+		// Commands that don't need auth (version, help, completion, auth
+		// config) ignore config errors, so a broken file can't stop them.
 		err := initConfig(cmd)
-		if err != nil {
+		if err != nil && utils.IsAuthCheckEnabled(cmd) {
 			return err
 		}
 
@@ -110,43 +112,69 @@ func initConfig(cmd *cobra.Command) error {
 		}
 	}
 
-	if cfgFile := v.GetString("config"); cfgFile != "" {
-		// Use the file named by --config or FALCON_CONFIG. Viper infers the
-		// format from the extension, so default to YAML when there is none.
+	codecs, err := config.Codecs()
+	if err != nil {
+		return err
+	}
+	// viper.Reset in tests drops the registry, so set it on every run.
+	viper.SetOptions(viper.WithCodecRegistry(codecs))
+
+	cfgFile := v.GetString("config")
+	if cfgFile == "" {
+		home, err := os.UserHomeDir()
+		cobra.CheckErr(err)
+		cfgFile = findConfigFile(filepath.Join(home, ".falcon"))
+	}
+
+	// Set before the read, so a file that fails to parse is still known:
+	// auth config then refuses to save rather than write a second file.
+	config.ConfigFile = cfgFile
+
+	if cfgFile != "" {
+		// Viper infers the format from the extension, so default to YAML
+		// when there is none.
 		v.SetConfigFile(cfgFile)
 		if filepath.Ext(cfgFile) == "" {
 			v.SetConfigType("yaml")
 		}
-	} else {
-		// Find home directory.
-		home, err := os.UserHomeDir()
-		cobra.CheckErr(err)
-
-		falconHome := fmt.Sprintf("%s/.falcon", home)
-		// Search config in home directory with name "falcon" (without extension).
-		v.AddConfigPath(falconHome)
-		v.SetConfigType("yaml")
-		v.SetConfigName("config")
-	}
-
-	if err := v.ReadInConfig(); err != nil {
-		var cfgErr viper.ConfigFileNotFoundError
-		if !errors.As(err, &cfgErr) {
+		if err := v.ReadInConfig(); err != nil {
 			return fmt.Errorf("reading config file: %w", err)
 		}
 	}
 
-	config.ConfigFile = v.ConfigFileUsed()
-
 	return bindFlags(cmd, v)
 }
 
-// bindFlags binds the flags to the viper config.
+// configExts are the config file formats, in the order findConfigFile looks
+// for them. A file named just "config" is read as YAML.
+var configExts = []string{".yaml", ".yml", ".json", ".toml", ".ini", ""}
+
+// findConfigFile returns the first config.<ext> file in dir, or "" when there
+// is none.
+func findConfigFile(dir string) string {
+	for _, ext := range configExts {
+		path := filepath.Join(dir, "config"+ext)
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path
+		}
+	}
+	return ""
+}
+
+// bindFlags selects the profile, binds the flags to the viper config, and
+// makes falcon: the fallback for keys the profile doesn't set.
 func bindFlags(cmd *cobra.Command, v *viper.Viper) error {
 	err := v.BindPFlag("profile", cmd.Flags().Lookup("profile"))
 	if err != nil {
 		return err
 	}
+
+	profile, err := selectProfile(v)
+	if err != nil {
+		return err
+	}
+	// NewConfig and PageSize read the profile from here.
+	v.Set("profile", profile)
 
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
 		if f.Name == "profile" {
@@ -175,7 +203,46 @@ func bindFlags(cmd *cobra.Command, v *viper.Viper) error {
 		}
 	})
 
+	inheritBase(v, profile)
+
 	return nil
+}
+
+// selectProfile returns the profile to use: --profile or FALCON_PROFILE,
+// else default_profile under falcon:, else falcon: itself. --profile "" and
+// --profile falcon both select falcon:.
+func selectProfile(v *viper.Viper) (string, error) {
+	profile := v.GetString(config.BaseSection + ".default_profile")
+	// IsSet ignores the flag's default and an empty FALCON_PROFILE, so an
+	// explicit --profile "" still overrides default_profile.
+	if v.IsSet("profile") {
+		profile = v.GetString("profile")
+	}
+	// Viper lowercases the keys it reads from the file.
+	profile = strings.ToLower(profile)
+	if profile == "" || profile == config.BaseSection {
+		return config.BaseSection, nil
+	}
+	if !v.InConfig(profile) {
+		if v.ConfigFileUsed() == "" {
+			return "", fmt.Errorf("profile %q not found: no config file was found", profile)
+		}
+		return "", fmt.Errorf("profile %q not found in %s", profile, v.ConfigFileUsed())
+	}
+	return profile, nil
+}
+
+// inheritBase makes each falcon: setting the default for the same key in
+// profile, so viper resolves each key as flag > env > profile > falcon:.
+func inheritBase(v *viper.Viper, profile string) {
+	if profile == config.BaseSection {
+		return
+	}
+	for key, value := range v.GetStringMap(config.BaseSection) {
+		if key != "default_profile" {
+			v.SetDefault(profile+"."+key, value)
+		}
+	}
 }
 
 func authHelp() string {

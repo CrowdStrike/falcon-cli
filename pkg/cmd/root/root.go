@@ -103,7 +103,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	cmd.PersistentFlags().StringP("member-cid", "m", "", "The Falcon API member CID")
 	cmd.PersistentFlags().StringP("cloud", "r", "autodiscover", "The Falcon API Cloud Region")
 	cmd.PersistentFlags().String("base-url", "", "Override the Falcon API base URL (e.g. https://api.crowdstrike.com)")
-	cmd.PersistentFlags().StringP("profile", "p", "default", "Use a specific profile from your config file")
+	cmd.PersistentFlags().StringP("profile", "p", "", "Use a specific profile from your config file")
 
 	// Add subcommands. Resource commands sit at the top level and are grouped
 	// by product area in help output only; auth, version, help and completion

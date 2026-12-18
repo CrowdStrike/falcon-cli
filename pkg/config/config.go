@@ -30,6 +30,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/internal/version"
 	"github.com/crowdstrike/gofalcon/falcon"
+	"github.com/go-viper/encoding/ini"
 	"github.com/spf13/viper"
 )
 
@@ -77,6 +78,21 @@ func PageSize() int64 {
 }
 
 var ConfigFile string
+
+// BaseSection is the reserved top-level section of the config file that
+// holds the base settings. Keys the selected profile doesn't set fall back
+// to it.
+const BaseSection = "falcon"
+
+// Codecs returns the config file formats: viper's YAML, JSON and TOML, plus
+// INI, which viper no longer decodes itself.
+func Codecs() (*viper.DefaultCodecRegistry, error) {
+	r := viper.NewCodecRegistry()
+	if err := r.RegisterCodec("ini", ini.Codec{}); err != nil {
+		return nil, fmt.Errorf("registering the ini config format: %w", err)
+	}
+	return r, nil
+}
 
 // defaultRetryConfig retries rate-limited (429), failed (5xx) and network
 // errors with exponential backoff. Each request has a 30 second timeout that

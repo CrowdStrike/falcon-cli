@@ -78,3 +78,24 @@ func TestCommandTree(t *testing.T) {
 		t.Errorf("fcs group still resolves to %q", found.CommandPath())
 	}
 }
+
+// TestHelpBoolFlags guards the pflag pin in go.mod: pflag v1.1.0 prints
+// every bool flag as --name[=true|false] in help. Bool flags should show
+// just their name.
+func TestHelpBoolFlags(t *testing.T) {
+	cmd := NewCmdRoot(factory.New("test"), "test")
+	usage := cmd.UsageString()
+
+	if strings.Contains(usage, "[=true|false]") {
+		t.Fatalf("help shows [=true|false] on bool flags; keep github.com/spf13/pflag below v1.1.0:\n%s", usage)
+	}
+	for _, line := range strings.Split(usage, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "--verbose") {
+			if !strings.HasPrefix(strings.TrimSpace(line), "--verbose ") {
+				t.Errorf("verbose flag line = %q, want the bare flag name", line)
+			}
+			return
+		}
+	}
+	t.Errorf("help has no --verbose line:\n%s", usage)
+}

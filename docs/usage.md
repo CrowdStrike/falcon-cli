@@ -431,6 +431,42 @@ export FALCON_CLIENT_ID=<YOUR_CLIENT_ID>
 export FALCON_CLIENT_SECRET=<YOUR_CLIENT_SECRET>
 ```
 
+### Config file
+
+The `falcon` section holds the global settings. Profiles are optional, and each one holds only the settings that differ from the global ones:
+
+```yaml
+falcon:
+  client_id: <CLIENT_ID>
+  client_secret: <CLIENT_SECRET>
+  cloud: autodiscover
+  default_profile: prod-eu   # optional
+prod-eu:                     # optional
+  cloud: eu-1
+```
+
+The settings are `client_id`, `client_secret`, `cid`, `member_cid`, `cloud`, `base_url` and `page_size`.
+
+The file can also be JSON, TOML or INI, chosen by its extension. Without `--config`, the CLI uses the first of `config.yaml`, `config.yml`, `config.json`, `config.toml`, `config.ini` and `config` (read as YAML) in `~/.falcon`. The same settings in INI:
+
+```ini
+[falcon]
+client_id = <CLIENT_ID>
+client_secret = <CLIENT_SECRET>
+default_profile = prod-eu
+
+[prod-eu]
+cloud = eu-1
+```
+
+The profile comes from `--profile`, then `FALCON_PROFILE`, then `default_profile`. With none of them set, or with `--profile ""` or `--profile falcon`, only the global settings are used. A profile that isn't in the file is an error.
+
+Each setting comes from the first of these that sets it: the flag (`--cloud`), the environment variable (`FALCON_CLOUD`), the selected profile, then the global settings.
+
+> **Note:** a profile inherits every setting it doesn't set, including the credentials and `member_cid`. If the global settings set `member_cid`, every profile acts on that child tenant unless it sets its own, or `member_cid: ""` to use the parent.
+
+`falcon auth config` saves the global settings. `falcon auth config <profile>` saves to that profile, where a setting left blank is removed so that the profile inherits it. Other sections and keys in the file are kept, and the file is written with mode 0600. An existing file keeps its format. With no config file yet, `auth config` creates `~/.falcon/config.yaml`, or another format with `--config-format json`, `toml` or `ini`. YAML files keep their comments; JSON, TOML and INI files are rewritten, so their comments are lost and their keys are sorted. Flags such as `--client-id` answer their prompt; environment variables are never saved.
+
 ## Examples
 
 ```bash
