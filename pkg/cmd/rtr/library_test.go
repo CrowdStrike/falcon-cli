@@ -22,10 +22,13 @@ package rtr
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 )
 
 var scriptRoutes = []route{
@@ -91,12 +94,12 @@ func TestScripts(t *testing.T) {
 		t.Parallel()
 		env, _ := newRTREnv(t, scriptRoutes...)
 
-		out, errOut, err := env.Run(NewRTRCmd(env.Factory), "scripts", "get", "script-0001", "nope", "--output", "json")
-		if err != nil {
-			t.Fatalf("scripts get error = %v", err)
+		out, _, err := env.Run(NewRTRCmd(env.Factory), "scripts", "get", "script-0001", "nope", "--output", "json")
+		if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2 IDs did not match any script: nope") {
+			t.Fatalf("scripts get error = %v, want ErrIncomplete naming nope", err)
 		}
-		if strings.Contains(out, "Get-EventLog") || !strings.Contains(errOut, "Not found: nope") {
-			t.Errorf("stdout = %s\nstderr = %s", out, errOut)
+		if strings.Contains(out, "Get-EventLog") || !strings.Contains(out, "script-0001") {
+			t.Errorf("stdout = %s, want the found script without its content", out)
 		}
 
 		out, _, err = env.Run(NewRTRCmd(env.Factory), "scripts", "get", "script-0001", "--show-content", "--output", "json")

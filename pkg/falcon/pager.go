@@ -44,6 +44,11 @@ const (
 // results fetched so far.
 var ErrMaxOffset = errors.New("reached the deepest offset this API can page to")
 
+// ErrMaxResults reports that PageOffset stopped at PageRequest.MaxResults, as
+// the caller asked, while the API still had more results. PageOffset returns
+// it together with the results fetched so far.
+var ErrMaxResults = errors.New("stopped at --max-results")
+
 // PageRequest selects the pages a list command fetches, built from the
 // --offset, --limit and --all flags.
 type PageRequest struct {
@@ -59,6 +64,10 @@ type PageRequest struct {
 	// MaxOffset, when positive, is the largest offset+limit the API accepts.
 	// With All, paging stops there and returns ErrMaxOffset.
 	MaxOffset int64
+	// MaxResults, when positive, is the number of results to stop at. With
+	// All, paging stops there and returns ErrMaxResults. When it is below
+	// the results left before MaxOffset, it takes precedence.
+	MaxResults int64
 }
 
 // OffsetPageFunc fetches up to limit results starting at offset. It returns
@@ -96,9 +105,11 @@ func ClampLimit(limit, maxLimit int64) int64 {
 // Paging stops at the first empty page, once the offset reaches the total the
 // API reports, or, when the API reports no total, after a page shorter than
 // the page size. Relying on the total first keeps APIs that silently cap the
-// page size from ending the walk early. With req.MaxOffset set, paging also
-// stops before going past it and returns the results so far with
-// ErrMaxOffset. Any other error stops paging and is returned unwrapped, with
+// page size from ending the walk early. With req.MaxResults set, paging stops
+// once it has that many results and returns them with ErrMaxResults; with
+// req.MaxOffset set, it stops before going past that offset and returns the
+// results so far with ErrMaxOffset. Either error is returned only when the
+// API has more results. Any other error stops paging and is returned unwrapped, with
 // no results, so callers can pass it to HandleAPIError. With req.All the
 // result is never nil on success.
 func PageOffset[T any](ctx context.Context, req PageRequest, fetch OffsetPageFunc[T]) ([]T, error) {
@@ -114,11 +125,17 @@ func PageOffset[T any](ctx context.Context, req PageRequest, fetch OffsetPageFun
 			return nil, err
 		}
 		pageLimit := limit
+		if req.MaxResults > 0 {
+			if int64(len(all)) >= req.MaxResults {
+				return all, fmt.Errorf("%w (%d)", ErrMaxResults, req.MaxResults)
+			}
+			pageLimit = min(pageLimit, req.MaxResults-int64(len(all)))
+		}
 		if req.MaxOffset > 0 {
 			if offset >= req.MaxOffset {
 				return all, fmt.Errorf("%w (%d)", ErrMaxOffset, req.MaxOffset)
 			}
-			pageLimit = min(limit, req.MaxOffset-offset)
+			pageLimit = min(pageLimit, req.MaxOffset-offset)
 		}
 		items, total, err := fetch(ctx, offset, pageLimit)
 		if err != nil {

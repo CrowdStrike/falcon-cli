@@ -22,9 +22,13 @@ package config
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/AlecAivazis/survey/v2"
+	"github.com/AlecAivazis/survey/v2/terminal"
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
@@ -60,5 +64,35 @@ func TestConfigArgs(t *testing.T) {
 				t.Fatalf("Execute() error = %v, want the interactive-mode error", err)
 			}
 		})
+	}
+}
+
+// fakePrompt is a survey prompt that returns err, or answer when err is nil.
+type fakePrompt struct {
+	answer string
+	err    error
+}
+
+func (p fakePrompt) Prompt(*survey.PromptConfig) (any, error) { return p.answer, p.err }
+
+func (fakePrompt) Cleanup(*survey.PromptConfig, any) error { return nil }
+
+func (fakePrompt) Error(*survey.PromptConfig, error) error { return nil }
+
+func TestAskOne(t *testing.T) {
+	t.Parallel()
+
+	var got string
+	if err := askOne(fakePrompt{err: terminal.InterruptErr}, &got); !errors.Is(err, cmdutil.ErrCancel) {
+		t.Errorf("askOne() after Ctrl-C = %v, want cmdutil.ErrCancel", err)
+	}
+
+	errBoom := errors.New("boom")
+	if err := askOne(fakePrompt{err: errBoom}, &got); !errors.Is(err, errBoom) || errors.Is(err, cmdutil.ErrCancel) {
+		t.Errorf("askOne() = %v, want the prompt's own error", err)
+	}
+
+	if err := askOne(fakePrompt{answer: "prod"}, &got); err != nil || got != "prod" {
+		t.Errorf("askOne() = %q, %v, want \"prod\", nil", got, err)
 	}
 }

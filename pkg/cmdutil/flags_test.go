@@ -68,6 +68,7 @@ type listFlags struct {
 	limit  int64
 	offset int64
 	all    bool
+	max    int64
 	ran    bool
 }
 
@@ -88,6 +89,7 @@ func newListCmd(f *listFlags, innerPreRunErr error) *cobra.Command {
 	AddFilterFlag(cmd, &f.filter)
 	AddPaginationFlags(cmd, &f.limit, &f.offset, 100)
 	AddAllFlag(cmd, &f.all, &f.limit)
+	AddMaxResultsFlag(cmd, &f.max, &f.all)
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SilenceUsage = true
@@ -110,6 +112,9 @@ func TestListFlagHooks(t *testing.T) {
 		{name: "all without limit uses the API maximum", args: []string{"--all"}, wantLimit: 0},
 		{name: "all keeps an explicit limit as the page size", args: []string{"--all", "--limit", "25"}, wantLimit: 25},
 		{name: "all and offset are exclusive", args: []string{"--all", "--offset", "10"}, wantErr: "[all offset]"},
+		{name: "max-results with all", args: []string{"--all", "--max-results", "500"}, wantLimit: 0},
+		{name: "max-results needs all", args: []string{"--max-results", "500"}, wantErr: "--max-results needs --all"},
+		{name: "max-results must not be negative", args: []string{"--all", "--max-results", "-1"}, wantErr: "must not be negative"},
 	}
 
 	for _, tt := range tests {

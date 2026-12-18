@@ -43,13 +43,14 @@ var clusterTableDef = &output.TableDefinition{
 
 func NewCmdClusters(f *factory.Factory) *cobra.Command {
 	opts := struct {
-		filter string
-		limit  int64
-		offset int64
-		all    bool
-		out    string
-		Table  cmdutil.TableFormattingOptions
-		Client cmdutil.ClientFilterOptions
+		filter     string
+		limit      int64
+		offset     int64
+		all        bool
+		maxResults int64
+		out        string
+		Table      cmdutil.TableFormattingOptions
+		Client     cmdutil.ClientFilterOptions
 	}{limit: 25}
 
 	cmd := &cobra.Command{
@@ -70,25 +71,31 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 			}
 
 			clusters, err := kubernetes.ListClusters(cmd.Context(), falconClient, kubernetes.ListParams{
-				Filter: opts.filter,
-				Limit:  opts.limit,
-				Offset: opts.offset,
-				All:    opts.all,
+				Filter:     opts.filter,
+				Limit:      opts.limit,
+				Offset:     opts.offset,
+				All:        opts.all,
+				MaxResults: opts.maxResults,
 			})
-			if err = cmdutil.WarnIfTruncated(f.IOStreams.ErrOut, err); err != nil {
-				return err
+			incomplete, ok := cmdutil.Truncated(err, "clusters")
+			if !ok {
+				return incomplete
 			}
 
 			resources := output.FilterAndSort(clusters, clusterTableDef, opts.Client.ToFilterOptions())
 			tableOpts := opts.Table.ToOutputTableOptions()
 			printer := output.NewPrinter(output.Format(opts.out), clusterTableDef, tableOpts)
-			return printer.Print(f.IOStreams.Out, resources)
+			if err := printer.Print(f.IOStreams.Out, resources); err != nil {
+				return err
+			}
+			return incomplete
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
 	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
+	cmdutil.AddMaxResultsFlag(cmd, &opts.maxResults, &opts.all)
 	cmdutil.AddOutputFlag(cmd, &opts.out)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)

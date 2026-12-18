@@ -27,7 +27,9 @@ import (
 	"strings"
 
 	"github.com/AlecAivazis/survey/v2"
+	"github.com/AlecAivazis/survey/v2/terminal"
 	"github.com/MakeNowJust/heredoc"
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
@@ -143,7 +145,7 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 
 	section := opts.Selector
 	if section == "" && canPrompt {
-		err := survey.AskOne(&survey.Input{
+		err := askOne(&survey.Input{
 			Message: "Profile to configure (blank for the global settings):",
 		}, &section)
 		if err != nil {
@@ -178,7 +180,7 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 	// file. A --config path names its format by its extension, so it isn't
 	// asked.
 	if canPrompt && !flags.Changed("config-format") && config.ConfigFile == "" {
-		if err := survey.AskOne(&survey.Select{
+		if err := askOne(&survey.Select{
 			Message: "Config file format:",
 			Options: formats,
 			Default: "yaml",
@@ -223,10 +225,20 @@ func ask(f field, base bool) (string, error) {
 	}
 
 	var answer string
-	if err := survey.AskOne(prompt, &answer, askOpts...); err != nil {
+	if err := askOne(prompt, &answer, askOpts...); err != nil {
 		return "", err
 	}
 	return answer, nil
+}
+
+// askOne is survey.AskOne, with Ctrl-C at the prompt returned as
+// cmdutil.ErrCancel so the CLI exits with its cancel code.
+func askOne(p survey.Prompt, response any, opts ...survey.AskOpt) error {
+	err := survey.AskOne(p, response, opts...)
+	if errors.Is(err, terminal.InterruptErr) {
+		return cmdutil.ErrCancel
+	}
+	return err
 }
 
 // validFormat returns format in lower case, or an error when auth config

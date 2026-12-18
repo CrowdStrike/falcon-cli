@@ -22,6 +22,7 @@ package rtr
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,6 +31,7 @@ import (
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 )
 
 const (
@@ -127,4 +129,14 @@ func wantErr(t *testing.T, err error, sub string) {
 	if err == nil || !strings.Contains(err.Error(), sub) {
 		t.Fatalf("error = %v, want it to contain %q", err, sub)
 	}
+}
+
+// wantIncomplete fails the test unless err reports a run that completed on
+// some hosts but not all, with a message that contains sub.
+func wantIncomplete(t *testing.T, err error, sub string) {
+	t.Helper()
+	if !errors.Is(err, cmdutil.ErrIncomplete) {
+		t.Fatalf("error = %v, want cmdutil.ErrIncomplete", err)
+	}
+	wantErr(t, err, sub)
 }

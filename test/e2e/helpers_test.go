@@ -173,16 +173,19 @@ func (c *cmd) ok(ctx context.Context) result {
 	return res
 }
 
-// fails runs the command and requires that it failed with an error that
-// contains want.
-//
-// Today the CLI also prints the usage text, and a second copy of the error
-// through main's log.Fatal, after a runtime error. Those are CLI behaviors to
-// fix in the CLI, so the suite doesn't assert on them.
+// fails runs the command and requires that it failed with exit status 1 and
+// an error that contains want.
 func (c *cmd) fails(ctx context.Context, want string) result {
 	GinkgoHelper()
+	return c.failsWith(ctx, 1, want)
+}
+
+// failsWith runs the command and requires that it exited with code and
+// printed an error that contains want.
+func (c *cmd) failsWith(ctx context.Context, code int, want string) result {
+	GinkgoHelper()
 	res := c.run(ctx)
-	Expect(res.Code).To(Equal(1), "falcon %s: want an error", shown(res.Args))
+	Expect(res.Code).To(Equal(code), "falcon %s: want exit status %d:\n%s", shown(res.Args), code, res.Stderr)
 	// A missing scope or feature fails the command before it gets to the
 	// error the spec is about.
 	if !strings.Contains(res.Stderr, want) {

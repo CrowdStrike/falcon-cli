@@ -23,11 +23,14 @@ package falcon
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security_detections"
 	"github.com/go-openapi/runtime"
+	"golang.org/x/oauth2"
 )
 
 const iomQueries = "CspmEvaluationsIomQueries"
@@ -89,6 +92,65 @@ func TestHandleAPIError_Nil(t *testing.T) {
 	t.Parallel()
 	if err := HandleAPIError(nil, iomQueries); err != nil {
 		t.Errorf("HandleAPIError(nil) = %v, want nil", err)
+	}
+}
+
+func TestHandleAPIError_Unauthorized(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"generic 401", runtime.NewAPIError("op", nil, 401), true},
+		{"typed 401", cloud_security_detections.NewCspmEvaluationsIomQueriesUnauthorized(), true},
+		{"403", runtime.NewAPIError("op", nil, 403), false},
+		{"plain error", errors.New("boom"), false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := errors.Is(HandleAPIError(tt.err, iomQueries), ErrUnauthorized); got != tt.want {
+				t.Errorf("errors.Is(HandleAPIError(), ErrUnauthorized) = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIsAuthError(t *testing.T) {
+	t.Parallel()
+
+	tokenErr := func(status int) error {
+		return &url.Error{Op: "Get", URL: "https://api.example/x", Err: &oauth2.RetrieveError{
+			Response: &http.Response{StatusCode: status},
+		}}
+	}
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{"nil", nil, false},
+		{"API 401", HandleAPIError(runtime.NewAPIError("op", nil, 401), iomQueries), true},
+		{"API 403", HandleAPIError(runtime.NewAPIError("op", nil, 403), iomQueries), false},
+		{"token request 400", HandleAPIError(tokenErr(400), iomQueries), true},
+		{"token request 401", HandleAPIError(tokenErr(401), iomQueries), true},
+		{"token request 403", HandleAPIError(tokenErr(403), iomQueries), true},
+		{"token request 503", HandleAPIError(tokenErr(503), iomQueries), false},
+		{"autodiscover refused", errors.New("Client authentication failed, ensure your client id and client secret are valid"), true},
+		{"autodiscover network error", errors.New("could not autodiscover Falcon cloud region: dial tcp: i/o timeout"), false},
+		{"plain error", errors.New("boom"), false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsAuthError(tt.err); got != tt.want {
+				t.Errorf("IsAuthError(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
 	}
 }
 

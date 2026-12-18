@@ -21,12 +21,12 @@
 package alerts
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/alerts"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -63,14 +63,37 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if missing := len(ids) - len(found); missing > 0 {
-				fmt.Fprintf(f.IOStreams.ErrOut, "warning: %d of %d IDs did not match an alert\n", missing, len(ids))
+			if err := output.NewPrinter(output.Format(out), alertTable(columnsFor(nil))).Print(f.IOStreams.Out, found); err != nil {
+				return err
 			}
-			return output.NewPrinter(output.Format(out), alertTable(columnsFor(nil))).Print(f.IOStreams.Out, found)
+			missing, unique := missingAlerts(ids, found)
+			return cmdutil.NotFound(missing, unique, "alert")
 		},
 	}
 
 	cmd.Flags().BoolVar(&hidden, "include-hidden", true, "Include alerts hidden from the Falcon console")
 	cmdutil.AddOutputFlag(cmd, &out)
 	return cmd
+}
+
+// missingAlerts returns the IDs in ids, once each and in order, that no alert
+// in found has as its composite ID, and the number of distinct IDs in ids.
+func missingAlerts(ids []string, found []*models.DetectsAlert) (missing []string, unique int) {
+	have := make(map[string]bool, len(found))
+	for _, a := range found {
+		if a != nil {
+			have[falcon.Deref(a.CompositeID)] = true
+		}
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if !have[id] {
+			missing = append(missing, id)
+		}
+	}
+	return missing, len(seen)
 }

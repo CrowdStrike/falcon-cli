@@ -48,8 +48,9 @@ const (
 )
 
 // ErrMaxResults reports that List stopped at ListParams.MaxResults while the
-// API still had more results. List returns it with the results so far.
-var ErrMaxResults = errors.New("stopped at --max-results")
+// API still had more results. List returns it with the results so far. It is
+// falcon.ErrMaxResults, the error every --max-results walk stops with.
+var ErrMaxResults = falcon.ErrMaxResults
 
 // ListParams selects the alerts List returns.
 type ListParams struct {

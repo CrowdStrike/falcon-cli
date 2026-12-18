@@ -52,7 +52,7 @@ const (
 )
 
 // errAborted is returned when the user declines the confirmation prompt.
-var errAborted = errors.New("aborted: no hosts were changed")
+var errAborted = cmdutil.CancelErrorf("aborted: no hosts were changed")
 
 // containmentAction describes one direction of the containment toggle.
 type containmentAction struct {

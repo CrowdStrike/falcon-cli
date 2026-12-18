@@ -22,10 +22,12 @@ package hosts
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
@@ -86,14 +88,14 @@ func TestGet(t *testing.T) {
 	env, rec := newHostsEnv(t)
 
 	out, errOut, err := env.Run(NewHostsCmd(env.Factory), "get", webID, webID, " ", unknownID)
-	if err != nil {
-		t.Fatalf("get error = %v", err)
+	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2 IDs did not match any host: "+unknownID) {
+		t.Fatalf("get error = %v, want ErrIncomplete naming %s", err, unknownID)
 	}
 	if !strings.Contains(out, "web-01") {
 		t.Errorf("stdout missing web-01:\n%s", out)
 	}
-	if !strings.Contains(errOut, "Not found: "+unknownID) {
-		t.Errorf("stderr = %q, want it to report %s", errOut, unknownID)
+	if errOut != "" {
+		t.Errorf("stderr = %q, want empty: the error reports the missing IDs", errOut)
 	}
 
 	reqs := rec.Requests(detailsPath)
@@ -112,8 +114,8 @@ func TestGet(t *testing.T) {
 }
 
 // TestGet_UnknownIDs checks that IDs the API rejects (HTTP 400 for malformed,
-// 404 for well-formed ones with no host) are reported as not found and the
-// found hosts are still printed.
+// 404 for well-formed ones with no host) are reported as not found, with
+// ErrIncomplete, and the found hosts are still printed.
 func TestGet_UnknownIDs(t *testing.T) {
 	t.Parallel()
 
@@ -132,9 +134,9 @@ func TestGet_UnknownIDs(t *testing.T) {
 			t.Parallel()
 			env, _ := newHostsEnv(t)
 
-			out, errOut, err := env.Run(NewHostsCmd(env.Factory), append(append([]string{"get"}, tt.ids...), "--output", "json")...)
-			if err != nil {
-				t.Fatalf("get error = %v", err)
+			out, _, err := env.Run(NewHostsCmd(env.Factory), append(append([]string{"get"}, tt.ids...), "--output", "json")...)
+			if !errors.Is(err, cmdutil.ErrIncomplete) {
+				t.Fatalf("get error = %v, want ErrIncomplete", err)
 			}
 			var devices []map[string]any
 			if err := json.Unmarshal([]byte(out), &devices); err != nil {
@@ -143,8 +145,8 @@ func TestGet_UnknownIDs(t *testing.T) {
 			if len(devices) != tt.wantHosts {
 				t.Errorf("hosts = %d, want %d", len(devices), tt.wantHosts)
 			}
-			if !strings.Contains(errOut, "Not found: "+tt.wantMissing) {
-				t.Errorf("stderr = %q, want Not found: %s", errOut, tt.wantMissing)
+			if !strings.HasSuffix(err.Error(), "match any host: "+tt.wantMissing) {
+				t.Errorf("get error = %q, want it to name %s", err, tt.wantMissing)
 			}
 		})
 	}

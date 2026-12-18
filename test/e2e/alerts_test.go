@@ -98,13 +98,12 @@ var _ = Describe("alerts", Label("alerts"), func() {
 		Expect(field(mustRecords(got), "composite_id")).To(ConsistOf(ids))
 	})
 
-	It("leaves out an unknown ID with a warning, and still prints the known ones", func(ctx SpecContext) {
+	It("prints the known alerts, then fails naming an unknown ID", func(ctx SpecContext) {
 		ids := lines(falcon("alerts", "list", "--limit", "1", "-q").ok(ctx).Stdout)
 		needData(len(ids), 1, "alerts")
 
-		res := falcon("alerts", "get", ids[0], "not-a-real-id", "--output", "json").ok(ctx)
+		res := falcon("alerts", "get", ids[0], "not-a-real-id", "--output", "json").fails(ctx, "1 of 2 IDs did not match any alert: not-a-real-id")
 		Expect(field(mustRecords(res), "composite_id")).To(Equal(ids))
-		Expect(res.Stderr).To(ContainSubstring("1 of 2 IDs did not match"))
 	})
 
 	It("counts alerts by product within --size", func(ctx SpecContext) {

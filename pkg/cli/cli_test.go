@@ -22,6 +22,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -354,7 +355,7 @@ func TestPersistentPreRunAuth(t *testing.T) {
 			errOut, err := runHook(t, args...)
 			switch {
 			case tt.wantAuth:
-				if err == nil || err.Error() != authHelp() {
+				if !errors.Is(err, errNoCredentials) {
 					t.Fatalf("Execute(%v) error = %v, want auth help", args, err)
 				}
 			case tt.wantErr != "":

@@ -26,6 +26,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 )
 
 var (
@@ -33,7 +35,7 @@ var (
 	// terminal cannot prompt and --yes was not given.
 	errConfirmationRequired = errors.New("confirmation required: re-run with --yes to run on these hosts without a prompt")
 	// errAborted is returned when the user declines the prompt.
-	errAborted = errors.New("aborted: no RTR command was sent")
+	errAborted = cmdutil.CancelErrorf("aborted: no RTR command was sent")
 )
 
 // confirm writes prompt to out and reads one line from in. Only "y" or "yes"

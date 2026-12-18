@@ -21,40 +21,38 @@
 package cmdutil
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
-
-	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 )
 
-var errBoom = errors.New("boom")
-
-func TestWarnIfTruncated(t *testing.T) {
+func TestCancelErrorf(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name     string
-		err      error
-		wantErr  error
-		wantWarn bool
-	}{
-		{name: "nil", err: nil, wantErr: nil},
-		{name: "truncated", err: fmt.Errorf("%w (10000)", falcon.ErrMaxOffset), wantErr: nil, wantWarn: true},
-		{name: "other error passes through", err: errBoom, wantErr: errBoom},
+
+	err := CancelErrorf("aborted: no %s were changed", "hosts")
+	if !errors.Is(err, ErrCancel) {
+		t.Errorf("errors.Is(%v, ErrCancel) = false, want true", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			var buf bytes.Buffer
-			err := WarnIfTruncated(&buf, tt.err)
-			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
-				t.Fatalf("err = %v, want %v", err, tt.wantErr)
-			}
-			if gotWarn := strings.Contains(buf.String(), "incomplete"); gotWarn != tt.wantWarn {
-				t.Errorf("warning written = %v (%q), want %v", gotWarn, buf.String(), tt.wantWarn)
-			}
-		})
+	if !errors.Is(fmt.Errorf("contain: %w", err), ErrCancel) {
+		t.Error("a wrapped CancelErrorf error does not match ErrCancel")
+	}
+	if got, want := err.Error(), "aborted: no hosts were changed"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
+func TestFlagErrorf(t *testing.T) {
+	t.Parallel()
+
+	err := FlagErrorf("--limit %d is out of range", 0)
+	var fe *FlagError
+	if !errors.As(err, &fe) {
+		t.Fatalf("errors.As(%v, *FlagError) = false, want true", err)
+	}
+	if got, want := err.Error(), "--limit 0 is out of range"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+	if errors.Is(err, ErrCancel) {
+		t.Error("a FlagError matches ErrCancel")
 	}
 }

@@ -102,9 +102,9 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 
 			STATUS is complete, failed (the command ran but wrote to stderr),
 			incomplete, queued (offline host, with --queue-offline), or error (the
-			command could not be run on the host). The exit status is non-zero only
-			when every host has status error; check the STATUS of each host for the
-			rest.`) +
+			command could not be run on the host). The command exits 0 only when
+			every host is complete or queued. Otherwise it prints every result,
+			then fails with a count of the hosts that did not complete.`) +
 			"\n\n" + commandsHelp(),
 		Example: templates.Examples(`
 			# List a directory on one host
@@ -233,10 +233,36 @@ func runRun(ctx context.Context, opts *runOptions) error {
 		return err
 	}
 
-	if n := errorCount(results); n == len(results) {
-		return fmt.Errorf("RTR command could not be run on any of the %d host(s); see the STATUS and STDERR of each host", n)
+	return runOutcome(results)
+}
+
+// runOutcome returns nil when every host completed or was queued, and
+// otherwise an error that counts the hosts by status. The error wraps
+// cmdutil.ErrIncomplete when some hosts succeeded.
+func runOutcome(results []*hostResult) error {
+	counts := map[string]int{}
+	for _, r := range results {
+		counts[r.Status]++
 	}
-	return nil
+	ok := counts[statusComplete] + counts[statusQueued]
+	if ok == len(results) {
+		return nil
+	}
+	var parts []string
+	for _, st := range []string{statusError, statusFailed, statusIncomplete} {
+		if n := counts[st]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, st))
+		}
+	}
+	detail := strings.Join(parts, ", ")
+	if counts[statusError] == len(results) {
+		return fmt.Errorf("RTR command could not be run on any of the %d host(s); see the STATUS and STDERR of each host", len(results))
+	}
+	if ok == 0 {
+		return fmt.Errorf("RTR command did not complete on any of the %d host(s) (%s); see the STATUS and STDERR of each host", len(results), detail)
+	}
+	return fmt.Errorf("%w: RTR command completed on %d of %d host(s) (%s); see the STATUS and STDERR of each host",
+		cmdutil.ErrIncomplete, ok, len(results), detail)
 }
 
 // validateTimeout checks --timeout against the limits of the RTR API.
@@ -473,17 +499,6 @@ func resultStatus(r *hostResult) string {
 	default:
 		return statusIncomplete
 	}
-}
-
-// errorCount counts the results whose status is error.
-func errorCount(results []*hostResult) int {
-	n := 0
-	for _, r := range results {
-		if r.Status == statusError {
-			n++
-		}
-	}
-	return n
 }
 
 // callError adds a clear hint to an RTR call error when the CLI gave up

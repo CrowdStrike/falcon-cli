@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
@@ -54,7 +55,7 @@ func NewCmdValues(f *factory.Factory) *cobra.Command {
 		`),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !slices.Contains(groups.ValueFields, field) {
-				return fmt.Errorf("unknown field %q\n  Supported fields: %s\n\n  Example: falcon cloud-groups values --field environment",
+				return cmdutil.FlagErrorf("unknown field %q\n  Supported fields: %s\n\n  Example: falcon cloud-groups values --field environment",
 					field, strings.Join(groups.ValueFields, ", "))
 			}
 

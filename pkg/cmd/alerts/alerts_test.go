@@ -24,11 +24,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
@@ -135,6 +138,9 @@ func runBoth(t *testing.T, h http.Handler, args ...string) (string, string, erro
 	cmd.SetArgs(args)
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
+	// cli.Run prints the error itself; Cobra must not print it or the usage.
+	cmd.SilenceErrors = true
+	cmd.SilenceUsage = true
 	err := cmd.Execute()
 	return stdout.String(), stderr.String(), err
 }
@@ -401,5 +407,112 @@ func TestList_PageSizeFromEnv(t *testing.T) {
 	}
 	if body.Limit != 3 {
 		t.Errorf("limit = %d, want 3: --limit wins over FALCON_PAGE_SIZE", body.Limit)
+	}
+}
+
+// alertsAPI serves the alert entities endpoint with an alert for each
+// requested ID in known, the update endpoint with affected as the number of
+// alerts changed, and the query endpoint with total matches and full pages.
+func alertsAPI(t *testing.T, known map[string]bool, affected, total int) http.Handler {
+	t.Helper()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/alerts/entities/alerts/v2":
+			var b struct {
+				CompositeIDs []string `json:"composite_ids"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			found := []map[string]any{}
+			for _, id := range b.CompositeIDs {
+				if known[id] {
+					found = append(found, map[string]any{"composite_id": id})
+				}
+			}
+			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": found})
+		case "/alerts/entities/alerts/v3":
+			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+				"meta": map[string]any{"writes": map[string]any{"resources_affected": affected}},
+			})
+		case "/alerts/queries/alerts/v2":
+			limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+			ids := make([]string, 0, limit)
+			for i := range limit {
+				ids = append(ids, fmt.Sprintf("%s-%d", r.URL.Query().Get("offset"), i))
+			}
+			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+				"meta":      map[string]any{"pagination": map[string]any{"total": total}},
+				"resources": ids,
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+func TestGet_UnknownIDFailsAfterPrinting(t *testing.T) {
+	t.Parallel()
+	h := alertsAPI(t, map[string]bool{"id-1": true}, 0, 0)
+
+	out, errOut, err := runBoth(t, h, "get", "id-1", "nope", "id-1", "--output", "json")
+	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2 IDs did not match any alert: nope") {
+		t.Fatalf("get error = %v, want ErrIncomplete naming nope", err)
+	}
+	if !strings.Contains(out, `"composite_id": "id-1"`) {
+		t.Errorf("stdout = %s, want the found alert", out)
+	}
+	if errOut != "" {
+		t.Errorf("stderr = %q, want empty: the error names the missing ID", errOut)
+	}
+}
+
+func TestUpdate_FewerChangedFails(t *testing.T) {
+	t.Parallel()
+	h := alertsAPI(t, nil, 1, 0)
+
+	out, _, err := runBoth(t, h, "update", "id-1", "nope", "--status", "closed")
+	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2 IDs did not match an alert") {
+		t.Fatalf("update error = %v, want ErrIncomplete with the count", err)
+	}
+	if out != "Updated 1 of 2 alerts\n" {
+		t.Errorf("stdout = %q, want the count of changed alerts", out)
+	}
+}
+
+func TestList_QueryAllStopsAtWindowAndFails(t *testing.T) {
+	t.Parallel()
+	known := map[string]bool{}
+	for off := 0; off < 10000; off += 1000 {
+		for i := range 1000 {
+			known[fmt.Sprintf("%d-%d", off, i)] = true
+		}
+	}
+	h := alertsAPI(t, known, 0, 50000)
+
+	out, errOut, err := runBoth(t, h, "list", "--query", "x", "--all", "-q")
+	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "--query stops at 10000 of about 50000 alerts") {
+		t.Fatalf("list error = %v, want ErrIncomplete at the query window", err)
+	}
+	if n := strings.Count(out, "\n"); n != 10000 {
+		t.Errorf("stdout has %d IDs, want the 10000 fetched", n)
+	}
+	if strings.Contains(errOut, "stops at") || strings.Contains(errOut, "Error:") {
+		t.Errorf("stderr = %q, want the truncation reported only by the returned error", errOut)
+	}
+}
+
+func TestList_QueryAllWithMaxResultsSucceeds(t *testing.T) {
+	t.Parallel()
+	known := map[string]bool{}
+	for i := range 1000 {
+		known[fmt.Sprintf("0-%d", i)] = true
+	}
+	h := alertsAPI(t, known, 0, 50000)
+
+	out, _, err := runBoth(t, h, "list", "--query", "x", "--all", "--max-results", "500", "-q")
+	if err != nil {
+		t.Fatalf("list error = %v, want nil: --max-results asked to stop", err)
+	}
+	if n := strings.Count(out, "\n"); n != 500 {
+		t.Errorf("stdout has %d IDs, want 500", n)
 	}
 }
