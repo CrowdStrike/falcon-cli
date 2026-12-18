@@ -32,7 +32,6 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudpolicies"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudregistration"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/containervulnerabilities"
-	"github.com/crowdstrike/falcon-cli/pkg/cmd/doctor"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/hosts"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/iac"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/imageassessment"
@@ -111,7 +110,6 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 		cloudpolicies.NewPoliciesCmd(f),
 		cloudregistration.NewRegistrationCmd(f),
 		containervulnerabilities.NewVulnerabilitiesCmd(f),
-		doctor.NewCmdDoctor(f),
 		iac.NewIACCmd(f),
 		imageassessment.NewImageAssessmentCmd(f),
 		iom.NewIOMCmd(f),
