@@ -48,6 +48,6 @@ var _ = Describe("sweep", Label("sweep"), func() {
 		if len(ids) == 0 {
 			Skip("no leftover cloud groups")
 		}
-		falcon("cloud-groups", "delete", "--ids", strings.Join(ids, ",")).ok(ctx)
+		falcon("cloud-groups", "delete", "--ids", strings.Join(ids, ","), "--yes").ok(ctx)
 	})
 })

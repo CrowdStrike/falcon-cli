@@ -21,7 +21,6 @@
 package rtr
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -34,54 +33,6 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
-
-func TestNeedsConfirmation(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name     string
-		hosts    int
-		byFilter bool
-		want     bool
-	}{
-		{name: "one host by id", hosts: 1, want: false},
-		{name: "two hosts by id", hosts: 2, want: true},
-		{name: "one host by filter", hosts: 1, byFilter: true, want: true},
-	}
-	for _, tt := range tests {
-		if got := needsConfirmation(tt.hosts, tt.byFilter); got != tt.want {
-			t.Errorf("%s: needsConfirmation(%d, %v) = %v, want %v", tt.name, tt.hosts, tt.byFilter, got, tt.want)
-		}
-	}
-}
-
-func TestConfirm(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		input string
-		want  bool
-	}{
-		{input: "y\n", want: true},
-		{input: "YES\n", want: true},
-		{input: " yes ", want: true},
-		{input: "n\n", want: false},
-		{input: "\n", want: false},
-		{input: "", want: false},
-		{input: "yep\n", want: false},
-	}
-	for _, tt := range tests {
-		var out bytes.Buffer
-		got, err := confirm(strings.NewReader(tt.input), &out, "Proceed?")
-		if err != nil {
-			t.Fatalf("confirm(%q): %v", tt.input, err)
-		}
-		if got != tt.want {
-			t.Errorf("confirm(%q) = %v, want %v", tt.input, got, tt.want)
-		}
-		if !strings.Contains(out.String(), "Proceed? [y/N]") {
-			t.Errorf("confirm(%q) prompt = %q", tt.input, out.String())
-		}
-	}
-}
 
 // TestAbortedIsCancel checks that declining the prompt is a cancellation,
 // which the CLI turns into its cancel exit code.
@@ -282,12 +233,12 @@ func TestRun_ReadOnlyOnOneHost(t *testing.T) {
 	t.Parallel()
 	env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
 
-	out, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", `ls C:\Windows\Temp`, "--timeout", "45s")
+	out, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0001", "--command", `ls C:\Windows\Temp`, "--timeout", "45s")
 	if err != nil {
 		t.Fatalf("run error = %v", err)
 	}
-	if errOut != "" {
-		t.Errorf("stderr = %q, want no confirmation notice for one read-only host", errOut)
+	if errOut != "Matched 1 host(s).\n" {
+		t.Errorf("stderr = %q, want only the matched-host count", errOut)
 	}
 	if got := paths(rec); !slices.Equal(got, []string{pathBatchInit, pathBatchCmd}) {
 		t.Errorf("requests = %v", got)
@@ -380,7 +331,7 @@ func TestRun_LevelSelectsEndpoint(t *testing.T) {
 			t.Parallel()
 			env, rec := newRTREnv(t, batchRoutes(tt.path)...)
 
-			if _, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--level", tt.level, "--command", tt.command); err != nil {
+			if _, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0001", "--level", tt.level, "--command", tt.command); err != nil {
 				t.Fatalf("run error = %v", err)
 			}
 			if got := paths(rec); !slices.Equal(got, []string{pathBatchInit, tt.path}) {
@@ -423,34 +374,58 @@ func TestRun_RejectedBeforeAPI(t *testing.T) {
 	}
 }
 
-func TestRun_ConfirmationForSeveralHosts(t *testing.T) {
+// TestRun_Confirmation checks that every run needs a prompt or --yes, and
+// that a script without --yes is refused before any request, the host query
+// included.
+func TestRun_Confirmation(t *testing.T) {
 	t.Parallel()
 
-	t.Run("host list", func(t *testing.T) {
+	for name, args := range map[string][]string{
+		"one host":  {"--host", "aid-0001"},
+		"host list": {"--host", "aid-0001,aid-0002"},
+		"filter":    {"--filter", "hostname:'web*'"},
+	} {
+		t.Run(name+" without --yes", func(t *testing.T) {
+			t.Parallel()
+			env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
+
+			_, _, err := env.Run(NewRTRCmd(env.Factory), append([]string{"run", "--command", "ls"}, args...)...)
+			wantErr(t, err, "re-run with --yes")
+			if got := paths(rec); len(got) != 0 {
+				t.Errorf("requests = %v, want none", got)
+			}
+		})
+	}
+
+	t.Run("dry run lists the hosts and runs nothing", func(t *testing.T) {
 		t.Parallel()
 		env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
 
-		_, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001,aid-0002", "--command", "ls")
-		wantErr(t, err, "re-run with --yes")
+		out, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--filter", "hostname:'web*'", "--command", "ls", "--dry-run")
+		if err != nil {
+			t.Fatalf("run --dry-run error = %v", err)
+		}
 		if !strings.Contains(errOut, "Matched 2 host(s).") {
 			t.Errorf("stderr = %q", errOut)
 		}
-		if got := paths(rec); len(got) != 0 {
-			t.Errorf("requests = %v, want none", got)
+		for _, want := range []string{`Would run "ls" at level read-only on 2 host(s)`, "aid-0001 (web-win-01)", "aid-0002 (web-lnx-02)"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("stdout missing %q:\n%s", want, out)
+			}
+		}
+		if got := paths(rec); !slices.Equal(got, []string{pathHosts}) {
+			t.Errorf("requests = %v, want only the host query", got)
 		}
 	})
 
-	t.Run("filter", func(t *testing.T) {
+	t.Run("filter with --yes", func(t *testing.T) {
 		t.Parallel()
 		env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
 
 		_, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--filter", "hostname:'web*'", "--command", "ls")
 		wantErr(t, err, "re-run with --yes")
-		if !strings.Contains(errOut, "Matched 2 host(s).") {
-			t.Errorf("stderr = %q", errOut)
-		}
-		if got := paths(rec); !slices.Equal(got, []string{pathHosts}) {
-			t.Errorf("requests = %v, want only the host query", got)
+		if errOut != "" {
+			t.Errorf("stderr = %q, want nothing before the refusal", errOut)
 		}
 
 		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--filter", "hostname:'web*'", "--command", "ls", "--yes")
@@ -474,7 +449,7 @@ func TestRun_QueueOffline(t *testing.T) {
 	t.Parallel()
 	env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
 
-	if _, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", "ls", "--queue-offline"); err != nil {
+	if _, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0001", "--command", "ls", "--queue-offline"); err != nil {
 		t.Fatalf("run error = %v", err)
 	}
 	if body(t, rec, pathBatchInit)["queue_offline"] != true || body(t, rec, pathBatchCmd)["persist_all"] != true {
@@ -491,7 +466,7 @@ func TestRun_Failures(t *testing.T) {
 			route{method: http.MethodPost, path: pathBatchInit, fixture: "batch_init.json", status: http.StatusCreated},
 			route{method: http.MethodPost, path: pathBatchAdmin, fixture: "forbidden.json", status: http.StatusForbidden},
 		)
-		_, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--level", "admin", "--command", "put tool.exe")
+		_, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0001", "--level", "admin", "--command", "put tool.exe")
 		wantErr(t, err, "Required scope: Real Time Response (Admin): Write")
 	})
 
@@ -499,7 +474,7 @@ func TestRun_Failures(t *testing.T) {
 		t.Parallel()
 		env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
 
-		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0003", "--command", "ls")
+		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0003", "--command", "ls")
 		wantErr(t, err, "could not be run on any of the 1 host(s)")
 		if !strings.Contains(out, "Could not find sensor for aid") {
 			t.Errorf("the per-host result was not printed:\n%s", out)
@@ -513,7 +488,7 @@ func TestRun_Failures(t *testing.T) {
 		t.Parallel()
 		env, _ := newRTREnv(t, route{method: http.MethodPost, path: pathBatchInit})
 
-		_, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", "ls", "--timeout", "1s")
+		_, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0001", "--command", "ls", "--timeout", "1s")
 		wantErr(t, err, "no response from the Falcon API")
 	})
 
@@ -523,7 +498,7 @@ func TestRun_Failures(t *testing.T) {
 			route{method: http.MethodPost, path: pathBatchInit, fixture: "batch_init.json", status: http.StatusCreated},
 			route{method: http.MethodPost, path: pathBatchCmd, fixture: "batch_cmd_stderr.json", status: http.StatusCreated},
 		)
-		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", `cat C:\missing.txt`, "--output", "json")
+		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0001", "--command", `cat C:\missing.txt`, "--output", "json")
 		wantErr(t, err, "did not complete on any of the 1 host(s) (1 failed)")
 		if errors.Is(err, cmdutil.ErrIncomplete) {
 			t.Error("a run where no host completed is not a partial result")

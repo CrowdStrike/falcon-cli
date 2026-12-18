@@ -107,6 +107,8 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 		details      string
 	}{}
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a rule override",
@@ -115,6 +117,11 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
             falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <crn> --target-region us-east-1 --reason "Not applicable" --comment "Dev account" --details "{}"
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create a rule override for rule " + opts.ruleID, Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -140,6 +147,7 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.ruleID, "rule-id", "", "Rule UUID to override (required)")
 	cmd.Flags().StringVar(&opts.overrideType, "type", "", "Override type (disable, severity_change) (required)")
 	cmd.Flags().StringVar(&opts.crn, "crn", "", "Cloud resource name / account scope (required)")
@@ -158,10 +166,17 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 func newCmdOverridesDelete(f *factory.Factory) *cobra.Command {
 	var ids []string
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete rule overrides",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "rule override", "rule overrides"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -176,6 +191,7 @@ func newCmdOverridesDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmdutil.AddIDsFlag(cmd, &ids, true)
 	return cmd
 }

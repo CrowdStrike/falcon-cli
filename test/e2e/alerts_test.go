@@ -29,9 +29,11 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// alerts update has no live spec. Every change it makes is to an existing
-// alert, and a comment can't be removed. Its --dry-run sends nothing to the
-// API, so the unit tests in pkg/cmd/alerts cover it completely.
+// alerts update runs only with --dry-run. Every real change is to an
+// existing alert, and a comment can't be removed. The dry run still looks
+// the alerts up on the live API. There is no live spec for the prompt: if
+// its check had a bug, the spec would change a real alert. The unit tests in
+// pkg/cmd/alerts cover it.
 var _ = Describe("alerts", Label("alerts"), func() {
 	It("lists alerts within --limit, without hidden ones", func(ctx SpecContext) {
 		list := falcon("alerts", "list", "--limit", "5").records(ctx)
@@ -86,12 +88,11 @@ var _ = Describe("alerts", Label("alerts"), func() {
 		falcon("alerts", "list", "--status", "open").fails(ctx, `invalid --status "open"`)
 	})
 
-	It("prints only composite IDs with -q, and get reads them from stdin", func(ctx SpecContext) {
-		res := falcon("alerts", "list", "--limit", "3", "-q").ok(ctx)
-		ids := lines(res.Stdout)
+	It("gets the alerts list returned, with IDs read from stdin", func(ctx SpecContext) {
+		ids := field(falcon("alerts", "list", "--limit", "3").records(ctx), "composite_id")
 		needData(len(ids), 1, "alerts")
 		for _, id := range ids {
-			Expect(strings.Count(id, ":")).To(BeNumerically(">=", 2), "-q printed %q, not a composite ID", id)
+			Expect(strings.Count(id, ":")).To(BeNumerically(">=", 2), "list returned %q, not a composite ID", id)
 		}
 
 		got := falcon("alerts", "get", "-", "--output", "json").withStdin(strings.Join(ids, "\n")).ok(ctx)
@@ -99,7 +100,7 @@ var _ = Describe("alerts", Label("alerts"), func() {
 	})
 
 	It("prints the known alerts, then fails naming an unknown ID", func(ctx SpecContext) {
-		ids := lines(falcon("alerts", "list", "--limit", "1", "-q").ok(ctx).Stdout)
+		ids := field(falcon("alerts", "list", "--limit", "1").records(ctx), "composite_id")
 		needData(len(ids), 1, "alerts")
 
 		res := falcon("alerts", "get", ids[0], "not-a-real-id", "--output", "json").fails(ctx, "1 of 2 IDs did not match any alert: not-a-real-id")
@@ -115,6 +116,31 @@ var _ = Describe("alerts", Label("alerts"), func() {
 		}
 		one := falcon("alerts", "aggregate", "--group-by", "product", "--size", "1").records(ctx)
 		Expect(one).To(HaveLen(1))
+	})
+
+	Describe("update --dry-run", func() {
+		It("looks the alerts up, reports an unknown ID, and changes nothing", func(ctx SpecContext) {
+			list := falcon("alerts", "list", "--limit", "2").records(ctx)
+			needData(len(list), 2, "alerts")
+			ids := field(list, "composite_id")
+			before := field(list, "status")
+
+			stdin := strings.Join(append(slices.Clone(ids), "not-a-real-id"), "\n")
+			res := falcon("alerts", "update", "-", "--status", "closed", "--comment", "falcon-cli e2e", "--dry-run", "--output", "json").
+				withStdin(stdin).ok(ctx)
+			out := mustRecords(res)
+			Expect(out).To(HaveLen(3))
+			Expect(field(out[:2], "composite_id")).To(Equal(ids))
+			Expect(field(out[:2], "result")).To(Equal([]string{"dry run", "dry run"}))
+			Expect(str(out[2], "result")).To(Equal("not found"))
+
+			after := falcon(append([]string{"alerts", "get"}, ids...)...).records(ctx)
+			Expect(field(after, "status")).To(ConsistOf(before), "a dry run changed an alert")
+		})
+
+		It("refuses a real update without --yes, before it calls the API", func(ctx SpecContext) {
+			falcon("alerts", "update", "-", "--status", "closed").withStdin("a\nb").fails(ctx, "re-run with --yes")
+		})
 	})
 
 	It("builds a daily histogram with --interval", func(ctx SpecContext) {

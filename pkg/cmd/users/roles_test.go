@@ -76,13 +76,13 @@ func TestRoles(t *testing.T) {
 	}{
 		{
 			name:    "grant to a user given by email",
-			args:    []string{"roles", "grant", "alice@example.com", "detections_analyst"},
+			args:    []string{"roles", "grant", "--yes", "alice@example.com", "detections_analyst"},
 			wantOut: "Granted 1 role(s) to alice@example.com",
 			want:    roleAction{Action: "grant", CID: homeCID, UUID: aliceUUID, RoleIDs: []string{"detections_analyst"}},
 		},
 		{
 			name:    "revoke from a user given by UUID",
-			args:    []string{"roles", "revoke", bobUUID, "detections_analyst", "falcon_console_guest"},
+			args:    []string{"roles", "revoke", "--yes", bobUUID, "detections_analyst", "falcon_console_guest"},
 			wantOut: "Revoked 2 role(s) from bob@example.com",
 			want:    roleAction{Action: "revoke", CID: homeCID, UUID: bobUUID, RoleIDs: []string{"detections_analyst", "falcon_console_guest"}},
 		},
@@ -104,4 +104,35 @@ func TestRoles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRoles_Confirmation(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a script without --yes is refused before any request", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newUsersEnv(t)
+		_, _, err := env.Run(NewUsersCmd(env.Factory), "roles", "grant", "alice@example.com", "detections_analyst")
+		if err == nil || !strings.Contains(err.Error(), "re-run with --yes") {
+			t.Fatalf("error = %v, want a refusal that names --yes", err)
+		}
+		if got := rec.Requests(""); len(got) != 0 {
+			t.Errorf("requests = %d, want none", len(got))
+		}
+	})
+
+	t.Run("dry run looks the user up and changes nothing", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newUsersEnv(t)
+		out, _, err := env.Run(NewUsersCmd(env.Factory), "roles", "revoke", bobUUID, "detections_analyst", "--dry-run")
+		if err != nil {
+			t.Fatalf("roles revoke --dry-run error = %v", err)
+		}
+		if !strings.Contains(out, "Would revoke 1 role(s) from bob@example.com") {
+			t.Errorf("stdout = %q, want the plan with the looked-up user", out)
+		}
+		if actions := roleActions(t, rec); len(actions) != 0 {
+			t.Errorf("role actions = %+v, want none", actions)
+		}
+	})
 }

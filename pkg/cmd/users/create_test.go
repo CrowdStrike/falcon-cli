@@ -59,7 +59,7 @@ func TestCreate(t *testing.T) {
 			env, rec := newUsersEnv(t)
 			env.Config.CID = tt.configCID
 
-			args := []string{"create", "--email", "carol@example.com", "--first-name", "Carol", "--last-name", "Creator"}
+			args := []string{"create", "--yes", "--email", "carol@example.com", "--first-name", "Carol", "--last-name", "Creator"}
 			for _, r := range tt.roles {
 				args = append(args, "--role", r)
 			}
@@ -85,4 +85,38 @@ func TestCreate(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCreate_Confirmation(t *testing.T) {
+	t.Parallel()
+	args := []string{"create", "--email", "carol@example.com", "--first-name", "Carol", "--last-name", "Creator", "--role", "detections_analyst"}
+
+	t.Run("a script without --yes is refused before any request", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newUsersEnv(t)
+		_, _, err := env.Run(NewUsersCmd(env.Factory), args...)
+		if err == nil || !strings.Contains(err.Error(), "re-run with --yes") {
+			t.Fatalf("error = %v, want a refusal that names --yes", err)
+		}
+		if got := rec.Requests(""); len(got) != 0 {
+			t.Errorf("requests = %d, want none", len(got))
+		}
+	})
+
+	t.Run("dry run prints the user and sends nothing", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newUsersEnv(t)
+		out, _, err := env.Run(NewUsersCmd(env.Factory), append(args, "--dry-run")...)
+		if err != nil {
+			t.Fatalf("create --dry-run error = %v", err)
+		}
+		for _, want := range []string{"Would create user carol@example.com:", "email: carol@example.com", "role: detections_analyst"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("stdout missing %q:\n%s", want, out)
+			}
+		}
+		if got := rec.Requests(""); len(got) != 0 {
+			t.Errorf("requests = %d, want none", len(got))
+		}
+	})
 }

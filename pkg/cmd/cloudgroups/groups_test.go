@@ -53,8 +53,8 @@ func TestCommands(t *testing.T) {
 	}{
 		{name: "list", args: []string{"list", "--output", "csv"}, want: row},
 		{name: "get", args: []string{"get", "--ids", groupID, "--output", "csv"}, want: row},
-		{name: "create", args: []string{"create", "--name", "prod"}, want: "Created cloud group: " + groupID + "\n"},
-		{name: "delete", args: []string{"delete", "--ids", groupID}, want: "Deleted 1 cloud group(s)\n"},
+		{name: "create", args: []string{"create", "--name", "prod", "--yes"}, want: "Created cloud group: " + groupID + "\n"},
+		{name: "delete", args: []string{"delete", "--ids", groupID, "-y"}, want: "Deleted 1 cloud group(s)\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,5 +89,58 @@ func TestRequiredFlagsSkipAPI(t *testing.T) {
 				t.Errorf("sent %d requests, want none", n)
 			}
 		})
+	}
+}
+
+// TestWritesNeedConfirmation checks the write rules on every write command:
+// a script without --yes is refused before any request, and --dry-run
+// prints the plan and sends nothing.
+func TestWritesNeedConfirmation(t *testing.T) {
+	t.Parallel()
+	writes := map[string][]string{
+		"create": {"create", "--name", "prod", "--environment", "dev"},
+		"update": {"update", "--id", groupID, "--name", "renamed"},
+		"delete": {"delete", "--ids", groupID},
+	}
+	for name, args := range writes {
+		t.Run(name+" without --yes", func(t *testing.T) {
+			t.Parallel()
+			rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
+			env := cmdtest.NewEnv(t, rec)
+
+			_, _, err := env.Run(NewGroupsCmd(env.Factory), args...)
+			if err == nil || !strings.Contains(err.Error(), "re-run with --yes") {
+				t.Fatalf("error = %v, want a refusal that names --yes", err)
+			}
+			if n := len(rec.Requests("")); n != 0 {
+				t.Errorf("sent %d requests, want none", n)
+			}
+		})
+		t.Run(name+" --dry-run", func(t *testing.T) {
+			t.Parallel()
+			rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
+			env := cmdtest.NewEnv(t, rec)
+
+			out, _, err := env.Run(NewGroupsCmd(env.Factory), append(args, "--dry-run")...)
+			if err != nil {
+				t.Fatalf("--dry-run error = %v", err)
+			}
+			if !strings.HasPrefix(out, "Would ") {
+				t.Errorf("stdout = %q, want the plan", out)
+			}
+			if n := len(rec.Requests("")); n != 0 {
+				t.Errorf("sent %d requests, want none", n)
+			}
+		})
+	}
+
+	// The plan names every value the request sends.
+	env := cmdtest.NewEnv(t, cmdtest.Routes{}.Handler(t))
+	out, _, err := env.Run(NewGroupsCmd(env.Factory), "create", "--name", "prod", "--environment", "dev", "--dry-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Would create a cloud group:\n  name: prod\n  environment: dev\n"; out != want {
+		t.Errorf("plan = %q, want %q", out, want)
 	}
 }

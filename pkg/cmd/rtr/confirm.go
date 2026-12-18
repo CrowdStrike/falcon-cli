@@ -21,11 +21,7 @@
 package rtr
 
 import (
-	"bufio"
 	"errors"
-	"fmt"
-	"io"
-	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 )
@@ -37,18 +33,3 @@ var (
 	// errAborted is returned when the user declines the prompt.
 	errAborted = cmdutil.CancelErrorf("aborted: no RTR command was sent")
 )
-
-// confirm writes prompt to out and reads one line from in. Only "y" or "yes"
-// (any case) counts as approval; anything else, including EOF, declines.
-func confirm(in io.Reader, out io.Writer, prompt string) (bool, error) {
-	fmt.Fprintf(out, "%s [y/N]: ", prompt)
-	line, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("read confirmation: %w", err)
-	}
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "y", "yes":
-		return true, nil
-	}
-	return false, nil
-}

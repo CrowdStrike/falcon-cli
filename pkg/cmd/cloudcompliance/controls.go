@@ -22,6 +22,7 @@ package cloudcompliance
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
@@ -166,6 +167,8 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 		sectionName string
 	}{}
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a compliance control",
@@ -174,6 +177,11 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
             falcon cloud-compliance controls create --name "Encryption at rest" --framework-id <uuid> --section-name "Data Protection"
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create compliance control " + strconv.Quote(opts.name), Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -196,6 +204,7 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Control name (required)")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Control description")
 	cmd.Flags().StringVar(&opts.frameworkID, "framework-id", "", "Framework UUID (required)")
@@ -209,10 +218,17 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 func newCmdControlsDelete(f *factory.Factory) *cobra.Command {
 	var ids []string
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete compliance controls",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "compliance control", "compliance controls"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -227,6 +243,7 @@ func newCmdControlsDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmdutil.AddIDsFlag(cmd, &ids, true)
 	return cmd
 }

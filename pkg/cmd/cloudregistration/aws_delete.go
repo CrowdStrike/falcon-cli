@@ -33,6 +33,7 @@ import (
 // NewCmdAWSDelete represents the cloud-registration aws delete command.
 func NewCmdAWSDelete(f *factory.Factory) *cobra.Command {
 	var ids []string
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "delete",
@@ -43,6 +44,11 @@ func NewCmdAWSDelete(f *factory.Factory) *cobra.Command {
             falcon cloud-registration aws delete --ids 123456789012
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "AWS account registration", "AWS account registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -57,6 +63,7 @@ func NewCmdAWSDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmdutil.AddIDsFlag(cmd, &ids, true)
 	return cmd
 }

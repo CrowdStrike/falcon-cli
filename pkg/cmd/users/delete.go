@@ -21,11 +21,9 @@
 package users
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -47,7 +45,7 @@ type deleteOptions struct {
 	Factory *factory.Factory
 
 	Users []string
-	Yes   bool
+	Write cmdutil.WriteOptions
 }
 
 // NewCmdDelete represents the users delete command.
@@ -62,10 +60,14 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 
 			Every user is looked up first; nothing is deleted if any of them does not exist.
 			The command asks for confirmation in an interactive terminal. In scripts, or when
-			FALCON_DISABLE_PROMPT=true, pass --yes to confirm.`),
+			FALCON_DISABLE_PROMPT=true, pass --yes to confirm. --dry-run looks the users
+			up, prints them, and deletes nothing.`),
 		Example: templates.Examples(`
 			# Delete a user, confirming at the prompt
 			falcon users delete jdoe@example.com
+
+			# See which users would be deleted
+			falcon users delete jdoe@example.com --dry-run
 
 			# Delete several users non-interactively
 			falcon users delete jdoe@example.com 0d3e5f3a-1b2c-4d5e-8f90-a1b2c3d4e5f6 --yes
@@ -77,13 +79,13 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().BoolVarP(&opts.Yes, "yes", "y", false, "Delete without asking for confirmation")
+	cmdutil.AddWriteFlags(cmd, &opts.Write)
 	return cmd
 }
 
 func runDelete(ctx context.Context, opts *deleteOptions) error {
 	ios := opts.Factory.IOStreams
-	if !opts.Yes && !ios.CanPrompt() {
+	if err := opts.Write.CheckCanConfirm(ios, "delete users"); err != nil {
 		return ErrConfirmationRequired
 	}
 
@@ -97,8 +99,16 @@ func runDelete(ctx context.Context, opts *deleteOptions) error {
 		return err
 	}
 
-	if !opts.Yes {
-		ok, err := confirm(ios.In, ios.ErrOut, deletePrompt(targets))
+	if opts.Write.DryRun {
+		fmt.Fprintf(ios.Out, "Would permanently delete %d user(s):\n", len(targets))
+		for _, u := range targets {
+			fmt.Fprintf(ios.Out, "  %s\n", describeUser(u))
+		}
+		return nil
+	}
+
+	if !opts.Write.Yes {
+		ok, err := cmdutil.Confirm(ios.In, ios.ErrOut, deletePrompt(targets))
 		if err != nil {
 			return err
 		}
@@ -136,22 +146,4 @@ func deletePrompt(users []*models.DomainUser) string {
 	}
 	b.WriteString("Continue? [y/N]: ")
 	return b.String()
-}
-
-// confirm writes prompt to w and reports whether the answer read from r is
-// "y" or "yes" (case-insensitive). Anything else, including no input, is "no".
-func confirm(r io.Reader, w io.Writer, prompt string) (bool, error) {
-	if _, err := io.WriteString(w, prompt); err != nil {
-		return false, fmt.Errorf("writing confirmation prompt: %w", err)
-	}
-	line, err := bufio.NewReader(r).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("reading confirmation: %w", err)
-	}
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "y", "yes":
-		return true, nil
-	default:
-		return false, nil
-	}
 }

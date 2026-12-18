@@ -31,7 +31,6 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/alerts"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
-	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -44,7 +43,6 @@ type listOptions struct {
 	Sort    string
 	Paging  cmdutil.CursorPaging
 	Output  string
-	Quiet   bool
 	Table   cmdutil.TableFormattingOptions
 	Client  cmdutil.ClientFilterOptions
 }
@@ -80,10 +78,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
 			# Every matching alert, as JSON lines
 			falcon alerts list --product ngsiem --since 24h --all --output jsonl
-
-			# Composite IDs only, one per line, for 'falcon alerts get -' and 'update -'
-			falcon alerts list --status new --product epp -q
 		`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runList(cmd, opts)
 		},
@@ -94,12 +90,9 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddCursorPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmd.Flags().BoolVarP(&opts.Quiet, "quiet", "q", false, "Print only composite IDs, one per line")
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
 	cmd.MarkFlagsMutuallyExclusive("query", "after")
-	cmd.MarkFlagsMutuallyExclusive("quiet", "output")
-	cmd.MarkFlagsMutuallyExclusive("quiet", "columns")
 
 	return cmd
 }
@@ -134,14 +127,8 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 
 	table := alertTable(columnsFor(opts.Filters.Products))
 	shown := output.FilterAndSort(res.Alerts, table, opts.Client.ToFilterOptions())
-	var printErr error
-	if opts.Quiet {
-		printErr = printIDs(ios.Out, shown)
-	} else {
-		printErr = output.NewPrinter(output.Format(opts.Output), table, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown)
-	}
-	if printErr != nil {
-		return printErr
+	if err := output.NewPrinter(output.Format(opts.Output), table, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown); err != nil {
+		return err
 	}
 
 	if errors.Is(err, falcon.ErrMaxOffset) {
@@ -173,14 +160,4 @@ func printListHint(w io.Writer, opts *listOptions, res *alerts.ListResult, walkE
 	case opts.Query != "" && res.Total > int64(got):
 		fmt.Fprintf(w, "Showing %d of about %d alerts. Use --all for every page.\n", got, res.Total)
 	}
-}
-
-// printIDs writes the composite ID of each alert on its own line.
-func printIDs(w io.Writer, list []*models.DetectsAlert) error {
-	for _, a := range list {
-		if _, err := fmt.Fprintln(w, falcon.Deref(a.CompositeID)); err != nil {
-			return err
-		}
-	}
-	return nil
 }

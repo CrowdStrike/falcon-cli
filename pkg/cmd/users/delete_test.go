@@ -21,9 +21,7 @@
 package users
 
 import (
-	"bytes"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -32,40 +30,6 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
 )
-
-func TestConfirm(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		input string
-		want  bool
-	}{
-		{input: "y\n", want: true},
-		{input: "YES\n", want: true},
-		{input: "  yes  \n", want: true},
-		{input: "y", want: true},
-		{input: "n\n", want: false},
-		{input: "\n", want: false},
-		{input: "", want: false},
-		{input: "yep\n", want: false},
-	}
-	for _, tt := range tests {
-		t.Run(fmt.Sprintf("%q", tt.input), func(t *testing.T) {
-			t.Parallel()
-			var out bytes.Buffer
-			got, err := confirm(strings.NewReader(tt.input), &out, "Continue? ")
-			if err != nil {
-				t.Fatalf("confirm: %v", err)
-			}
-			if got != tt.want {
-				t.Errorf("confirm(%q) = %v, want %v", tt.input, got, tt.want)
-			}
-			if out.String() != "Continue? " {
-				t.Errorf("prompt written = %q", out.String())
-			}
-		})
-	}
-}
 
 // TestAbortedIsCancel checks that declining the prompt is a cancellation,
 // which the CLI turns into its cancel exit code.
@@ -112,6 +76,26 @@ func TestDelete(t *testing.T) {
 		for _, r := range rec.Requests(usersPath) {
 			if r.Method == http.MethodDelete {
 				t.Errorf("sent DELETE for %s although a user was unknown", r.Query.Get("user_uuid"))
+			}
+		}
+	})
+
+	t.Run("dry run looks the users up and deletes nothing", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newUsersEnv(t)
+
+		out, _, err := env.Run(NewUsersCmd(env.Factory), "delete", "alice@example.com", bobUUID, "--dry-run")
+		if err != nil {
+			t.Fatalf("delete --dry-run error = %v", err)
+		}
+		for _, want := range []string{"Would permanently delete 2 user(s):", "alice@example.com", "bob@example.com"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("stdout missing %q:\n%s", want, out)
+			}
+		}
+		for _, r := range rec.Requests(usersPath) {
+			if r.Method == http.MethodDelete {
+				t.Errorf("sent DELETE for %s in a dry run", r.Query.Get("user_uuid"))
 			}
 		}
 	})

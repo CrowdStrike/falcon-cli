@@ -280,40 +280,6 @@ func TestBatchResults(t *testing.T) {
 	}
 }
 
-func TestConfirm(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		input string
-		want  bool
-	}{
-		{"y\n", true},
-		{"YES\n", true},
-		{"  yes  \n", true},
-		{"yes", true},
-		{"n\n", false},
-		{"\n", false},
-		{"", false},
-		{"yess\n", false},
-	}
-	for _, tt := range tests {
-		t.Run(fmt.Sprintf("%q", tt.input), func(t *testing.T) {
-			t.Parallel()
-			var w bytes.Buffer
-			got, err := confirm(strings.NewReader(tt.input), &w, "Contain 2 hosts? [y/N]: ")
-			if err != nil {
-				t.Fatalf("confirm() error = %v", err)
-			}
-			if got != tt.want {
-				t.Errorf("confirm(%q) = %v, want %v", tt.input, got, tt.want)
-			}
-			if w.String() != "Contain 2 hosts? [y/N]: " {
-				t.Errorf("prompt = %q", w.String())
-			}
-		})
-	}
-}
-
 func TestConfirmActionRefusesWhenNonInteractive(t *testing.T) {
 	t.Parallel()
 
