@@ -55,7 +55,10 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 			to read them from stdin, one per line.
 
 			All the changes you set are sent together in one request for each
-			1,000 alerts. Use --dry-run to see what would be sent.`),
+			1,000 alerts. Use --dry-run to see what would be sent.
+
+			If fewer alerts changed than IDs were given, for example because an
+			ID matched no alert, the command fails after reporting the count.`),
 		Example: templates.Examples(`
 			# Close an alert with a comment
 			falcon alerts update <composite-id> --status closed --comment "False positive: lab host"
@@ -100,7 +103,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 			}
 			fmt.Fprintf(out, "Updated %d of %d alerts\n", n, len(ids))
 			if n < int64(len(ids)) {
-				fmt.Fprintf(f.IOStreams.ErrOut, "warning: %d of %d IDs did not match an alert\n", int64(len(ids))-n, len(ids))
+				return fmt.Errorf("%w: %d of %d IDs did not match an alert", cmdutil.ErrIncomplete, int64(len(ids))-n, len(ids))
 			}
 			return nil
 		},

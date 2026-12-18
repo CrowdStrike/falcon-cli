@@ -177,6 +177,37 @@ func TestPageOffset(t *testing.T) {
 			wantCalls: []int64{0, 10},
 		},
 		{
+			name:      "max results stops and reports it",
+			api:       fakeOffsetAPI{n: 50, reportTotal: true, failAt: -1},
+			req:       PageRequest{Limit: 10, All: true, MaxResults: 15},
+			want:      seq(0, 15),
+			wantCalls: []int64{0, 10},
+			wantErr:   ErrMaxResults,
+		},
+		{
+			name:      "max results below max offset wins",
+			api:       fakeOffsetAPI{n: 50, reportTotal: true, failAt: -1},
+			req:       PageRequest{Limit: 10, All: true, MaxOffset: 30, MaxResults: 20},
+			want:      seq(0, 20),
+			wantCalls: []int64{0, 10},
+			wantErr:   ErrMaxResults,
+		},
+		{
+			name:      "max offset below max results wins",
+			api:       fakeOffsetAPI{n: 50, reportTotal: true, failAt: -1},
+			req:       PageRequest{Limit: 10, All: true, MaxOffset: 20, MaxResults: 40},
+			want:      seq(0, 20),
+			wantCalls: []int64{0, 10},
+			wantErr:   ErrMaxOffset,
+		},
+		{
+			name:      "max results equal to total is not a stop",
+			api:       fakeOffsetAPI{n: 20, reportTotal: true, failAt: -1},
+			req:       PageRequest{Limit: 10, All: true, MaxResults: 20},
+			want:      seq(0, 20),
+			wantCalls: []int64{0, 10},
+		},
+		{
 			name:      "error mid way stops paging",
 			api:       fakeOffsetAPI{n: 50, reportTotal: true, failAt: 20},
 			req:       PageRequest{Limit: 10, All: true},
@@ -192,7 +223,7 @@ func TestPageOffset(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tt.wantErr)
 			}
-			if tt.wantErr != nil && !errors.Is(tt.wantErr, ErrMaxOffset) && got != nil {
+			if tt.wantErr != nil && !errors.Is(tt.wantErr, ErrMaxOffset) && !errors.Is(tt.wantErr, ErrMaxResults) && got != nil {
 				t.Errorf("got %v on error, want nil", got)
 			}
 			if tt.wantErr == nil && tt.req.All && got == nil {

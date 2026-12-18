@@ -144,6 +144,12 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		return printErr
 	}
 
+	if errors.Is(err, falcon.ErrMaxOffset) {
+		// --query --all asked for every match and got the first
+		// MaxQueryWindow, so the command fails after printing them.
+		return fmt.Errorf("%w: --query stops at %d of about %d alerts; narrow the search or the filter to see the rest",
+			cmdutil.ErrIncomplete, alerts.MaxQueryWindow, res.Total)
+	}
 	// Hints go to stderr after the results, so they are the last thing a
 	// person sees and they never mix with the data on stdout.
 	printListHint(ios.ErrOut, opts, res, err)
@@ -160,8 +166,6 @@ func printListHint(w io.Writer, opts *listOptions, res *alerts.ListResult, walkE
 		if res.Next != "" {
 			fmt.Fprintf(w, "Next page: --after %s\n", res.Next)
 		}
-	case errors.Is(walkErr, falcon.ErrMaxOffset):
-		fmt.Fprintf(w, "--query stops at %d of about %d alerts. Narrow the search or the filter to see the rest.\n", alerts.MaxQueryWindow, res.Total)
 	case opts.Paging.All:
 		return
 	case res.Next != "":

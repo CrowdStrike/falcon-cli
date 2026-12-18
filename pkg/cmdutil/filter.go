@@ -21,12 +21,8 @@
 package cmdutil
 
 import (
-	"errors"
 	"fmt"
-	"io"
 	"regexp"
-
-	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 )
 
 // fqlSyntaxRe matches a minimal valid FQL clause: field + operator + value.
@@ -45,16 +41,5 @@ func ValidateFQLFilter(filter string) error {
 			"    --filter \"severity:'high'\"\n"+
 			"    --filter \"severity:'high'+status:'open'\"", filter)
 	}
-	return nil
-}
-
-// WarnIfTruncated writes a warning to w and returns nil when err is
-// falcon.ErrMaxOffset, so a command can still print the results it has. Any
-// other error is returned unchanged.
-func WarnIfTruncated(w io.Writer, err error) error {
-	if !errors.Is(err, falcon.ErrMaxOffset) {
-		return err
-	}
-	fmt.Fprintf(w, "warning: results are incomplete: %v; narrow --filter to see the rest\n", err)
 	return nil
 }

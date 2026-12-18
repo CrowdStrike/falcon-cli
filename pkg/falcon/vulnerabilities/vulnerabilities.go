@@ -51,16 +51,19 @@ type ListParams struct {
 	Offset int64
 	// All fetches every page from Offset onwards instead of a single one.
 	All bool
+	// MaxResults, when positive, stops an All walk at this many results.
+	MaxResults int64
 }
 
 // List returns the container vulnerabilities matching p, in API order. On
 // success it never returns a nil slice.
 //
-// With All, paging stops at the deepest offset the API accepts; List then
-// returns the results fetched so far together with an error wrapping
-// falcon.ErrMaxOffset, which is not passed through falcon.HandleAPIError.
+// With All, paging stops at p.MaxResults or at the deepest offset the API
+// accepts; List then returns the results fetched so far together with an
+// error wrapping falcon.ErrMaxResults or falcon.ErrMaxOffset, which is not
+// passed through falcon.HandleAPIError.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ModelsAPIVulnerabilityCombined, error) {
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxListLimit, MaxOffset: maxListOffset, All: p.All}
+	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxListLimit, MaxOffset: maxListOffset, MaxResults: p.MaxResults, All: p.All}
 	vulns, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIVulnerabilityCombined, int64, error) {
 		q := container_vulnerabilities.NewReadCombinedVulnerabilitiesParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)
@@ -74,7 +77,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		}
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})
-	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) {
+	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) && !errors.Is(err, falcon.ErrMaxResults) {
 		return nil, falcon.HandleAPIError(err, "ReadCombinedVulnerabilities")
 	}
 	if vulns == nil {

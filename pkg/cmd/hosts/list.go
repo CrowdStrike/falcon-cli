@@ -93,7 +93,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
 func runList(ctx context.Context, opts *listOptions) error {
 	if opts.Limit < 1 || opts.Limit > hosts.MaxListLimit {
-		return fmt.Errorf("--limit %d is out of range: must be between 1 and %d", opts.Limit, hosts.MaxListLimit)
+		return cmdutil.FlagErrorf("--limit %d is out of range: must be between 1 and %d", opts.Limit, hosts.MaxListLimit)
 	}
 
 	client, err := opts.Factory.FalconClient()

@@ -29,6 +29,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
 )
 
@@ -63,6 +64,15 @@ func TestConfirm(t *testing.T) {
 				t.Errorf("prompt written = %q", out.String())
 			}
 		})
+	}
+}
+
+// TestAbortedIsCancel checks that declining the prompt is a cancellation,
+// which the CLI turns into its cancel exit code.
+func TestAbortedIsCancel(t *testing.T) {
+	t.Parallel()
+	if !errors.Is(errAborted, cmdutil.ErrCancel) {
+		t.Errorf("errAborted = %v, want it to match cmdutil.ErrCancel", errAborted)
 	}
 }
 

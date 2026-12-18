@@ -23,12 +23,14 @@ package rtr
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
@@ -78,6 +80,15 @@ func TestConfirm(t *testing.T) {
 		if !strings.Contains(out.String(), "Proceed? [y/N]") {
 			t.Errorf("confirm(%q) prompt = %q", tt.input, out.String())
 		}
+	}
+}
+
+// TestAbortedIsCancel checks that declining the prompt is a cancellation,
+// which the CLI turns into its cancel exit code.
+func TestAbortedIsCancel(t *testing.T) {
+	t.Parallel()
+	if !errors.Is(errAborted, cmdutil.ErrCancel) {
+		t.Errorf("errAborted = %v, want it to match cmdutil.ErrCancel", errAborted)
 	}
 }
 
@@ -183,6 +194,50 @@ func TestApplyCommandResultsAndStatus(t *testing.T) {
 	}
 }
 
+func TestRunOutcome(t *testing.T) {
+	t.Parallel()
+
+	hosts := func(statuses ...string) []*hostResult {
+		r := make([]*hostResult, len(statuses))
+		for i, st := range statuses {
+			r[i] = &hostResult{Status: st}
+		}
+		return r
+	}
+	tests := []struct {
+		name        string
+		results     []*hostResult
+		wantErr     string // empty means success
+		wantPartial bool
+	}{
+		{name: "all complete", results: hosts(statusComplete, statusComplete)},
+		{name: "queued counts as success", results: hosts(statusComplete, statusQueued)},
+		{name: "one failed", results: hosts(statusComplete, statusFailed), wantErr: "completed on 1 of 2 host(s) (1 failed)", wantPartial: true},
+		{
+			name: "mixed", results: hosts(statusComplete, statusError, statusIncomplete, statusFailed),
+			wantErr: "completed on 1 of 4 host(s) (1 error, 1 failed, 1 incomplete)", wantPartial: true,
+		},
+		{name: "every host errored", results: hosts(statusError, statusError), wantErr: "could not be run on any of the 2 host(s)"},
+		{name: "none completed", results: hosts(statusIncomplete, statusError), wantErr: "did not complete on any of the 2 host(s) (1 error, 1 incomplete)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := runOutcome(tt.results)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("runOutcome() = %v, want nil", err)
+				}
+				return
+			}
+			wantErr(t, err, tt.wantErr)
+			if got := errors.Is(err, cmdutil.ErrIncomplete); got != tt.wantPartial {
+				t.Errorf("errors.Is(ErrIncomplete) = %v, want %v", got, tt.wantPartial)
+			}
+		})
+	}
+}
+
 func TestRunTableRowFlattensOutput(t *testing.T) {
 	t.Parallel()
 	row := runTableDef.RowFunc(&hostResult{
@@ -270,9 +325,7 @@ func TestRun_JSONHasEveryHost(t *testing.T) {
 	env, rec := newRTREnv(t, batchRoutes(pathBatchCmd)...)
 
 	out, errOut, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001,aid-0002,aid-0003", "--command", "ls", "--yes", "--output", "json")
-	if err != nil {
-		t.Fatalf("run error = %v", err)
-	}
+	wantIncomplete(t, err, "completed on 1 of 3 host(s) (1 error, 1 incomplete)")
 	if !strings.Contains(errOut, "Matched 3 host(s).") {
 		t.Errorf("stderr = %q", errOut)
 	}
@@ -304,9 +357,7 @@ func TestRun_JSONL(t *testing.T) {
 	env, _ := newRTREnv(t, batchRoutes(pathBatchCmd)...)
 
 	out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--host", "aid-0002", "--command", "ls", "--yes", "--output", "jsonl")
-	if err != nil {
-		t.Fatalf("run error = %v", err)
-	}
+	wantIncomplete(t, err, "completed on 1 of 2 host(s) (1 incomplete)")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	var first runResult
 	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.DeviceID != "aid-0001" {
@@ -403,9 +454,7 @@ func TestRun_ConfirmationForSeveralHosts(t *testing.T) {
 		}
 
 		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--filter", "hostname:'web*'", "--command", "ls", "--yes")
-		if err != nil {
-			t.Fatalf("run --yes error = %v", err)
-		}
+		wantIncomplete(t, err, "completed on 1 of 2 host(s)")
 		if f := rec.Requests(pathHosts)[0].Query.Get("filter"); f != "hostname:'web*'" {
 			t.Errorf("host filter = %q", f)
 		}
@@ -468,15 +517,16 @@ func TestRun_Failures(t *testing.T) {
 		wantErr(t, err, "no response from the Falcon API")
 	})
 
-	t.Run("stderr marks the host failed without failing the run", func(t *testing.T) {
+	t.Run("stderr marks the host failed and fails the run", func(t *testing.T) {
 		t.Parallel()
 		env, _ := newRTREnv(t,
 			route{method: http.MethodPost, path: pathBatchInit, fixture: "batch_init.json", status: http.StatusCreated},
 			route{method: http.MethodPost, path: pathBatchCmd, fixture: "batch_cmd_stderr.json", status: http.StatusCreated},
 		)
 		out, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--host", "aid-0001", "--command", `cat C:\missing.txt`, "--output", "json")
-		if err != nil {
-			t.Fatalf("run error = %v", err)
+		wantErr(t, err, "did not complete on any of the 1 host(s) (1 failed)")
+		if errors.Is(err, cmdutil.ErrIncomplete) {
+			t.Error("a run where no host completed is not a partial result")
 		}
 		r := decodeResults(t, out)
 		if len(r) != 1 || r[0].Status != "failed" || !strings.Contains(r[0].Stderr, "cannot find the file") {

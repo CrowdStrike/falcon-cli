@@ -62,6 +62,7 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
 	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
+	cmdutil.AddMaxResultsFlag(cmd, &opts.MaxResults, &opts.All)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -72,13 +73,14 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 type detectionsListOptions struct {
 	Factory *factory.Factory
 
-	Filter string
-	Limit  int64
-	Offset int64
-	All    bool
-	Sort   string
-	Output string
-	Table  cmdutil.TableFormattingOptions
+	Filter     string
+	Limit      int64
+	Offset     int64
+	All        bool
+	MaxResults int64
+	Sort       string
+	Output     string
+	Table      cmdutil.TableFormattingOptions
 }
 
 func runDetectionsList(ctx context.Context, opts *detectionsListOptions) error {
@@ -89,15 +91,17 @@ func runDetectionsList(ctx context.Context, opts *detectionsListOptions) error {
 
 	resources, err := kubernetes.ListDetections(ctx, client, kubernetes.DetectionsListParams{
 		ListParams: kubernetes.ListParams{
-			Filter: opts.Filter,
-			Limit:  opts.Limit,
-			Offset: opts.Offset,
-			All:    opts.All,
+			Filter:     opts.Filter,
+			Limit:      opts.Limit,
+			Offset:     opts.Offset,
+			All:        opts.All,
+			MaxResults: opts.MaxResults,
 		},
 		Sort: opts.Sort,
 	})
-	if err = cmdutil.WarnIfTruncated(opts.Factory.IOStreams.ErrOut, err); err != nil {
-		return err
+	incomplete, ok := cmdutil.Truncated(err, "detections")
+	if !ok {
+		return incomplete
 	}
 
 	def := &output.TableDefinition{
@@ -122,7 +126,10 @@ func runDetectionsList(ctx context.Context, opts *detectionsListOptions) error {
 
 	tableOpts := opts.Table.ToOutputTableOptions()
 	printer := output.NewPrinter(output.Format(opts.Output), def, tableOpts)
-	return printer.Print(opts.Factory.IOStreams.Out, resources)
+	if err := printer.Print(opts.Factory.IOStreams.Out, resources); err != nil {
+		return err
+	}
+	return incomplete
 }
 
 func deref(s *string) string {

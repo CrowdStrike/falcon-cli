@@ -23,7 +23,6 @@ package hosts
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -53,7 +52,8 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 		Long: templates.LongDesc(`
             Get details for one or more hosts by device ID.
 
-            Device IDs that are not found are reported on stderr.`),
+            The command prints the hosts it found. If any device ID matched no
+            host, it then fails and names those IDs.`),
 		Example: templates.Examples(`
             # Describe a host
             falcon hosts get 4f1a7c2e9b3d4e5f8a6b0c1d2e3f4a5b
@@ -95,10 +95,7 @@ func runGet(ctx context.Context, opts *getOptions) error {
 		return err
 	}
 
-	if missing := missingIDs(ids, devices); len(missing) > 0 {
-		fmt.Fprintf(opts.Factory.IOStreams.ErrOut, "\nNot found: %s\n", strings.Join(missing, ", "))
-	}
-	return nil
+	return cmdutil.NotFound(missingIDs(ids, devices), len(ids), "host")
 }
 
 // normalizeIDs trims whitespace, drops empty entries, and removes duplicates

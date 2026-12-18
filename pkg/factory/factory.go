@@ -20,6 +20,7 @@
 package factory
 
 import (
+	"context"
 	"os"
 	"strings"
 
@@ -31,6 +32,11 @@ import (
 
 type Factory struct {
 	IOStreams *iostreams.IOStreams
+
+	// Context is used for the token requests of the clients FalconClient
+	// builds, so a cancelled command stops them. cli.Run sets it; when it is
+	// nil they use context.Background.
+	Context context.Context
 
 	Config       func() (config.Config, error)
 	FalconClient func() (*client.CrowdStrikeAPISpecification, error)
@@ -63,7 +69,11 @@ func falconClientFunc(f *Factory, appVersion string) func() (*client.CrowdStrike
 			return nil, err
 		}
 
-		client, err := falcon.NewClient(cfg.APIConfig(appVersion))
+		apiCfg := cfg.APIConfig(appVersion)
+		if f.Context != nil {
+			apiCfg.Context = f.Context
+		}
+		client, err := falcon.NewClient(apiCfg)
 		return client, err
 	}
 }

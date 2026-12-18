@@ -28,6 +28,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -38,6 +39,9 @@ import (
 // ErrConfirmationRequired is returned when a destructive command cannot
 // prompt for confirmation and --yes was not given.
 var ErrConfirmationRequired = errors.New("confirmation required: re-run with --yes to delete without prompting")
+
+// errAborted is returned when the user declines the confirmation prompt.
+var errAborted = cmdutil.CancelErrorf("aborted: no users were deleted")
 
 type deleteOptions struct {
 	Factory *factory.Factory
@@ -99,8 +103,7 @@ func runDelete(ctx context.Context, opts *deleteOptions) error {
 			return err
 		}
 		if !ok {
-			fmt.Fprintln(ios.ErrOut, "Aborted; no users were deleted.")
-			return nil
+			return errAborted
 		}
 	}
 

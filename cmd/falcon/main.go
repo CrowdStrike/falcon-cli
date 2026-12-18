@@ -21,15 +21,11 @@
 package main
 
 import (
-	"log"
 	"os"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cli"
 )
 
 func main() {
-	if err := cli.Run(); err != nil {
-		log.Fatal(err)
-	}
-	os.Exit(0)
+	os.Exit(cli.Run())
 }

@@ -21,6 +21,7 @@
 package e2e_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,8 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	gofalcon "github.com/crowdstrike/gofalcon/falcon"
 )
 
 // writeConfig writes a config file with the given YAML into a new HOME, and
@@ -54,6 +57,16 @@ func profileYAML(name string) string {
 	return s
 }
 
+// discoveredCloud returns the cloud region of the suite's API client, so a
+// spec can set FALCON_CLOUD and skip autodiscovery.
+func discoveredCloud(ctx context.Context) string {
+	GinkgoHelper()
+	cloud := gofalcon.Cloud("autodiscover")
+	err := cloud.Autodiscover(ctx, os.Getenv("FALCON_CLIENT_ID"), os.Getenv("FALCON_CLIENT_SECRET"))
+	Expect(err).NotTo(HaveOccurred(), "could not autodiscover the cloud of the API client")
+	return cloud.String()
+}
+
 // noCreds removes the suite's credentials from a command's environment.
 func noCreds(c *cmd) *cmd {
 	for _, k := range []string{"FALCON_CLIENT_ID", "FALCON_CLIENT_SECRET", "FALCON_CLOUD", "FALCON_BASE_URL", "FALCON_MEMBER_CID"} {
@@ -63,8 +76,9 @@ func noCreds(c *cmd) *cmd {
 }
 
 var _ = Describe("auth and config", Label("auth"), func() {
-	It("asks for credentials when there are none", func(ctx SpecContext) {
-		noCreds(falcon("hosts", "list", "--limit", "1")).fails(ctx, "Authentication is required")
+	It("asks for credentials when there are none, with exit status 4", func(ctx SpecContext) {
+		res := noCreds(falcon("hosts", "list", "--limit", "1")).failsWith(ctx, 4, "Authentication is required")
+		Expect(res.Stderr).NotTo(ContainSubstring("Usage:"))
 	})
 
 	It("runs version and help without credentials", func(ctx SpecContext) {
@@ -73,9 +87,27 @@ var _ = Describe("auth and config", Label("auth"), func() {
 		noCreds(falcon("completion", "zsh")).ok(ctx)
 	})
 
-	It("reports a bad secret as one error line, without the secret", func(ctx SpecContext) {
-		res := falcon("hosts", "list", "--limit", "1").withEnv("FALCON_CLIENT_SECRET", "not-the-secret").fails(ctx, "403")
+	It("reports a bad secret once, without the secret, with exit status 4", func(ctx SpecContext) {
+		res := falcon("hosts", "list", "--limit", "1").withEnv("FALCON_CLIENT_SECRET", "not-the-secret").failsWith(ctx, 4, "403")
 		Expect(res.Stderr).NotTo(ContainSubstring("not-the-secret"))
+		Expect(strings.Count(res.Stderr, "Error:")).To(Equal(1))
+		Expect(res.Stderr).NotTo(ContainSubstring("Usage:"))
+	})
+
+	It("reports a bad secret with exit status 4 when the cloud is set", func(ctx SpecContext) {
+		cloud := os.Getenv("FALCON_CLOUD")
+		if cloud == "" || cloud == "autodiscover" {
+			cloud = discoveredCloud(ctx)
+		}
+		falcon("hosts", "list", "--limit", "1").
+			withEnv("FALCON_CLIENT_SECRET", "not-the-secret").
+			withEnv("FALCON_CLOUD", cloud).failsWith(ctx, 4, "cannot fetch token")
+	})
+
+	It("prints the usage after a usage error, with exit status 1", func(ctx SpecContext) {
+		res := noCreds(falcon("hosts", "list", "--bogus")).fails(ctx, "unknown flag: --bogus")
+		Expect(res.Stderr).To(ContainSubstring("Usage:"))
+		Expect(strings.Count(res.Stderr, "Error:")).To(Equal(1))
 	})
 
 	It("reads credentials from the falcon section of the config file", func(ctx SpecContext) {

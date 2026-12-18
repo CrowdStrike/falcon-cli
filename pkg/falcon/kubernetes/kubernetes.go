@@ -58,6 +58,8 @@ type ListParams struct {
 	Offset int64
 	// All fetches every page from Offset onwards instead of a single one.
 	All bool
+	// MaxResults, when positive, stops an All walk at this many results.
+	MaxResults int64
 }
 
 // DetectionsListParams selects the container detections ListDetections
@@ -69,19 +71,21 @@ type DetectionsListParams struct {
 }
 
 // list pages through a combined endpoint. With All, paging stops at
-// maxOffset: the results so far are returned with an error wrapping
-// falcon.ErrMaxOffset, which is not passed through falcon.HandleAPIError.
+// p.MaxResults or at maxOffset: the results so far are returned with an
+// error wrapping falcon.ErrMaxResults or falcon.ErrMaxOffset, which is not
+// passed through falcon.HandleAPIError.
 func list[T any](ctx context.Context, p ListParams, maxLimit int64, operation string, fetch falcon.OffsetPageFunc[T]) ([]T, error) {
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxLimit, MaxOffset: maxOffset, All: p.All}
+	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxLimit, MaxOffset: maxOffset, MaxResults: p.MaxResults, All: p.All}
 	items, err := falcon.PageOffset(ctx, req, fetch)
-	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) {
+	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) && !errors.Is(err, falcon.ErrMaxResults) {
 		return nil, falcon.HandleAPIError(err, operation)
 	}
 	return items, err
 }
 
 // ListClusters returns the Kubernetes clusters matching p. With p.All it may
-// return partial results together with an error wrapping falcon.ErrMaxOffset.
+// return partial results together with an error wrapping falcon.ErrMaxOffset
+// or falcon.ErrMaxResults.
 func ListClusters(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ModelsCluster, error) {
 	return list(ctx, p, maxClusterLimit, "ClusterCombined", func(ctx context.Context, offset, limit int64) ([]*models.ModelsCluster, int64, error) {
 		q := kubernetes_protection.NewClusterCombinedParams().WithContext(ctx)
@@ -100,7 +104,7 @@ func ListClusters(ctx context.Context, c *client.CrowdStrikeAPISpecification, p 
 
 // ListContainers returns the Kubernetes containers matching p. With p.All it
 // may return partial results together with an error wrapping
-// falcon.ErrMaxOffset.
+// falcon.ErrMaxOffset or falcon.ErrMaxResults.
 func ListContainers(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ModelsContainer, error) {
 	return list(ctx, p, maxContainerLimit, "ContainerCombined", func(ctx context.Context, offset, limit int64) ([]*models.ModelsContainer, int64, error) {
 		q := kubernetes_protection.NewContainerCombinedParams().WithContext(ctx)
@@ -118,7 +122,8 @@ func ListContainers(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 }
 
 // ListImages returns the container images matching p. With p.All it may
-// return partial results together with an error wrapping falcon.ErrMaxOffset.
+// return partial results together with an error wrapping falcon.ErrMaxOffset
+// or falcon.ErrMaxResults.
 func ListImages(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ModelsAPICustomerAndImage, error) {
 	return list(ctx, p, maxImageLimit, "CombinedImageDetail", func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPICustomerAndImage, int64, error) {
 		q := container_images.NewCombinedImageDetailParams().WithContext(ctx)
@@ -137,7 +142,7 @@ func ListImages(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Li
 
 // ListDetections returns the container detections matching p. With p.All it
 // may return partial results together with an error wrapping
-// falcon.ErrMaxOffset.
+// falcon.ErrMaxOffset or falcon.ErrMaxResults.
 func ListDetections(ctx context.Context, c *client.CrowdStrikeAPISpecification, p DetectionsListParams) ([]*models.ModelsAPICombinedDetections, error) {
 	return list(ctx, p.ListParams, maxDetectionLimit, "list container detections", func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPICombinedDetections, int64, error) {
 		q := container_detections.NewReadCombinedDetectionsParams().WithContext(ctx)

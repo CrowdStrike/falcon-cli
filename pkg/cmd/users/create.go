@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
 	"github.com/spf13/cobra"
@@ -78,7 +79,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 
 func runCreate(ctx context.Context, opts *createOptions) error {
 	if !users.IsEmail(opts.Email) {
-		return fmt.Errorf("--email %q is not an email address", opts.Email)
+		return cmdutil.FlagErrorf("--email %q is not an email address", opts.Email)
 	}
 
 	client, err := opts.Factory.FalconClient()

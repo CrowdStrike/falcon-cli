@@ -62,14 +62,15 @@ var vulnTableDef = &output.TableDefinition{
 }
 
 type listOptions struct {
-	Factory *factory.Factory
-	filter  string
-	limit   int64
-	offset  int64
-	all     bool
-	out     string
-	Table   cmdutil.TableFormattingOptions
-	Client  cmdutil.ClientFilterOptions
+	Factory    *factory.Factory
+	filter     string
+	limit      int64
+	offset     int64
+	all        bool
+	maxResults int64
+	out        string
+	Table      cmdutil.TableFormattingOptions
+	Client     cmdutil.ClientFilterOptions
 }
 
 func NewCmdList(f *factory.Factory) *cobra.Command {
@@ -99,26 +100,32 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			}
 
 			vulns, err := vulnerabilities.List(cmd.Context(), falconClient, vulnerabilities.ListParams{
-				Filter: opts.filter,
-				Limit:  opts.limit,
-				Offset: opts.offset,
-				All:    opts.all,
+				Filter:     opts.filter,
+				Limit:      opts.limit,
+				Offset:     opts.offset,
+				All:        opts.all,
+				MaxResults: opts.maxResults,
 			})
-			if err = cmdutil.WarnIfTruncated(f.IOStreams.ErrOut, err); err != nil {
-				return err
+			incomplete, ok := cmdutil.Truncated(err, "vulnerabilities")
+			if !ok {
+				return incomplete
 			}
 
 			tableOpts := opts.Table.ToOutputTableOptions()
 			printer := output.NewPrinter(output.Format(opts.out), vulnTableDef, tableOpts)
 
 			resources := output.FilterAndSort(vulns, vulnTableDef, opts.Client.ToFilterOptions())
-			return printer.Print(f.IOStreams.Out, resources)
+			if err := printer.Print(f.IOStreams.Out, resources); err != nil {
+				return err
+			}
+			return incomplete
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.filter)
 	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
 	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
+	cmdutil.AddMaxResultsFlag(cmd, &opts.maxResults, &opts.all)
 	cmdutil.AddOutputFlag(cmd, &opts.out)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)

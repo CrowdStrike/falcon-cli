@@ -42,6 +42,15 @@ var _ = Describe("hosts", Label("hosts"), func() {
 		Expect(field(got, "device_id")).To(ConsistOf(ids))
 	})
 
+	It("prints the known host, then fails naming an unknown device ID", func(ctx SpecContext) {
+		list := falcon("hosts", "list", "--limit", "1").records(ctx)
+		needData(len(list), 1, "hosts")
+		id := str(list[0], "device_id")
+
+		res := falcon("hosts", "get", id, unknownDeviceID, "--output", "json").fails(ctx, "1 of 2 IDs did not match any host: "+unknownDeviceID)
+		Expect(field(mustRecords(res), "device_id")).To(Equal([]string{id}))
+	})
+
 	It("follows the --offset token without repeating a host", Label("pagination"), func(ctx SpecContext) {
 		res := falcon("hosts", "list", "--limit", "1", "--output", "json").ok(ctx)
 		first := mustRecords(res)

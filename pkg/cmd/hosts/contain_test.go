@@ -23,6 +23,7 @@ package hosts
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -32,6 +33,7 @@ import (
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
@@ -319,6 +321,15 @@ func TestConfirmActionRefusesWhenNonInteractive(t *testing.T) {
 	err := confirmAction(ios, containAction, 3)
 	if err == nil || !strings.Contains(err.Error(), "refusing to contain 3 hosts") || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("confirmAction() = %v, want a refusal that mentions --yes", err)
+	}
+}
+
+// TestAbortedIsCancel checks that declining the prompt is a cancellation,
+// which the CLI turns into its cancel exit code.
+func TestAbortedIsCancel(t *testing.T) {
+	t.Parallel()
+	if !errors.Is(errAborted, cmdutil.ErrCancel) {
+		t.Errorf("errAborted = %v, want it to match cmdutil.ErrCancel", errAborted)
 	}
 }
 

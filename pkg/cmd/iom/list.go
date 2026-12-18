@@ -22,7 +22,6 @@ package iom
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
@@ -82,7 +81,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
 func runList(ctx context.Context, opts *listOptions) error {
 	if !opts.All && opts.Limit > iom.MaxListLimit {
-		return fmt.Errorf("--limit %d exceeds the maximum of %d for iom list", opts.Limit, iom.MaxListLimit)
+		return cmdutil.FlagErrorf("--limit %d exceeds the maximum of %d for iom list", opts.Limit, iom.MaxListLimit)
 	}
 
 	client, err := opts.Factory.FalconClient()

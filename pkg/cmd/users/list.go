@@ -22,7 +22,6 @@ package users
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
@@ -85,7 +84,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
 func runList(ctx context.Context, opts *listOptions) error {
 	if opts.Limit < 1 || opts.Limit > users.MaxListLimit {
-		return fmt.Errorf("--limit must be between 1 and %d, got %d", users.MaxListLimit, opts.Limit)
+		return cmdutil.FlagErrorf("--limit must be between 1 and %d, got %d", users.MaxListLimit, opts.Limit)
 	}
 
 	client, err := opts.Factory.FalconClient()

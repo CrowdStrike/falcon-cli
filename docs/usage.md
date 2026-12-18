@@ -99,7 +99,8 @@ falcon hosts list --filter "platform_name:'Linux'" --limit 500
 falcon hosts list --filter "platform_name:'Linux'" --limit 500 --offset <token>
 ```
 
-`hosts get` reports device IDs that were not found on stderr.
+`hosts get` prints the hosts it found. If any device ID matched no host, it then
+fails (exit status `1`) with an error that names those IDs.
 
 ### Network containment
 
@@ -269,7 +270,9 @@ or `--output json`/`jsonl`, for the full stdout and stderr. `STATUS` is one of:
 | `queued` | The host is offline and the command was queued (`--queue-offline`) |
 | `error` | The command could not be run on the host, for example no session started |
 
-The command exits non-zero only when every host has status `error`.
+The command exits `0` only when every host is `complete` or `queued`. Otherwise it
+prints every host's result, then fails (exit status `1`) with a count of the hosts
+that did not complete.
 
 ### RTR audit log
 
@@ -302,8 +305,8 @@ put-files` shows the files that `put` copies to hosts. Both require the **Real T
 Response (Admin): Write** scope, even to read, because the API has no read-only
 scope for them.
 
-- Names can repeat, so `get` takes IDs. IDs that are not found are reported on
-  stderr.
+- Names can repeat, so `get` takes IDs. It prints what it found, then fails with
+  an error that names any IDs that matched nothing.
 - `list` returns every match, oldest first unless `--sort` is given (for example
   `name|asc`). It accepts `--filter` on fields such as `platform`, `name`,
   `created_by`, `sha256`, `size` and `created_timestamp`.
@@ -349,7 +352,8 @@ With `--all`:
 - `--offset` is not allowed.
 - The CLI fetches the full details for the matching IDs in batches of 100, with up to 4 requests at a time.
 - Client-side `--grep` and `--sort-by` apply to the combined results of every page.
-- The container security endpoints (`kubernetes clusters`, `kubernetes containers`, `kubernetes images`, `kubernetes detections`, `container-vulnerabilities list`) cannot page past 10,000 results. If more results match, the CLI prints the first 10,000 and a warning on stderr. Narrow `--filter` to see the rest.
+- The container security endpoints (`kubernetes clusters`, `kubernetes containers`, `kubernetes images`, `kubernetes detections`, `container-vulnerabilities list`) and `alerts list --query` cannot page past 10,000 results. If more results match, the CLI prints the first 10,000, then fails (exit status `1`) with an error that says the results are incomplete. Narrow `--filter` to see the rest.
+- `--max-results N` stops after `N` results and exits `0`, even when more match. Use it when you want only the first results, for example `--all --max-results 10000` for the first 10,000. It needs `--all`. It is available on the commands that stop at 10,000 and on `alerts list`.
 
 `--all` is available on these commands:
 
@@ -466,6 +470,28 @@ Each setting comes from the first of these that sets it: the flag (`--cloud`), t
 > **Note:** a profile inherits every setting it doesn't set, including the credentials and `member_cid`. If the global settings set `member_cid`, every profile acts on that child tenant unless it sets its own, or `member_cid: ""` to use the parent.
 
 `falcon auth config` saves the global settings. `falcon auth config <profile>` saves to that profile, where a setting left blank is removed so that the profile inherits it. Other sections and keys in the file are kept, and the file is written with mode 0600. An existing file keeps its format. With no config file yet, `auth config` creates `~/.falcon/config.yaml`, or another format with `--config-format json`, `toml` or `ini`. YAML files keep their comments; JSON, TOML and INI files are rewritten, so their comments are lost and their keys are sorted. Flags such as `--client-id` answer their prompt; environment variables are never saved.
+
+## Errors and Exit Codes
+
+A failing command prints one `Error: ...` message to stderr. A usage error also prints the command's usage after the message. The exit codes are:
+
+| Code | Meaning |
+|------|---------|
+| `0` | Success, including a list with no results |
+| `1` | The command failed: an API or network error, an unreadable config file, or a usage error such as an unknown flag or command, a missing or invalid argument, an invalid `--filter`, or a flag value out of range |
+| `2` | Cancelled: Ctrl-C, or no at a confirmation prompt |
+| `4` | Authentication failed: no credentials are configured, or the API refused the client ID and secret |
+
+When a command prints some of what you asked for but not all of it, it exits with `1` after printing what it has, and the error says what is missing:
+
+- `--all` stopped at an API's 10,000-result limit. `--max-results` stops early on purpose and exits `0`.
+- A `get` command was given IDs that match nothing (`hosts get`, `alerts get`, `rtr scripts get`, `rtr put-files get`).
+- `alerts update` changed fewer alerts than it was given IDs.
+- `rtr run` did not complete on every host, or `hosts contain` / `uncontain` did not change every host.
+
+A list with no results is not an error and exits `0`.
+
+Ctrl-C exits with `2` on Linux, macOS and Windows. It stops the request in progress; if the command has not stopped two seconds later, or you press Ctrl-C again, the CLI exits anyway. A Go panic also exits with `2`, after a stack trace.
 
 ## Examples
 

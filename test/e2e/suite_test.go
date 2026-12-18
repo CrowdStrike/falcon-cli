@@ -66,10 +66,7 @@ const asCLIEnv = "FALCON_E2E_AS_CLI"
 // one falcon command line and exits with its status the way main does.
 func TestMain(m *testing.M) {
 	if os.Getenv(asCLIEnv) == "1" {
-		if err := cli.Run(); err != nil {
-			os.Exit(1)
-		}
-		os.Exit(0)
+		os.Exit(cli.Run())
 	}
 	os.Exit(m.Run())
 }

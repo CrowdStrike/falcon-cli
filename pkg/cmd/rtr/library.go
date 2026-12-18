@@ -205,7 +205,8 @@ func newCmdLibraryGet(f *factory.Factory, kind libraryKind, example string) *cob
 	singular := strings.TrimSuffix(kind.noun, "s")
 
 	long := fmt.Sprintf(`
-		Get RTR %s by ID. IDs that are not found are reported on stderr.`, kind.noun)
+		Get RTR %s by ID. The command prints the %s it found. If any ID
+		matched nothing, it then fails and names those IDs.`, kind.noun, kind.noun)
 	if kind.noun == scriptsKind.noun {
 		long += `
 
@@ -268,10 +269,7 @@ func runLibraryGet(ctx context.Context, kind libraryKind, opts *libraryGetOption
 			missing = append(missing, id)
 		}
 	}
-	if len(missing) > 0 {
-		fmt.Fprintf(opts.Factory.IOStreams.ErrOut, "\nNot found: %s\n", strings.Join(missing, ", "))
-	}
-	return nil
+	return cmdutil.NotFound(missing, len(ids), strings.TrimSuffix(kind.noun, "s"))
 }
 
 var libraryTableDef = &output.TableDefinition{

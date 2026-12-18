@@ -23,9 +23,11 @@ package falcon
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/go-openapi/runtime"
+	"golang.org/x/oauth2"
 )
 
 // scopeRequirements maps gofalcon operation names to the Falcon API scopes they require.
@@ -137,6 +139,36 @@ var filterHints = map[string]string{
 		"privileged, running_as_root, allow_privilege_escalation, image_name",
 }
 
+// ErrUnauthorized is wrapped by the error HandleAPIError returns for an HTTP
+// 401, so callers can detect rejected credentials with errors.Is.
+var ErrUnauthorized = errors.New("authentication failed (HTTP 401)")
+
+// autodiscoverAuthFailed starts the error gofalcon's NewClient returns when
+// the token request it sends to find the cloud is refused. gofalcon formats
+// that error as a string, so there is no type to match.
+const autodiscoverAuthFailed = "Client authentication failed"
+
+// IsAuthError reports whether err means the API refused the client
+// credentials: an HTTP 401 from HandleAPIError, or a token request that was
+// refused. gofalcon reports a refused token request in one of two ways. When
+// it autodiscovers the cloud, NewClient fails with a plain error. With the
+// cloud or base URL set, the first API call fails with an
+// *oauth2.RetrieveError, which gofalcon also stops retrying for a 400, 401 or
+// 403.
+func IsAuthError(err error) bool {
+	if errors.Is(err, ErrUnauthorized) {
+		return true
+	}
+	var re *oauth2.RetrieveError
+	if errors.As(err, &re) && re.Response != nil {
+		switch re.Response.StatusCode {
+		case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+			return true
+		}
+	}
+	return err != nil && strings.HasPrefix(err.Error(), autodiscoverAuthFailed)
+}
+
 // StatusCode returns the HTTP status code carried by a gofalcon error.
 // gofalcon returns a generated typed response (e.g.
 // *cloud_security_detections.CspmEvaluationsIomQueriesForbidden) for status
@@ -169,10 +201,10 @@ func HandleAPIError(err error, operation string) error {
 
 	switch {
 	case code == 401:
-		return fmt.Errorf("%s: authentication failed (HTTP 401)\n"+
+		return fmt.Errorf("%s: %w\n"+
 			"  Check that FALCON_CLIENT_ID and FALCON_CLIENT_SECRET are correct.\n"+
 			"  For non-US-1 regions, set FALCON_BASE_URL (e.g. https://api.eu-1.crowdstrike.com).\n"+
-			"  Run 'falcon --help' to see all credential options", operation)
+			"  Run 'falcon --help' to see all credential options", operation, ErrUnauthorized)
 
 	case code == 403:
 		if scope, ok := scopeRequirements[operation]; ok {
