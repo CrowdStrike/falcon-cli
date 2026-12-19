@@ -138,6 +138,18 @@ var _ = Describe("auth and config", Label("auth"), func() {
 		falcon("hosts", "list", "--limit", "1").inHome(home).fails(ctx, "reading config file")
 	})
 
+	It("rejects an unknown credential_store only for commands that need credentials", func(ctx SpecContext) {
+		home := writeConfig("falcon:\n  client_id: id\n  credential_store: vault\n")
+		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home)).fails(ctx, `credential_store "vault"`)
+		noCreds(falcon("version").inHome(home)).ok(ctx)
+		// auth config can still fix it. With a new secret, a move to the
+		// file store doesn't read the keychain.
+		noCreds(falcon("auth", "config", "--client-secret", "s", "--credential-store", "file").inHome(home)).ok(ctx)
+		data, err := os.ReadFile(filepath.Join(home, ".falcon", "config.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(data)).NotTo(ContainSubstring("credential_store"))
+	})
+
 	It("reports each scope with doctor", Label("doctor"), func(ctx SpecContext) {
 		checks := falcon("doctor").records(ctx)
 		Expect(checks).NotTo(BeEmpty())

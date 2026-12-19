@@ -33,8 +33,10 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/root"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/keychain"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+	"github.com/zalando/go-keyring"
 )
 
 // seen records what a leaf command observed after initConfig ran.
@@ -335,10 +337,13 @@ func TestPersistentPreRunAuth(t *testing.T) {
 		{name: "version with a missing config file", args: []string{"version", "--config", "$MISSING"}},
 		{name: "completion with a broken file", args: []string{"completion", "zsh"}, file: broken},
 		{name: "help with a missing profile", args: []string{"help", "--profile", "nosuch"}},
+		{name: "version with a bad credential_store", args: []string{"version"}, file: "falcon:\n  client_id: id\n  credential_store: vault\n"},
+		{name: "bad credential_store", args: []string{"leaf"}, file: "falcon:\n  client_id: id\n  credential_store: vault\n", wantErr: `credential_store "vault"`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			keyring.MockInit()
 			home := isolateEnv(t)
 			if tt.file != "" {
 				writeFile(t, filepath.Join(home, ".falcon", "config.yaml"), tt.file)
@@ -369,6 +374,63 @@ func TestPersistentPreRunAuth(t *testing.T) {
 				if errOut != tt.wantOut {
 					t.Errorf("Execute(%v) wrote %q to stderr, want %q", args, errOut, tt.wantOut)
 				}
+			}
+		})
+	}
+}
+
+// TestPersistentPreRunKeychain runs the pre-run hook against a fake OS
+// keychain: a command that needs auth reads the secret from it, and one
+// that doesn't never touches it.
+func TestPersistentPreRunKeychain(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	const file = "falcon:\n  client_id: id\n  credential_store: keychain\n"
+	errLocked := errors.New("keychain is locked")
+
+	tests := []struct {
+		name     string
+		args     []string
+		stored   string // the secret in the keychain for "falcon"
+		mockErr  error
+		wantCode int // what execute would exit with; 0 means success
+		wantErr  string
+	}{
+		{name: "secret from the keychain", args: []string{"leaf"}, stored: "secret"},
+		{name: "no keychain entry", args: []string{"leaf"}, wantCode: exitAuth, wantErr: "no client secret in the OS keychain"},
+		{name: "locked keychain", args: []string{"leaf"}, mockErr: errLocked, wantCode: exitError, wantErr: "keychain is locked"},
+		{name: "version with a locked keychain", args: []string{"version"}, mockErr: errLocked},
+		{name: "help with a locked keychain", args: []string{"help"}, mockErr: errLocked},
+		{name: "flag secret skips the keychain", args: []string{"leaf", "--client-secret", "flag-secret"}, mockErr: errLocked},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			keyring.MockInit()
+			if tt.stored != "" {
+				if err := keyring.Set(keychain.Service, "falcon", tt.stored); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.mockErr != nil {
+				keyring.MockInitWithError(tt.mockErr)
+			}
+			home := isolateEnv(t)
+			writeFile(t, filepath.Join(home, ".falcon", "config.yaml"), file)
+
+			_, err := runHook(t, tt.args...)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Execute(%v) error = %v, want nil", tt.args, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Execute(%v) error = %v, want it to contain %q", tt.args, err, tt.wantErr)
+			}
+			if isAuth := errors.Is(err, keychain.ErrNotFound); isAuth != (tt.wantCode == exitAuth) {
+				t.Errorf("errors.Is(err, keychain.ErrNotFound) = %v, want exit code %d", isAuth, tt.wantCode)
 			}
 		})
 	}
@@ -479,6 +541,78 @@ func TestConfigLayout(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Errorf("resolved %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestConfigSecretPair checks that a profile inherits client_secret and
+// credential_store from falcon: together, or not at all.
+func TestConfigSecretPair(t *testing.T) {
+	const base = "falcon:\n  client_id: id\n  client_secret: base-secret\n"
+	const baseKeychain = "falcon:\n  client_id: id\n  credential_store: keychain\n"
+
+	type secret struct{ clientSecret, store, section string }
+	capture := func() secret {
+		cfg, err := config.NewConfig()
+		if err != nil {
+			return secret{store: "error: " + err.Error()}
+		}
+		return secret{cfg.ClientSecret, cfg.CredentialStore, cfg.SecretSection}
+	}
+
+	tests := []struct {
+		name string
+		file string
+		args []string
+		env  map[string]string
+		want secret
+	}{
+		{name: "falcon: in the file", file: base, want: secret{"base-secret", "", "falcon"}},
+		{name: "falcon: in the keychain", file: baseKeychain, want: secret{"", "keychain", "falcon"}},
+		{
+			name: "profile inherits a file secret", file: base + "eu:\n  cloud: eu-1\n",
+			args: []string{"--profile", "eu"}, want: secret{"base-secret", "", "falcon"},
+		},
+		{
+			name: "profile inherits the keychain", file: baseKeychain + "eu:\n  cloud: eu-1\n",
+			args: []string{"--profile", "eu"}, want: secret{"", "keychain", "falcon"},
+		},
+		{
+			name: "profile keychain hides the global file secret", file: base + "eu:\n  credential_store: keychain\n",
+			args: []string{"--profile", "eu"}, want: secret{"", "keychain", "eu"},
+		},
+		{
+			name: "profile file secret hides the global keychain", file: baseKeychain + "eu:\n  client_secret: eu-secret\n",
+			args: []string{"--profile", "eu"}, want: secret{"eu-secret", "", "eu"},
+		},
+		{
+			name: "profile name in any case", file: base + "EU:\n  credential_store: Keychain\n",
+			args: []string{"--profile", "Eu"}, want: secret{"", "keychain", "eu"},
+		},
+		{
+			name: "env secret with a keychain store", file: baseKeychain,
+			env: map[string]string{"FALCON_CLIENT_SECRET": "env-secret"}, want: secret{"env-secret", "keychain", "falcon"},
+		},
+		{
+			name: "unknown store", file: "falcon:\n  credential_store: vault\n",
+			want: secret{store: `error: credential_store "vault" in section "falcon": use keychain or file`},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := isolateEnv(t)
+			writeFile(t, filepath.Join(home, ".falcon", "config.yaml"), tt.file)
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			got, err := runLeaf(t, capture, tt.args...)
+			if err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})
 	}

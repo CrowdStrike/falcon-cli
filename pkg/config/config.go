@@ -25,7 +25,9 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/crowdstrike/falcon-cli/internal/version"
@@ -57,6 +59,45 @@ type Config struct {
 	// PageSize is the number of results list commands return per page when
 	// --limit is not set. 0 means DefaultPageSize.
 	PageSize int64 `yaml:"page_size,omitempty"`
+	// CredentialStore is where the client secret is kept when no flag, env
+	// var or client_secret in the file sets it: CredentialStoreKeychain, or
+	// "" or CredentialStoreFile for the config file.
+	CredentialStore string `yaml:"credential_store,omitempty"`
+	// SecretSection is the config section that holds the client secret, and
+	// so the OS keychain account it is stored under. See SecretSection.
+	SecretSection string `yaml:"-"`
+}
+
+// The values of the credential_store setting.
+const (
+	CredentialStoreFile     = "file"
+	CredentialStoreKeychain = "keychain"
+)
+
+// secretKeys are the settings a profile inherits from the falcon section as
+// a pair: a profile that sets either one inherits neither, so a profile's
+// own credential_store or client_secret never mixes with the global ones.
+var secretKeys = []string{"client_secret", "credential_store"}
+
+// IsSecretKey reports whether key is client_secret or credential_store.
+func IsSecretKey(key string) bool {
+	return slices.Contains(secretKeys, strings.ToLower(key))
+}
+
+// SecretSection returns the section of the config file that holds the
+// client secret of profile: profile itself when it sets client_secret or
+// credential_store, else the falcon section it inherits them from.
+func SecretSection(v *viper.Viper, profile string) string {
+	profile = strings.ToLower(profile)
+	if profile == "" || profile == BaseSection {
+		return BaseSection
+	}
+	for _, key := range secretKeys {
+		if v.InConfig(profile + "." + key) {
+			return profile
+		}
+	}
+	return BaseSection
 }
 
 // DefaultPageSize is the page size of list commands when neither --limit,
@@ -120,6 +161,17 @@ func NewConfig() (Config, error) {
 	c.MemberCID = getViperKey("member_cid", profile)
 	c.Cloud = getViperKey("cloud", profile)
 	c.BaseURL = getViperKey("base_url", profile)
+
+	c.SecretSection = SecretSection(viper.GetViper(), profile)
+	if profile != "" {
+		c.CredentialStore = strings.ToLower(viper.GetViper().GetString(profile + ".credential_store"))
+	}
+	switch c.CredentialStore {
+	case "", CredentialStoreFile, CredentialStoreKeychain:
+	default:
+		return *c, fmt.Errorf("credential_store %q in section %q: use %s or %s",
+			c.CredentialStore, c.SecretSection, CredentialStoreKeychain, CredentialStoreFile)
+	}
 
 	return *c, nil
 }

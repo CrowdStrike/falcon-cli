@@ -44,7 +44,6 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/suppression"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/users"
 	versionCmd "github.com/crowdstrike/falcon-cli/pkg/cmd/version"
-	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
 	"github.com/crowdstrike/falcon-cli/pkg/utils"
@@ -68,8 +67,7 @@ const (
 )
 
 type Options struct {
-	IO     *iostreams.IOStreams
-	Config config.Config
+	IO *iostreams.IOStreams
 }
 
 // NewCmdRoot represents the base command when called without any subcommands.
@@ -79,17 +77,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 		Short: shortDesc,
 		Long:  longDesc,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			opts := &Options{
-				IO: f.IOStreams,
-			}
-
-			cfg, err := f.Config()
-			if err != nil {
-				return err
-			}
-			opts.Config = cfg
-
-			return runRoot(cmd, opts)
+			return runRoot(cmd, &Options{IO: f.IOStreams})
 		},
 	}
 

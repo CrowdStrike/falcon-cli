@@ -428,7 +428,7 @@ Or pass them directly:
 falcon auth config --client-id <YOUR_CLIENT_ID> --client-secret <YOUR_CLIENT_SECRET>
 ```
 
-Credentials are stored in `~/.falcon/config.yaml`. You can also use environment variables:
+Credentials are stored in `~/.falcon/config.yaml`, and the client secret can be kept in the OS keychain instead (see [Client secret in the OS keychain](#client-secret-in-the-os-keychain)). You can also use environment variables:
 
 ```bash
 export FALCON_CLIENT_ID=<YOUR_CLIENT_ID>
@@ -449,7 +449,7 @@ prod-eu:                     # optional
   cloud: eu-1
 ```
 
-The settings are `client_id`, `client_secret`, `cid`, `member_cid`, `cloud`, `base_url` and `page_size`.
+The settings are `client_id`, `client_secret`, `credential_store`, `cid`, `member_cid`, `cloud`, `base_url` and `page_size`.
 
 The file can also be JSON, TOML or INI, chosen by its extension. Without `--config`, the CLI uses the first of `config.yaml`, `config.yml`, `config.json`, `config.toml`, `config.ini` and `config` (read as YAML) in `~/.falcon`. The same settings in INI:
 
@@ -471,6 +471,30 @@ Each setting comes from the first of these that sets it: the flag (`--cloud`), t
 
 `falcon auth config` saves the global settings. `falcon auth config <profile>` saves to that profile, where a setting left blank is removed so that the profile inherits it. Other sections and keys in the file are kept, and the file is written with mode 0600. An existing file keeps its format. With no config file yet, `auth config` creates `~/.falcon/config.yaml`, or another format with `--config-format json`, `toml` or `ini`. YAML files keep their comments; JSON, TOML and INI files are rewritten, so their comments are lost and their keys are sorted. Flags such as `--client-id` answer their prompt; environment variables are never saved.
 
+### Client secret in the OS keychain
+
+By default the client secret is saved in the config file. To keep it in the OS keychain instead (the macOS Keychain, the Windows Credential Manager, or the Linux Secret Service, such as GNOME Keyring or KWallet), choose `keychain` when `auth config` asks where to store the client secret, or pass `--credential-store keychain`:
+
+```bash
+falcon auth config --client-id <YOUR_CLIENT_ID> --client-secret <YOUR_CLIENT_SECRET> --credential-store keychain
+```
+
+The config file then no longer holds the secret. Instead, `credential_store: keychain` tells the CLI to read it from the keychain:
+
+```yaml
+falcon:
+  client_id: <CLIENT_ID>
+  credential_store: keychain
+```
+
+The secret is stored under the service `falcon-cli`, with the section name as the account: `falcon` for the global settings, or the profile name in lower case. When a command needs the secret and no `--client-secret`, `FALCON_CLIENT_SECRET` or `client_secret` sets one, it reads the keychain. If the entry is missing, the command fails with exit code `4`. A call to the keychain that hasn't answered within 60 seconds fails, so a keychain that waits for an unlock prompt can't hang the CLI. Commands that don't need credentials, such as `version` and `auth config`, never read it.
+
+A profile inherits `client_secret` and `credential_store` from the global settings together: a profile that sets either one inherits neither. So a profile can keep its secret in the keychain while the global one is in the file, or the other way around. To make a profile use the global secret again, run `falcon auth config <profile>` and leave the secret blank; that also deletes the profile's keychain entry.
+
+Without a terminal and without `--credential-store`, `auth config` keeps the store a section already uses. To move an existing secret, change the store without giving a secret: `falcon auth config --credential-store keychain` moves the global secret from the file to the keychain, and `--credential-store file` moves it back. If the keychain can't be used (for example, on a Linux host without a Secret Service), `auth config` fails and the file is not changed.
+
+> **Note:** on macOS the CLI reaches the Keychain through `/usr/bin/security`, so the Keychain item trusts that tool, not `falcon`. Any program that runs as your user can read the secret without a prompt. The keychain keeps the secret out of the config file, its backups and screen shares, but it does not hide it from other programs you run.
+
 ## Errors and Exit Codes
 
 A failing command prints one `Error: ...` message to stderr. A usage error also prints the command's usage after the message. The exit codes are:
@@ -480,7 +504,7 @@ A failing command prints one `Error: ...` message to stderr. A usage error also 
 | `0` | Success, including a list with no results |
 | `1` | The command failed: an API or network error, an unreadable config file, or a usage error such as an unknown flag or command, a missing or invalid argument, an invalid `--filter`, or a flag value out of range |
 | `2` | Cancelled: Ctrl-C, or no at a confirmation prompt |
-| `4` | Authentication failed: no credentials are configured, or the API refused the client ID and secret |
+| `4` | Authentication failed: no credentials are configured, the OS keychain has no secret for a section with `credential_store: keychain`, or the API refused the client ID and secret |
 
 When a command prints some of what you asked for but not all of it, it exits with `1` after printing what it has, and the error says what is missing:
 
