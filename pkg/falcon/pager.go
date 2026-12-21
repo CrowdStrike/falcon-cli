@@ -112,6 +112,9 @@ func ClampLimit(limit, maxLimit int64) int64 {
 // API has more results. Any other error stops paging and is returned unwrapped, with
 // no results, so callers can pass it to HandleAPIError. With req.All the
 // result is never nil on success.
+//
+// PageOffset serves the --offset, --limit (page size) and --max-results flags.
+// A command whose --limit is the number of results uses WalkOffset.
 func PageOffset[T any](ctx context.Context, req PageRequest, fetch OffsetPageFunc[T]) ([]T, error) {
 	if !req.All {
 		items, _, err := fetch(ctx, req.Offset, req.Limit)
@@ -158,7 +161,8 @@ func PageOffset[T any](ctx context.Context, req PageRequest, fetch OffsetPageFun
 // PageToken returns every page of a token-paged API, in API order, using
 // limit as the page size. Paging stops when the API returns no next token or
 // an empty page. The first error stops paging and is returned unwrapped. On
-// success the result is never nil.
+// success the result is never nil. A command whose --limit is the number of
+// results uses WalkToken.
 func PageToken[T any](ctx context.Context, limit int64, fetch TokenPageFunc[T]) ([]T, error) {
 	all := []T{}
 	for token := ""; ; {
@@ -172,6 +176,124 @@ func PageToken[T any](ctx context.Context, limit int64, fetch TokenPageFunc[T]) 
 		all = append(all, items...)
 		if next == "" || len(items) == 0 {
 			return all, nil
+		}
+		token = next
+	}
+}
+
+// WalkRequest describes a walk through the pages of a list API for a command
+// that pages for the user: it asks for a number of results, not for a page.
+type WalkRequest struct {
+	// Want is the number of results to return, or 0 for every result.
+	Want int64
+	// MaxPage is the largest page the API returns. Each request asks for
+	// MaxPage results, or for the results still needed when that is fewer.
+	MaxPage int64
+	// MaxDepth, when positive, is the deepest offset+limit an offset-paged
+	// API accepts. WalkOffset never asks past it; see ErrMaxOffset.
+	MaxDepth int64
+	// OnPage, when not nil, is called after every page with the number of
+	// results fetched so far and the total the API reported. An error from
+	// it stops the walk at once and is returned unchanged.
+	OnPage func(fetched, total int64) error
+}
+
+// TokenWalkFunc fetches up to limit results after the given page token; the
+// first page has an empty token. It returns the results, the token for the
+// next page (empty on the last page) and the total number of matches the API
+// reports, or 0 when it reports none.
+type TokenWalkFunc[T any] func(ctx context.Context, token string, limit int64) (items []T, next string, total int64, err error)
+
+// pageLimit returns the page size for the next request of req once got
+// results have been fetched.
+func (req WalkRequest) pageLimit(got int64) int64 {
+	limit := req.MaxPage
+	if req.Want > 0 && (limit <= 0 || limit > req.Want-got) {
+		limit = req.Want - got
+	}
+	return limit
+}
+
+// page reports a page that brings the walk to got results, of about total,
+// to req.OnPage, and reports whether the walk has enough results.
+func (req WalkRequest) page(got, total int64) (enough bool, err error) {
+	if req.OnPage != nil {
+		if err := req.OnPage(got, total); err != nil {
+			return false, err
+		}
+	}
+	return req.Want > 0 && got >= req.Want, nil
+}
+
+// WalkOffset fetches the results of an offset-paged API from offset 0, in API
+// order, and returns them with the total the API reported last.
+//
+// The walk stops once it has req.Want results, on an empty page, once the
+// offset reaches the total, or, when the API reports no total, after a page
+// shorter than the page size. With req.MaxDepth set and more results left, it
+// stops before going past that depth and returns the results so far with an
+// error wrapping ErrMaxOffset. An error from fetch or req.OnPage, or the end
+// of ctx, stops the walk and is returned unchanged, with no results. On
+// success the result is never nil.
+func WalkOffset[T any](ctx context.Context, req WalkRequest, fetch OffsetPageFunc[T]) ([]T, int64, error) {
+	all := []T{}
+	var total int64
+	for offset := int64(0); ; {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		limit := req.pageLimit(int64(len(all)))
+		if req.MaxDepth > 0 {
+			if offset >= req.MaxDepth {
+				return all, total, fmt.Errorf("%w (%d)", ErrMaxOffset, req.MaxDepth)
+			}
+			limit = min(limit, req.MaxDepth-offset)
+		}
+		items, t, err := fetch(ctx, offset, limit)
+		if err != nil {
+			return nil, 0, err
+		}
+		all = append(all, items...)
+		offset += int64(len(items))
+		total = t
+		enough, err := req.page(int64(len(all)), total)
+		if err != nil {
+			return nil, 0, err
+		}
+		switch {
+		case enough, len(items) == 0:
+			return all, total, nil
+		case total > 0 && offset >= total:
+			return all, total, nil
+		case total <= 0 && limit > 0 && int64(len(items)) < limit:
+			return all, total, nil
+		}
+	}
+}
+
+// WalkToken fetches the results of a token-paged API, in API order, and
+// returns them with the total the API reported last. The walk stops once it
+// has req.Want results, when the API returns no next token, or on an empty
+// page. req.MaxDepth does not apply. An error from fetch or req.OnPage, or the
+// end of ctx, stops the walk and is returned unchanged, with no results. On
+// success the result is never nil.
+func WalkToken[T any](ctx context.Context, req WalkRequest, fetch TokenWalkFunc[T]) ([]T, int64, error) {
+	all := []T{}
+	for token := ""; ; {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+		items, next, total, err := fetch(ctx, token, req.pageLimit(int64(len(all))))
+		if err != nil {
+			return nil, 0, err
+		}
+		all = append(all, items...)
+		enough, err := req.page(int64(len(all)), total)
+		if err != nil {
+			return nil, 0, err
+		}
+		if enough || next == "" || len(items) == 0 {
+			return all, total, nil
 		}
 		token = next
 	}

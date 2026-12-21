@@ -539,3 +539,225 @@ func TestMetaTotal(t *testing.T) {
 		}
 	}
 }
+
+// walkAPI serves n numbered items, by offset or by token, with the total.
+// With stickyToken it returns a next token even after the last item, as some
+// APIs do, so only an empty page ends the walk.
+type walkAPI struct {
+	n           int64
+	reportTotal bool
+	stickyToken bool
+	failAt      int // number of the request that fails, from 1; 0 for none
+
+	limits []int64
+	starts []string
+}
+
+func (f *walkAPI) page(start, limit int64) ([]int64, int64, error) {
+	f.limits = append(f.limits, limit)
+	if len(f.limits) == f.failAt {
+		return nil, 0, errBoom
+	}
+	items := seq(start, min(f.n, start+limit))
+	var total int64
+	if f.reportTotal {
+		total = f.n
+	}
+	return items, total, nil
+}
+
+func (f *walkAPI) offset(_ context.Context, offset, limit int64) ([]int64, int64, error) {
+	f.starts = append(f.starts, strconv.FormatInt(offset, 10))
+	return f.page(offset, limit)
+}
+
+func (f *walkAPI) token(_ context.Context, token string, limit int64) ([]int64, string, int64, error) {
+	f.starts = append(f.starts, token)
+	var start int64
+	if token != "" {
+		start, _ = strconv.ParseInt(token[1:], 10, 64)
+	}
+	items, total, err := f.page(start, limit)
+	next := ""
+	if end := start + int64(len(items)); end < f.n || (f.stickyToken && len(items) > 0) {
+		next = fmt.Sprintf("t%d", end)
+	}
+	return items, next, total, err
+}
+
+func TestWalkOffset(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		api        walkAPI
+		req        WalkRequest
+		wantItems  int64
+		wantLimits []int64
+		wantErr    error
+	}{
+		{name: "want over one page asks only for the rest", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 2500, MaxPage: 1000}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}},
+		{name: "want under one page is one small request", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 5, MaxPage: 1000}, wantItems: 5, wantLimits: []int64{5}},
+		{name: "want of zero walks every page", api: walkAPI{n: 2100, reportTotal: true}, req: WalkRequest{MaxPage: 1000}, wantItems: 2100, wantLimits: []int64{1000, 1000, 1000}},
+		{name: "offset at the total needs no extra request", api: walkAPI{n: 2000, reportTotal: true}, req: WalkRequest{MaxPage: 1000}, wantItems: 2000, wantLimits: []int64{1000, 1000}},
+		{name: "want over the total stops at the total", api: walkAPI{n: 1200, reportTotal: true}, req: WalkRequest{Want: 5000, MaxPage: 1000}, wantItems: 1200, wantLimits: []int64{1000, 1000}},
+		{name: "empty page", api: walkAPI{n: 0, reportTotal: true}, req: WalkRequest{MaxPage: 1000}, wantItems: 0, wantLimits: []int64{1000}},
+		{name: "no total ends on a short page", api: walkAPI{n: 1500}, req: WalkRequest{MaxPage: 1000}, wantItems: 1500, wantLimits: []int64{1000, 1000}},
+		{name: "no total ends on an empty page", api: walkAPI{n: 2000}, req: WalkRequest{MaxPage: 1000}, wantItems: 2000, wantLimits: []int64{1000, 1000, 1000}},
+		{name: "depth stops the walk and reports it", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantErr: ErrMaxOffset},
+		{name: "want over the depth stops at the depth", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 4000, MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantErr: ErrMaxOffset},
+		{name: "want at the depth is not a stop", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 2500, MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}},
+		{name: "total under the depth is not a stop", api: walkAPI{n: 1500, reportTotal: true}, req: WalkRequest{MaxPage: 1000, MaxDepth: 2500}, wantItems: 1500, wantLimits: []int64{1000, 1000}},
+		{name: "api error", api: walkAPI{n: 50000, reportTotal: true, failAt: 2}, req: WalkRequest{MaxPage: 1000}, wantLimits: []int64{1000, 1000}, wantErr: errBoom},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			api := tt.api
+			got, total, err := WalkOffset(context.Background(), tt.req, api.offset)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if errors.Is(tt.wantErr, errBoom) {
+				if err != errBoom || got != nil { //nolint:errorlint // the API error must come back unwrapped
+					t.Errorf("WalkOffset() = %v, %v; want nil and the API error unwrapped", got, err)
+				}
+			} else if got == nil || !slices.Equal(got, seq(0, tt.wantItems)) {
+				t.Errorf("items = %d, want %d in order and non-nil", len(got), tt.wantItems)
+			}
+			if tt.wantErr == nil && tt.api.reportTotal && total != tt.api.n {
+				t.Errorf("total = %d, want %d", total, tt.api.n)
+			}
+			if !slices.Equal(api.limits, tt.wantLimits) {
+				t.Errorf("request limits = %v, want %v", api.limits, tt.wantLimits)
+			}
+		})
+	}
+}
+
+func TestWalkToken(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		api        walkAPI
+		req        WalkRequest
+		wantItems  int64
+		wantLimits []int64
+		wantTokens []string
+		wantErr    error
+	}{
+		{name: "want over one page asks only for the rest", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 2500, MaxPage: 1000}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantTokens: []string{"", "t1000", "t2000"}},
+		{name: "stops at want while the API has more", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 1000, MaxPage: 1000}, wantItems: 1000, wantLimits: []int64{1000}, wantTokens: []string{""}},
+		{name: "want of zero walks every page", api: walkAPI{n: 2100, reportTotal: true}, req: WalkRequest{MaxPage: 1000}, wantItems: 2100, wantLimits: []int64{1000, 1000, 1000}, wantTokens: []string{"", "t1000", "t2000"}},
+		{name: "no next token ends the walk", api: walkAPI{n: 1500, reportTotal: true}, req: WalkRequest{Want: 5000, MaxPage: 1000}, wantItems: 1500, wantLimits: []int64{1000, 1000}, wantTokens: []string{"", "t1000"}},
+		{name: "empty page ends the walk", api: walkAPI{n: 2000, reportTotal: true, stickyToken: true}, req: WalkRequest{MaxPage: 1000}, wantItems: 2000, wantLimits: []int64{1000, 1000, 1000}, wantTokens: []string{"", "t1000", "t2000"}},
+		{name: "empty result", api: walkAPI{n: 0}, req: WalkRequest{MaxPage: 1000}, wantItems: 0, wantLimits: []int64{1000}, wantTokens: []string{""}},
+		{name: "depth does not apply", api: walkAPI{n: 3000, reportTotal: true}, req: WalkRequest{MaxPage: 1000, MaxDepth: 1500}, wantItems: 3000, wantLimits: []int64{1000, 1000, 1000}, wantTokens: []string{"", "t1000", "t2000"}},
+		{name: "api error", api: walkAPI{n: 50000, failAt: 2}, req: WalkRequest{MaxPage: 1000}, wantLimits: []int64{1000, 1000}, wantTokens: []string{"", "t1000"}, wantErr: errBoom},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			api := tt.api
+			got, total, err := WalkToken(context.Background(), tt.req, api.token)
+			if err != tt.wantErr { //nolint:errorlint // the API error must come back unwrapped
+				t.Fatalf("err = %v, want %v", err, tt.wantErr)
+			}
+			if tt.wantErr != nil {
+				if got != nil {
+					t.Errorf("items = %v, want nil on error", got)
+				}
+			} else if got == nil || !slices.Equal(got, seq(0, tt.wantItems)) {
+				t.Errorf("items = %d, want %d in order and non-nil", len(got), tt.wantItems)
+			}
+			if tt.wantErr == nil && tt.api.reportTotal && total != tt.api.n {
+				t.Errorf("total = %d, want %d", total, tt.api.n)
+			}
+			if !slices.Equal(api.limits, tt.wantLimits) {
+				t.Errorf("request limits = %v, want %v", api.limits, tt.wantLimits)
+			}
+			if !slices.Equal(api.starts, tt.wantTokens) {
+				t.Errorf("tokens = %q, want %q", api.starts, tt.wantTokens)
+			}
+		})
+	}
+}
+
+// walkers runs the same test on WalkOffset and WalkToken.
+var walkers = map[string]func(ctx context.Context, req WalkRequest, api *walkAPI) ([]int64, int64, error){
+	"offset": func(ctx context.Context, req WalkRequest, api *walkAPI) ([]int64, int64, error) {
+		return WalkOffset(ctx, req, api.offset)
+	},
+	"token": func(ctx context.Context, req WalkRequest, api *walkAPI) ([]int64, int64, error) {
+		return WalkToken(ctx, req, api.token)
+	},
+}
+
+func TestWalk_OnPage(t *testing.T) {
+	t.Parallel()
+	for name, walk := range walkers {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := &walkAPI{n: 50000, reportTotal: true}
+			var progress []string
+			_, _, err := walk(context.Background(), WalkRequest{Want: 2500, MaxPage: 1000, OnPage: func(fetched, total int64) error {
+				progress = append(progress, fmt.Sprintf("%d/%d", fetched, total))
+				return nil
+			}}, api)
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if want := []string{"1000/50000", "2000/50000", "2500/50000"}; !slices.Equal(progress, want) {
+				t.Errorf("progress = %v, want %v", progress, want)
+			}
+		})
+	}
+}
+
+func TestWalk_OnPageErrorStopsAfterTheFirstRequest(t *testing.T) {
+	t.Parallel()
+	stop := errors.New("stop")
+	for name, walk := range walkers {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := &walkAPI{n: 50000, reportTotal: true}
+			got, _, err := walk(context.Background(), WalkRequest{MaxPage: 1000, MaxDepth: 10000, OnPage: func(int64, int64) error { return stop }}, api)
+			if err != stop || got != nil { //nolint:errorlint // the onPage error must come back unchanged
+				t.Fatalf("walk = %v, %v; want nil and the onPage error unchanged", got, err)
+			}
+			if len(api.limits) != 1 {
+				t.Errorf("requests = %d, want 1", len(api.limits))
+			}
+		})
+	}
+}
+
+func TestWalk_CancelledContext(t *testing.T) {
+	t.Parallel()
+	for name, walk := range walkers {
+		t.Run(name+"/before the first request", func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			api := &walkAPI{n: 50000, reportTotal: true}
+			got, _, err := walk(ctx, WalkRequest{MaxPage: 1000}, api)
+			if !errors.Is(err, context.Canceled) || got != nil {
+				t.Fatalf("walk = %v, %v; want nil, context.Canceled", got, err)
+			}
+			if len(api.limits) != 0 {
+				t.Errorf("requests = %d, want 0", len(api.limits))
+			}
+		})
+		t.Run(name+"/between requests", func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(context.Background())
+			api := &walkAPI{n: 50000, reportTotal: true}
+			got, _, err := walk(ctx, WalkRequest{MaxPage: 1000, OnPage: func(int64, int64) error { cancel(); return nil }}, api)
+			if !errors.Is(err, context.Canceled) || got != nil {
+				t.Fatalf("walk = %v, %v; want nil, context.Canceled", got, err)
+			}
+			if len(api.limits) != 1 {
+				t.Errorf("requests = %d, want 1", len(api.limits))
+			}
+		})
+	}
+}

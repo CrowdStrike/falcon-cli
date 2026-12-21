@@ -92,43 +92,39 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		want = 0
 	}
 
-	res := ListResult{Devices: []*models.DeviceapiDeviceSwagger{}}
-	for offset := ""; ; {
-		if err := ctx.Err(); err != nil {
-			return ListResult{}, err
-		}
-		pageLimit := MaxListLimit
-		if want > 0 {
-			pageLimit = min(pageLimit, want-int64(len(res.Devices)))
-		}
+	devices, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxListLimit, OnPage: onPage}, combinedPage(c, p.Filter, p.Sort, p.Fields))
+	if err != nil {
+		return ListResult{}, err
+	}
+	return ListResult{Devices: devices, Total: total}, nil
+}
+
+// combinedPage returns a falcon.TokenWalkFunc that fetches one page of
+// GET /devices/combined/devices/v1. Empty filter, sort and fields are left
+// out of the request. The total it returns stays at the last one reported.
+func combinedPage(c *client.CrowdStrikeAPISpecification, filter, sort, fields string) falcon.TokenWalkFunc[*models.DeviceapiDeviceSwagger] {
+	var total int64
+	return func(ctx context.Context, token string, limit int64) ([]*models.DeviceapiDeviceSwagger, string, int64, error) {
 		params := hostsapi.NewCombinedDevicesByFilterParams().WithContext(ctx)
-		params.Limit = &pageLimit
-		params.Filter = falcon.StringPtr(p.Filter)
-		params.Sort = falcon.StringPtr(p.Sort)
-		params.Offset = falcon.StringPtr(offset)
-		params.Fields = falcon.StringPtr(p.Fields)
+		params.Limit = &limit
+		params.Filter = falcon.StringPtr(filter)
+		params.Sort = falcon.StringPtr(sort)
+		params.Offset = falcon.StringPtr(token)
+		params.Fields = falcon.StringPtr(fields)
 
 		resp, err := c.Hosts.CombinedDevicesByFilter(params)
 		if err != nil {
-			return ListResult{}, falcon.HandleAPIError(err, "CombinedDevicesByFilter")
+			return nil, "", 0, falcon.HandleAPIError(err, "CombinedDevicesByFilter")
 		}
 		if resp.Payload == nil {
-			return res, nil
+			return nil, "", total, nil
 		}
-		res.Devices = append(res.Devices, resp.Payload.Resources...)
-		offset = ""
+		var next string
 		if meta := resp.Payload.Meta; meta != nil && meta.Pagination != nil {
-			offset = meta.Pagination.Next
-			res.Total = falcon.Deref(meta.Pagination.Total)
+			next = meta.Pagination.Next
+			total = falcon.Deref(meta.Pagination.Total)
 		}
-		if onPage != nil {
-			if err := onPage(int64(len(res.Devices)), res.Total); err != nil {
-				return ListResult{}, err
-			}
-		}
-		if offset == "" || len(resp.Payload.Resources) == 0 || (want > 0 && int64(len(res.Devices)) >= want) {
-			return res, nil
-		}
+		return resp.Payload.Resources, next, total, nil
 	}
 }
 
@@ -191,26 +187,8 @@ func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []strin
 // ListAll returns every host matching filter, paging with the largest page
 // size the endpoint allows. The result is never nil on success.
 func ListAll(ctx context.Context, c *client.CrowdStrikeAPISpecification, filter string) ([]*models.DeviceapiDeviceSwagger, error) {
-	devices, err := falcon.PageToken(ctx, MaxListLimit, func(ctx context.Context, token string, limit int64) ([]*models.DeviceapiDeviceSwagger, string, error) {
-		params := hostsapi.NewCombinedDevicesByFilterParams().WithContext(ctx)
-		params.Filter = falcon.StringPtr(filter)
-		params.Limit = &limit
-		params.Offset = falcon.StringPtr(token)
-
-		resp, err := c.Hosts.CombinedDevicesByFilter(params)
-		if err != nil || resp.Payload == nil {
-			return nil, "", err
-		}
-		var next string
-		if meta := resp.Payload.Meta; meta != nil && meta.Pagination != nil {
-			next = meta.Pagination.Next
-		}
-		return resp.Payload.Resources, next, nil
-	})
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "CombinedDevicesByFilter")
-	}
-	return devices, nil
+	devices, _, err := falcon.WalkToken(ctx, falcon.WalkRequest{MaxPage: MaxListLimit}, combinedPage(c, filter, "", ""))
+	return devices, err
 }
 
 // PerformAction runs action (ActionContain or ActionLiftContainment) on up to

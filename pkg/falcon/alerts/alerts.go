@@ -97,51 +97,42 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 	}
 
 	filter := visibleFilter(p.Filter, p.IncludeHidden)
-	res := &ListResult{Alerts: []*models.DetectsAlert{}}
-	for after := ""; ; {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		pageLimit := MaxPageSize
-		if want > 0 {
-			pageLimit = min(pageLimit, want-int64(len(res.Alerts)))
-		}
-		params := alerts.NewPostCombinedAlertsV1Params().WithContext(ctx).WithBody(&models.DetectsapiPostCombinedAlertsV1RequestSwagger{
-			Filter: filter,
-			Sort:   p.Sort,
-			Limit:  int32(pageLimit), //nolint:gosec // bounded by MaxPageSize
-			After:  after,
-		})
-		resp, err := c.Alerts.PostCombinedAlertsV1(params)
-		if err != nil {
-			return nil, falcon.HandleAPIError(err, "PostCombinedAlertsV1")
-		}
-		if resp.Payload == nil {
-			return res, nil
-		}
-		res.Alerts = append(res.Alerts, resp.Payload.Resources...)
-		after = ""
-		if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
-			after = m.Pagination.After
-			res.Total = int64(falcon.Deref(m.Pagination.Total))
-		}
-		if onPage != nil {
-			if err := onPage(int64(len(res.Alerts)), res.Total); err != nil {
-				return nil, err
+	// last is the total the API reported last, for a page with no payload.
+	var last int64
+	found, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxPageSize, OnPage: onPage},
+		func(ctx context.Context, after string, limit int64) ([]*models.DetectsAlert, string, int64, error) {
+			params := alerts.NewPostCombinedAlertsV1Params().WithContext(ctx).WithBody(&models.DetectsapiPostCombinedAlertsV1RequestSwagger{
+				Filter: filter,
+				Sort:   p.Sort,
+				Limit:  int32(limit), //nolint:gosec // bounded by MaxPageSize
+				After:  after,
+			})
+			resp, err := c.Alerts.PostCombinedAlertsV1(params)
+			if err != nil {
+				return nil, "", 0, falcon.HandleAPIError(err, "PostCombinedAlertsV1")
 			}
-		}
-		if after == "" || len(resp.Payload.Resources) == 0 || (want > 0 && int64(len(res.Alerts)) >= want) {
-			return res, nil
-		}
+			if resp.Payload == nil {
+				return nil, "", last, nil
+			}
+			var next string
+			if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
+				next = m.Pagination.After
+				last = int64(falcon.Deref(m.Pagination.Total))
+			}
+			return resp.Payload.Resources, next, last, nil
+		})
+	if err != nil {
+		return nil, err
 	}
+	return &ListResult{Alerts: found, Total: total}, nil
 }
 
 // listByQuery serves free-text search: it pages IDs from the query endpoint
 // by offset, then fetches the alerts in batches. want is the number of alerts
 // to return, or 0 for every match.
 func listByQuery(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, want int64, onPage func(fetched, total int64) error) (*ListResult, error) {
-	var total int64
-	queryPage := func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxPageSize, MaxDepth: MaxQueryWindow, OnPage: onPage}
+	ids, total, pageErr := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		params := alerts.NewQueryV2Params().WithContext(ctx).
 			WithQ(&p.Query).
 			WithFilter(falcon.StringPtr(p.Filter)).
@@ -150,49 +141,23 @@ func listByQuery(ctx context.Context, c *client.CrowdStrikeAPISpecification, p L
 			WithLimit(&limit).
 			WithOffset(&offset)
 		resp, err := c.Alerts.QueryV2(params)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "QueryV2")
 		}
-		total = falcon.MetaTotal(resp.Payload.Meta)
-		if onPage != nil {
-			if err := onPage(offset+int64(len(resp.Payload.Resources)), total); err != nil {
-				return nil, 0, &stopError{err}
-			}
+		if resp.Payload == nil {
+			return nil, 0, nil
 		}
-		return resp.Payload.Resources, total, nil
-	}
-
-	req := falcon.PageRequest{
-		Limit:      MaxPageSize,
-		MaxLimit:   MaxPageSize,
-		All:        true,
-		MaxOffset:  MaxQueryWindow,
-		MaxResults: want,
-	}
-	ids, pageErr := falcon.PageOffset(ctx, req, queryPage)
-	var stop *stopError
-	if errors.As(pageErr, &stop) {
-		return nil, stop.err
-	}
-	if pageErr != nil && !errors.Is(pageErr, falcon.ErrMaxOffset) && !errors.Is(pageErr, falcon.ErrMaxResults) {
-		return nil, falcon.HandleAPIError(pageErr, "QueryV2")
+		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+	})
+	if pageErr != nil && !errors.Is(pageErr, falcon.ErrMaxOffset) {
+		return nil, pageErr
 	}
 	found, err := Get(ctx, c, ids, p.IncludeHidden)
 	if err != nil {
 		return nil, err
 	}
-	res := &ListResult{Alerts: found, Total: total}
-	if errors.Is(pageErr, falcon.ErrMaxOffset) {
-		return res, pageErr
-	}
-	return res, nil
+	return &ListResult{Alerts: found, Total: total}, pageErr
 }
-
-// stopError carries an error from List's onPage out of falcon.PageOffset,
-// so it is returned unchanged instead of as an API error.
-type stopError struct{ err error }
-
-func (e *stopError) Error() string { return e.err.Error() }
 
 // visibleFilter joins show_in_ui:true to filter unless includeHidden is set.
 func visibleFilter(filter string, includeHidden bool) string {
