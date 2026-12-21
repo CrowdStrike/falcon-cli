@@ -58,8 +58,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
             hosts match and stdout is a terminal, a note on stderr says how
             many.
 
-            A walk of more than 10,000 hosts asks for confirmation at a
-            terminal, and fails with no terminal unless you add --yes.`),
+            A walk of more than 10,000 hosts prints a warning on stderr and
+            goes on; press Ctrl-C to stop it.`),
 		Example: templates.Examples(`
             # List hosts
             falcon hosts list

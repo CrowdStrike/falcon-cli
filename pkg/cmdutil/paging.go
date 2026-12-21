@@ -29,13 +29,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// LargeWalkThreshold is the number of results above which a walk needs
-// confirmation: --yes, or a "y" at a terminal prompt.
+// LargeWalkThreshold is the number of results above which a walk prints a
+// warning on stderr before it goes on.
 const LargeWalkThreshold = 10000
-
-// ErrLargeWalk reports that a walk would fetch more than LargeWalkThreshold
-// results and nobody confirmed it. The command printed nothing.
-var ErrLargeWalk = errors.New("walk needs confirmation")
 
 // ErrPastMaxResults reports that a walk needs more results than the API can
 // return, so it stopped after the first page. The command printed nothing.
@@ -60,17 +56,14 @@ type ListPaging struct {
 	Limit int64
 	// All returns every result.
 	All bool
-	// Yes fetches more than LargeWalkThreshold results without asking.
-	Yes bool
 }
 
-// AddListPagingFlags adds --limit, --all and --yes. pageSize gives the number
-// of results when neither --limit nor --all is set; it is called when the
-// command runs, after the config file is read.
+// AddListPagingFlags adds --limit and --all. pageSize gives the number of
+// results when neither is set; it is called when the command runs, after the
+// config file is read.
 func AddListPagingFlags(cmd *cobra.Command, p *ListPaging, pageSize func() int64) {
 	cmd.Flags().Int64Var(&p.Limit, "limit", 0, "Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30)")
-	cmd.Flags().BoolVar(&p.All, "all", false, "Return every result")
-	cmd.Flags().BoolVarP(&p.Yes, "yes", "y", false, fmt.Sprintf("Fetch more than %d results without asking", LargeWalkThreshold))
+	cmd.Flags().BoolVar(&p.All, "all", false, "Return every result (narrow with a filter first: this can be many pages)")
 
 	prev := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
@@ -92,10 +85,10 @@ func AddListPagingFlags(cmd *cobra.Command, p *ListPaging, pageSize func() int64
 }
 
 // Walk watches a list command's walk through the API pages. After the first
-// page, when the walk would fetch more than LargeWalkThreshold results, it
-// asks a person at a terminal to confirm, or, with no terminal and no --yes,
-// stops the walk with ErrLargeWalk before it fetches more. When stderr is a
-// terminal it also draws a progress line for walks of more than one page.
+// page it stops a walk that needs more than MaxResults with
+// ErrPastMaxResults, and warns on stderr when the walk will fetch more than
+// LargeWalkThreshold results. When stderr is a terminal it also draws a
+// progress line for walks of more than one page.
 type Walk struct {
 	ios     *iostreams.IOStreams
 	paging  ListPaging
@@ -103,7 +96,7 @@ type Walk struct {
 	noun    string
 	// MaxResults, when positive, is the most results the API can return for
 	// this walk, such as an offset window. A walk that needs more stops after
-	// the first page with ErrIncomplete, because it can't get them all.
+	// the first page with ErrPastMaxResults, because it can't get them all.
 	MaxResults int64
 	// MaxSource, when set, names what can't return more than MaxResults in
 	// the error for a walk past it, e.g. "--query". The default is "this API".
@@ -146,10 +139,10 @@ func (w *Walk) Page(fetched, total int64) error {
 	}
 	if !w.checked {
 		w.checked = true
-		if want > LargeWalkThreshold && !w.paging.Yes {
-			if err := w.confirm(want); err != nil {
-				return err
-			}
+		if want > LargeWalkThreshold {
+			// A read changes nothing, so --all is consent enough. The warning
+			// lets a person press Ctrl-C and an agent see what it asked for.
+			fmt.Fprintf(w.ios.ErrOut, "warning: fetching about %d %s; press Ctrl-C to stop, or narrow the filter\n", want, w.noun)
 		}
 	}
 	if want > w.pageMax && w.ios.IsStderrTTY() {
@@ -157,23 +150,6 @@ func (w *Walk) Page(fetched, total int64) error {
 		w.drawn = true
 	}
 	return nil
-}
-
-func (w *Walk) confirm(want int64) error {
-	// The prompt goes to stderr and the answer comes from stdin, so stdout
-	// can be a pipe: "falcon alerts list --all | jq" still asks.
-	if w.ios.GetNeverPrompt() || !w.ios.IsStdinTTY() || !w.ios.IsStderrTTY() {
-		return &walkError{kind: ErrLargeWalk, msg: fmt.Sprintf("%s would fetch about %d %s. Narrow the filter, set a lower --limit, or add --yes to fetch them all", w.request(), want, w.noun)}
-	}
-	w.clear()
-	ok, err := Confirm(w.ios.In, w.ios.ErrOut, fmt.Sprintf("This will fetch about %d %s. Continue? [y/N]: ", want, w.noun))
-	if err != nil {
-		return err
-	}
-	if ok {
-		return nil
-	}
-	return CancelErrorf("Cancelled. Narrow the filter, set a lower --limit, or add --yes to skip this question")
 }
 
 // request names the flag that asked for the walk, as the user typed it.

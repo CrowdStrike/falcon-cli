@@ -395,18 +395,13 @@ func TestList_HintsOnlyWhenStdoutIsATerminal(t *testing.T) {
 	}
 }
 
-// TestList_LargeWalkNeedsConfirmation checks that a walk of more than 10000
-// alerts stops after the first page unless --yes is set, before it prints
-// anything, so an agent or a script can't start a walk of millions by
-// accident.
-func TestList_LargeWalkNeedsConfirmation(t *testing.T) {
+// TestList_LargeWalkWarnsAndGoesOn checks that a walk of more than 10000
+// alerts needs no confirmation: --all is enough. It warns once on stderr,
+// before the second page, and returns every alert with exit status 0.
+func TestList_LargeWalkWarnsAndGoesOn(t *testing.T) {
 	t.Parallel()
-	var mu sync.Mutex
-	requests := 0
+	// Two pages of the requested size, while the API reports 1623381 matches.
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		requests++
-		mu.Unlock()
 		var b struct {
 			Limit int    `json:"limit"`
 			After string `json:"after"`
@@ -427,36 +422,43 @@ func TestList_LargeWalkNeedsConfirmation(t *testing.T) {
 	})
 
 	tests := []struct {
-		name         string
-		args         []string
-		wantErr      error
-		wantLines    int
-		wantRequests int
+		name       string
+		args       []string
+		wantLines  int
+		wantErrOut string // empty means stderr must be empty
 	}{
-		{name: "all", args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantErr: cmdutil.ErrLargeWalk, wantRequests: 1},
-		{name: "large limit", args: []string{"list", "--limit", "20000", "--columns", "id", "--no-headers"}, wantErr: cmdutil.ErrLargeWalk, wantRequests: 1},
-		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000, wantRequests: 2},
-		{name: "all with --yes", args: []string{"list", "--all", "--yes", "--columns", "id", "--no-headers"}, wantLines: 2000, wantRequests: 2},
+		{
+			name: "all", args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 2000,
+			wantErrOut: "warning: fetching about 1623381 alerts; press Ctrl-C to stop, or narrow the filter\n",
+		},
+		{
+			name: "large limit", args: []string{"list", "--limit", "20000", "--columns", "id", "--no-headers"}, wantLines: 2000,
+			wantErrOut: "warning: fetching about 20000 alerts; press Ctrl-C to stop, or narrow the filter\n",
+		},
+		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mu.Lock()
-			requests = 0
-			mu.Unlock()
+			t.Parallel()
 			out, errOut, err := runBoth(t, h, tt.args...)
-			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
-				t.Fatalf("list error = %v, want %v", err, tt.wantErr)
+			if err != nil {
+				t.Fatalf("list error = %v, want nil: a large read needs no confirmation", err)
 			}
 			if n := strings.Count(out, "\n"); n != tt.wantLines {
 				t.Errorf("stdout has %d lines, want %d", n, tt.wantLines)
 			}
-			if errOut != "" {
-				t.Errorf("stderr = %q, want empty: cli.Run prints the error", errOut)
-			}
-			if requests != tt.wantRequests {
-				t.Errorf("requests = %d, want %d", requests, tt.wantRequests)
+			if errOut != tt.wantErrOut {
+				t.Errorf("stderr = %q, want %q", errOut, tt.wantErrOut)
 			}
 		})
+	}
+}
+
+func TestList_HasNoYesFlag(t *testing.T) {
+	t.Parallel()
+	_, err := run(t, nil, "", "list", "--all", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "unknown flag: --yes") {
+		t.Errorf("list --yes: error = %v, want unknown flag: --yes is only for writes", err)
 	}
 }
 
@@ -588,7 +590,7 @@ func TestList_QueryPastTheWindowFailsFast(t *testing.T) {
 		api.ServeHTTP(w, r)
 	})
 
-	for _, args := range [][]string{{"--all"}, {"--all", "--yes"}, {"--limit", "10001"}} {
+	for _, args := range [][]string{{"--all"}, {"--limit", "10001"}} {
 		mu.Lock()
 		paths = nil
 		mu.Unlock()

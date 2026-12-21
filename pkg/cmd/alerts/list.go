@@ -67,8 +67,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			alerts match and stdout is a terminal, a note on stderr says how
 			many.
 
-			A walk of more than 10,000 alerts asks for confirmation at a
-			terminal, and fails with no terminal unless you add --yes.
+			A walk of more than 10,000 alerts prints a warning on stderr and
+			goes on; press Ctrl-C to stop it.
 
 			--query is free-text search: it finds the words in any field of the
 			alert, such as the triage explanation, parent and grandparent

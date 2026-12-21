@@ -73,15 +73,12 @@ var _ = Describe("alerts", Label("alerts"), func() {
 		Expect(res.Stderr).To(BeEmpty(), "stdout is not a terminal, so no hint")
 	})
 
-	It("refuses a walk of more than 10,000 alerts without --yes, before it prints anything", Label("pagination"), func(ctx SpecContext) {
-		res := falcon("alerts", "list", "--limit", "10001", "--include-hidden", "--columns", "id", "--no-headers").run(ctx)
-		if res.Code == 0 {
-			// Every alert came back, so the tenant has no more than 10,000.
-			needData(strings.Count(string(res.Stdout), "\n"), 10001, "alerts")
-		}
-		Expect(res.Code).To(Equal(1), "falcon alerts list --limit 10001 exit status:\n%s", res.Stderr)
-		Expect(res.Stderr).To(ContainSubstring("add --yes"))
-		Expect(res.Stdout).To(BeEmpty())
+	It("warns before a walk of more than 10,000 alerts and returns them, with no --yes", Label("pagination"), func(ctx SpecContext) {
+		res := falcon("alerts", "list", "--limit", "10001", "--include-hidden", "--columns", "id", "--no-headers").ok(ctx)
+		ids := strings.Fields(string(res.Stdout))
+		needData(len(ids), 10001, "alerts")
+		Expect(ids).To(HaveLen(10001))
+		Expect(res.Stderr).To(Equal("warning: fetching about 10001 alerts; press Ctrl-C to stop, or narrow the filter\n"))
 	})
 
 	It("rejects --all with --limit, and the removed paging flags, before it calls the API", func(ctx SpecContext) {

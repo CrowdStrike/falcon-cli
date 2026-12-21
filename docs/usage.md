@@ -77,7 +77,6 @@ These commands were under `falcon fcs` before; that group has been removed. Drop
       --sort string     Server-side sort (e.g. "hostname.asc", "last_seen.desc")
       --limit int       Number of hosts to return (default: page_size, or 30)
       --all             Return every host
-  -y, --yes             Fetch more than 10000 hosts without asking
 ```
 
 Both subcommands also accept `--output table|json|jsonl|toon|csv`, the table
@@ -94,11 +93,10 @@ pages as that takes and asks each page for no more than it still needs, so
 calls. When more results match than were returned and stdout is a terminal,
 a note on stderr says so; a pipe or a file gets none.
 
-A walk of more than 10,000 results needs confirmation. After the first page,
-when stdin and stderr are a terminal, the CLI asks `Continue? [y/N]`; any
-answer other than `y` exits with `2`. With no terminal, as in a script or an
-agent, it exits with `1` before it prints anything, and the error says to
-narrow the filter, lower `--limit`, or add `--yes`.
+`--all` needs no confirmation: a list only reads. When a walk will fetch more
+than 10,000 results, the CLI prints a warning on stderr after the first page
+and goes on, for example `warning: fetching about 1624640 alerts; press Ctrl-C
+to stop, or narrow the filter`. Narrow the filter first when you can.
 
 ```bash
 falcon hosts list --filter "platform_name:'Linux'" --limit 500
@@ -364,7 +362,7 @@ With `--all`:
 - The container security endpoints (`kubernetes clusters`, `kubernetes containers`, `kubernetes images`, `kubernetes detections`, `container-vulnerabilities list`) cannot page past 10,000 results. If more results match, the CLI prints the first 10,000, then fails (exit status `1`) with an error that says the results are incomplete. Narrow `--filter` to see the rest.
 - `--max-results N` stops after `N` results and exits `0`, even when more match. Use it when you want only the first results, for example `--all --max-results 10000` for the first 10,000. It needs `--all`. It is available on the commands that stop at 10,000.
 
-`alerts list` and `hosts list` page differently: `--limit N` is the number of results to return, not the page size, and `--all` returns every result. They have no `--offset`, `--after` or `--max-results`. A walk of more than 10,000 results needs `--yes` or a `y` at a terminal prompt (see the hosts paging section). They print "Showing N of about M" to stderr only when stdout is a terminal, so a pipe such as `falcon alerts list --columns id --no-headers | falcon alerts get -` stays quiet. `alerts list --query` can't page past 10,000 results either. When more match than that and `--all` or a `--limit` above 10,000 asks for them, it fails (exit status `1`) after the first page, before it fetches any alert, and the error says how many match. `--yes` does not change this. `--limit 10000` or less returns the first results and exits `0`.
+`alerts list` and `hosts list` page differently: `--limit N` is the number of results to return, not the page size, and `--all` returns every result. They have no `--offset`, `--after` or `--max-results`. A walk of more than 10,000 results prints a warning on stderr and goes on (see the hosts paging section). They print "Showing N of about M" to stderr only when stdout is a terminal, so a pipe such as `falcon alerts list --columns id --no-headers | falcon alerts get -` stays quiet. `alerts list --query` can't page past 10,000 results either. When more match than that and `--all` or a `--limit` above 10,000 asks for them, it fails (exit status `1`) after the first page, before it fetches any alert, and the error says how many match. `--limit 10000` or less returns the first results and exits `0`.
 
 `alerts list --query` is free-text search. It finds the words in any field of the alert, in any case, including the triage explanation, parent and grandparent command lines, comments and IOC descriptions. `--filter` matches only the fields you name, and its `*` wildcards are case-sensitive (`name:*'*mimikatz*'` does not match `Mimikatz`), so use `--query` for a tool name, hash or user when you don't know the field. Use `--filter` and the shortcut flags for exact field matches and for result sets larger than 10,000. To narrow a broad search, add `--since`, `--product` or `--filter`:
 
@@ -546,8 +544,8 @@ A failing command prints one `Error: ...` message to stderr. A usage error also 
 | Code | Meaning |
 |------|---------|
 | `0` | Success, including a list with no results |
-| `1` | The command failed: an API or network error, an unreadable config file, or a usage error such as an unknown flag or command, a missing or invalid argument, an invalid `--filter`, a flag value out of range, or a list of more than 10,000 results with no terminal and no `--yes` |
-| `2` | Cancelled: Ctrl-C, or no at a confirmation prompt (including the prompt before a walk of more than 10,000 results) |
+| `1` | The command failed: an API or network error, an unreadable config file, or a usage error such as an unknown flag or command, a missing or invalid argument, an invalid `--filter`, or a flag value out of range |
+| `2` | Cancelled: Ctrl-C, or no at a confirmation prompt |
 | `4` | Authentication failed: no credentials are configured, the OS keychain has no secret for a section with `credential_store: keychain`, or the API refused the client ID and secret |
 
 When a command prints some of what you asked for but not all of it, it exits with `1` after printing what it has, and the error says what is missing:

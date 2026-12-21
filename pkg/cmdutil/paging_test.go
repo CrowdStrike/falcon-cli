@@ -23,6 +23,7 @@ package cmdutil
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -86,56 +87,46 @@ func walkStreams(stdin string, tty bool) (*iostreams.IOStreams, *bytes.Buffer) {
 	return ios, &errOut
 }
 
-func TestWalk_LargeWalkCheck(t *testing.T) {
+// TestWalk_LargeWalkWarns checks that a walk of more than LargeWalkThreshold
+// results warns once on stderr and goes on: --all is consent enough for a
+// read, so there is no prompt and no error.
+func TestWalk_LargeWalkWarns(t *testing.T) {
 	t.Parallel()
+	const warning = "warning: fetching about %d alerts; press Ctrl-C to stop, or narrow the filter\n"
 	tests := []struct {
 		name        string
 		paging      ListPaging
 		total       int64
 		tty         bool
-		stdin       string
-		stdinErrTTY bool // stdin and stderr are terminals, stdout is not
-		neverPrompt bool
-		wantErr     error  // nil means the walk goes on
-		wantErrOut  string // substring of stderr
+		wantWarning int64 // the count in the warning; 0 means no warning
 	}{
 		{name: "small walk", paging: ListPaging{All: true}, total: LargeWalkThreshold},
 		{name: "large total, small limit", paging: ListPaging{Limit: 100}, total: 1_000_000},
 		{name: "large limit, small total", paging: ListPaging{Limit: 50000}, total: 3000},
-		{name: "all, large, no terminal", paging: ListPaging{All: true}, total: 1_623_381, wantErr: ErrLargeWalk},
-		{name: "large limit, no terminal", paging: ListPaging{Limit: 20000}, total: 1_623_381, wantErr: ErrLargeWalk},
-		{name: "all, large, --yes", paging: ListPaging{All: true, Yes: true}, total: 1_623_381},
-		{name: "terminal, yes", paging: ListPaging{All: true}, total: 50000, tty: true, stdin: "y\n", wantErrOut: "This will fetch about 50000 alerts. Continue? [y/N]: "},
-		{name: "terminal, no", paging: ListPaging{All: true}, total: 50000, tty: true, stdin: "n\n", wantErr: ErrCancel},
-		{name: "stdout piped, stdin and stderr a terminal", paging: ListPaging{All: true}, total: 50000, stdinErrTTY: true, stdin: "y\n", wantErrOut: "Continue? [y/N]"},
-		{name: "prompts disabled", paging: ListPaging{All: true}, total: 50000, tty: true, neverPrompt: true, stdin: "y\n", wantErr: ErrLargeWalk},
-		{name: "terminal, empty answer", paging: ListPaging{All: true}, total: 50000, tty: true, stdin: "", wantErr: ErrCancel},
+		{name: "all, large, no terminal", paging: ListPaging{All: true}, total: 1_623_381, wantWarning: 1_623_381},
+		{name: "all, large, terminal", paging: ListPaging{All: true}, total: 1_623_381, tty: true, wantWarning: 1_623_381},
+		{name: "large limit", paging: ListPaging{Limit: 20000}, total: 1_623_381, wantWarning: 20000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			ios, errOut := walkStreams(tt.stdin, tt.tty)
-			if tt.stdinErrTTY {
-				ios.SetStdinTTY(true)
-				ios.SetStderrTTY(true)
-			}
-			ios.SetNeverPrompt(tt.neverPrompt)
+			ios, errOut := walkStreams("", tt.tty)
 			w := NewWalk(ios, tt.paging, 1000, "alerts")
-			err := w.Page(1000, tt.total)
-			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
-				t.Fatalf("Page() error = %v, want %v", err, tt.wantErr)
-			}
-			if !strings.Contains(errOut.String(), tt.wantErrOut) {
-				t.Errorf("stderr = %q, want %q", errOut.String(), tt.wantErrOut)
-			}
-			if err == nil {
-				// The check runs once: later pages never ask again.
-				if err := w.Page(2000, tt.total); err != nil {
-					t.Errorf("second Page() error = %v, want nil", err)
+			for _, fetched := range []int64{1000, 2000} {
+				if err := w.Page(fetched, tt.total); err != nil {
+					t.Fatalf("Page(%d) error = %v, want nil: a large read is not an error", fetched, err)
 				}
-				if n := strings.Count(errOut.String(), "Continue?"); n > 1 {
-					t.Errorf("asked %d times, want at most once", n)
-				}
+			}
+			w.Done()
+			got := strings.Count(errOut.String(), "warning:")
+			switch {
+			case tt.wantWarning == 0 && got != 0:
+				t.Errorf("stderr = %q, want no warning", errOut.String())
+			case tt.wantWarning != 0 && (got != 1 || !strings.Contains(errOut.String(), fmt.Sprintf(warning, tt.wantWarning))):
+				t.Errorf("stderr = %q, want the warning once: %q", errOut.String(), fmt.Sprintf(warning, tt.wantWarning))
+			}
+			if strings.Contains(errOut.String(), "Continue?") {
+				t.Errorf("stderr = %q, want no prompt", errOut.String())
 			}
 		})
 	}
@@ -151,7 +142,6 @@ func TestWalk_PastTheAPIMaximumFailsFast(t *testing.T) {
 		wantFlag string
 	}{
 		{name: "all, total over the maximum", paging: ListPaging{All: true}, total: 170032, wantErr: true, wantFlag: "--all"},
-		{name: "all with --yes, total over the maximum", paging: ListPaging{All: true, Yes: true}, total: 170032, wantErr: true, wantFlag: "--all"},
 		{name: "limit over the maximum", paging: ListPaging{Limit: 10001}, total: 170032, wantErr: true, wantFlag: "--limit 10001"},
 		{name: "limit at the maximum", paging: ListPaging{Limit: 10000}, total: 170032},
 		{name: "all, total at the maximum", paging: ListPaging{All: true}, total: 10000},
@@ -189,34 +179,6 @@ func TestWalk_MaxSourceAndFixReplaceTheDefaults(t *testing.T) {
 		"Add --since to narrow the search, or set --limit to 10000 or less"
 	if err == nil || err.Error() != want {
 		t.Errorf("error = %v, want %q", err, want)
-	}
-}
-
-func TestWalk_CancelMessage(t *testing.T) {
-	t.Parallel()
-	ios, _ := walkStreams("n\n", true)
-	err := NewWalk(ios, ListPaging{All: true}, 1000, "alerts").Page(1000, 50000)
-	want := "Cancelled. Narrow the filter, set a lower --limit, or add --yes to skip this question"
-	if !errors.Is(err, ErrCancel) || err.Error() != want {
-		t.Errorf("error = %v, want ErrCancel: %q", err, want)
-	}
-}
-
-func TestWalk_LargeWalkErrorNamesTheWayOut(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		paging ListPaging
-		want   string
-	}{
-		{ListPaging{All: true}, "--all would fetch about 1623381 alerts. Narrow the filter, set a lower --limit, or add --yes to fetch them all"},
-		{ListPaging{Limit: 20000}, "--limit 20000 would fetch about 20000 alerts. Narrow the filter, set a lower --limit, or add --yes to fetch them all"},
-	}
-	for _, tt := range tests {
-		ios, _ := walkStreams("", false)
-		err := NewWalk(ios, tt.paging, 1000, "alerts").Page(1000, 1_623_381)
-		if !errors.Is(err, ErrLargeWalk) || err.Error() != tt.want {
-			t.Errorf("error = %v, want ErrLargeWalk: %q", err, tt.want)
-		}
 	}
 }
 
