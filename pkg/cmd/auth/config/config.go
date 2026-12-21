@@ -83,6 +83,12 @@ func NewCmdConfig(f *factory.Factory) *cobra.Command {
 		and without --credential-store, a section keeps the store it already
 		uses. Changing the store of a section without a new secret moves its
 		secret to the new store.
+
+		With --credential-store vault and a vault flag such as
+		--aws-secret-name, the settings are read from a cloud vault (AWS
+		Secrets Manager, Azure Key Vault, GCP Secret Manager or OCI Vault)
+		each time a command runs. auth config saves only the vault's name, and
+		never writes to the vault.
 		`),
 		Example: templates.Examples(`
 		# Save the global credentials, with the secret in the OS keychain
@@ -90,6 +96,9 @@ func NewCmdConfig(f *factory.Factory) *cobra.Command {
 
 		# Move the global secret from the config file to the OS keychain
 		falcon auth config --credential-store keychain
+
+		# Read the settings of profile prod from an AWS Secrets Manager secret
+		falcon auth config prod --credential-store vault --aws-secret-name falcon-cli --aws-secret-region us-east-1
 		`),
 		Aliases: []string{"init"},
 		Args:    cobra.MaximumNArgs(1),
@@ -103,7 +112,7 @@ func NewCmdConfig(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&opts.ConfigFormat, "config-format", "yaml",
 		"Format of a new config file: "+strings.Join(formats, ", "))
 	cmd.Flags().StringVar(&opts.CredentialStore, "credential-store", config.CredentialStoreFile,
-		"Client secret storage")
+		"Client secret storage: "+config.CredentialStoreChoices())
 	utils.DisableAuthCheck(cmd)
 
 	return cmd
@@ -142,6 +151,13 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 	if err := validCloud(answers["cloud"]); err != nil {
 		return fmt.Errorf("--cloud: %w", err)
 	}
+	// The vault settings (--aws-secret-name, ...) given as flags.
+	locators := map[string]string{}
+	for _, key := range config.VaultLocatorKeys {
+		if f := flags.Lookup(flagName(key)); f != nil && f.Changed {
+			locators[key] = strings.TrimSpace(f.Value.String())
+		}
+	}
 
 	format, err := validFormat(opts.ConfigFormat)
 	if err != nil {
@@ -157,7 +173,7 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 	}
 
 	canPrompt := opts.IO.CanPrompt()
-	if !canPrompt && len(answers) == 0 && !flags.Changed("credential-store") {
+	if !canPrompt && len(answers) == 0 && len(locators) == 0 && !flags.Changed("credential-store") {
 		return errors.New(heredoc.Doc(`
 			Interactive mode is disabled in this terminal.
 
@@ -197,12 +213,32 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 			Options: storeChoices,
 			Default: currentStore(path, section),
 			Description: func(value string, _ int) string {
-				if value == config.CredentialStoreKeychain {
+				switch value {
+				case config.CredentialStoreKeychain:
 					return "the OS keychain"
+				case config.CredentialStoreVault:
+					return "a cloud vault: AWS, Azure, GCP or OCI"
 				}
 				return "the config file"
 			},
 		}, &store); err != nil {
+			return err
+		}
+	}
+	// A vault flag such as --aws-secret-name needs the vault store, from
+	// --credential-store vault, the prompt, or a section that already uses
+	// it. A vault is never inferred from its settings.
+	if len(locators) > 0 {
+		effective := store
+		if effective == "" {
+			effective = currentStore(path, section)
+		}
+		if effective != config.CredentialStoreVault {
+			return fmt.Errorf("--%s needs --credential-store vault", flagName(sortedKeys(locators)[0]))
+		}
+	}
+	if store == config.CredentialStoreVault && canPrompt {
+		if err := askVault(path, section, locators); err != nil {
 			return err
 		}
 	}
@@ -211,10 +247,11 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 	}
 
 	// Without a terminal, only the flags are saved and other keys are kept.
+	// With a vault, the vault holds these settings, so they aren't asked.
 	var settings []setting
 	for _, f := range fields {
 		v, ok := answers[f.key]
-		if !ok && canPrompt {
+		if !ok && canPrompt && store != config.CredentialStoreVault {
 			if f.secret && store == config.CredentialStoreKeychain {
 				f.message = "Enter your CrowdStrike API Client Secret (saved to the OS keychain):"
 			}
@@ -249,6 +286,9 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 	if err != nil {
 		return err
 	}
+	if settings, err = applyVault(path, section, settings, locators); err != nil {
+		return err
+	}
 
 	if err := saveSettings(path, section, settings); err != nil {
 		return fmt.Errorf("saving config: %w", err)
@@ -271,23 +311,26 @@ func configRun(flags *pflag.FlagSet, opts *Options) error {
 }
 
 // storeChoices are the answers to the credential store prompt.
-var storeChoices = []string{config.CredentialStoreFile, config.CredentialStoreKeychain}
+var storeChoices = config.CredentialStores
 
 // validStore returns store in lower case, or an error when it isn't file,
-// keychain or blank.
+// keychain, vault or blank.
 func validStore(store string) (string, error) {
 	s := strings.ToLower(strings.TrimSpace(store))
 	if s != "" && !slices.Contains(storeChoices, s) {
-		return "", fmt.Errorf("--credential-store %q: use %s", store, strings.Join(storeChoices, " or "))
+		return "", fmt.Errorf("--credential-store %q: use %s", store, config.CredentialStoreChoices())
 	}
 	return s, nil
 }
 
 // currentStore returns the credential store section uses in the config file
-// at path: keychain, or file when it sets none.
+// at path: keychain or vault, or file when it sets none. Vault settings such
+// as aws_secret_name don't count: the CLI reads a vault only with
+// credential_store: vault.
 func currentStore(path, section string) string {
-	if strings.EqualFold(sectionValue(path, section, "credential_store"), config.CredentialStoreKeychain) {
-		return config.CredentialStoreKeychain
+	switch s := strings.ToLower(sectionValue(path, section, "credential_store")); s {
+	case config.CredentialStoreKeychain, config.CredentialStoreVault:
+		return s
 	}
 	return config.CredentialStoreFile
 }
@@ -305,6 +348,7 @@ func currentStore(path, section string) string {
 func applyCredentialStore(path, section, store string, settings []setting) (out []setting, cleanup func() error, inKeychain bool, err error) {
 	account := strings.ToLower(section)
 	current := currentStore(path, section)
+	requested := store
 	if store == "" {
 		store = current
 	}
@@ -316,6 +360,25 @@ func applyCredentialStore(path, section, store string, settings []setting) (out 
 		} else {
 			out = append(out, s)
 		}
+	}
+
+	// The vault holds the secret, so the file and the keychain don't. The
+	// CLI never writes to a vault. A blank secret without a new store still
+	// means: inherit the secret and its store from falcon.
+	if store == config.CredentialStoreVault && (!given || secret != "" || requested != "") {
+		if secret != "" {
+			return nil, nil, false, errors.New("--client-secret can't be saved with the vault store, which reads the secret from the vault: save it in the vault, or use --credential-store file or keychain")
+		}
+		if current == config.CredentialStoreKeychain {
+			cleanup = func() error { return keychain.Delete(account) }
+		}
+		out = append(out, setting{"client_secret", ""}, setting{"credential_store", config.CredentialStoreVault})
+		return out, cleanup, false, nil
+	}
+	if current == config.CredentialStoreVault && !given {
+		// The secret is in the vault, never on this machine, so there is
+		// nothing to move.
+		return nil, nil, false, fmt.Errorf("section %q reads its secret from a vault: pass --client-secret to save one with --credential-store %s", section, store)
 	}
 
 	if !given {
@@ -383,12 +446,16 @@ func ask(f field, base bool) (string, error) {
 // askOne is survey.AskOne, with Ctrl-C at the prompt returned as
 // cmdutil.ErrCancel so the CLI exits with its cancel code.
 func askOne(p survey.Prompt, response any, opts ...survey.AskOpt) error {
-	err := survey.AskOne(p, response, opts...)
+	err := surveyAskOne(p, response, opts...)
 	if errors.Is(err, terminal.InterruptErr) {
 		return cmdutil.ErrCancel
 	}
 	return err
 }
+
+// surveyAskOne shows a prompt. Tests replace it to answer prompts without a
+// terminal.
+var surveyAskOne = survey.AskOne
 
 // validFormat returns format in lower case, or an error when auth config
 // can't write it. yml is the same as yaml.

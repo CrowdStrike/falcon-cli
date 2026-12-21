@@ -41,6 +41,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/keychain"
 	"github.com/crowdstrike/falcon-cli/pkg/utils"
+	"github.com/crowdstrike/falcon-cli/pkg/vault"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -128,11 +129,19 @@ func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
 			return fmt.Errorf("binding flags to viper: %w", err)
 		}
 
+		// Before the vault and the keychain are read, so --verbose shows
+		// their debug lines.
+		setupLogging(f.IOStreams.ErrOut, viper.GetBool("verbose"))
+
 		// Load the config after initConfig has loaded the file and bound
 		// --profile, the flags and the FALCON_* env vars, and require
 		// credentials. Commands exempt from the auth check skip this, so a
-		// locked OS keychain or a bad credential_store can't stop them.
+		// locked OS keychain, an unreachable vault or a bad credential_store
+		// can't stop them.
 		if utils.IsAuthCheckEnabled(cmd) {
+			if err := loadVault(vaultContext(f, cmd), cmd, viper.GetViper()); err != nil {
+				return err
+			}
 			cfg, err := f.Config()
 			if err != nil {
 				return fmt.Errorf("loading config: %w", err)
@@ -141,8 +150,6 @@ func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
 				return errNoCredentials
 			}
 		}
-
-		setupLogging(f.IOStreams.ErrOut, viper.GetBool("verbose"))
 
 		return nil
 	}
@@ -332,6 +339,12 @@ func bindFlags(cmd *cobra.Command, v *viper.Viper) error {
 		}
 	})
 
+	// credential_store has no flag on most commands, but CI needs to set it
+	// without a config file, as FALCON_CREDENTIAL_STORE=vault.
+	if err := v.BindEnv(profile+".credential_store", "FALCON_CREDENTIAL_STORE"); err != nil {
+		return fmt.Errorf("binding FALCON_CREDENTIAL_STORE: %w", err)
+	}
+
 	inheritBase(v, profile)
 
 	return nil
@@ -377,4 +390,79 @@ func inheritBase(v *viper.Viper, profile string) {
 		}
 		v.SetDefault(profile+"."+key, value)
 	}
+}
+
+// fetchVault reads settings from a cloud vault. Tests replace it.
+var fetchVault = vault.Fetch
+
+// vaultContext returns the context for the vault request: the factory's, so
+// Ctrl-C stops it, else the command's.
+func vaultContext(f *factory.Factory, cmd *cobra.Command) context.Context {
+	if f.Context != nil {
+		return f.Context
+	}
+	if ctx := cmd.Context(); ctx != nil {
+		return ctx
+	}
+	return context.Background()
+}
+
+// loadVault reads the settings of the active section from its cloud vault,
+// and sets each one the vault holds, unless its flag or FALCON_* env var
+// sets it: flag > env > vault > file. The values are viper overrides, not
+// part of the config file's layer, so v.InConfig (and SecretSection, which
+// uses it) still reports only what the file sets. It runs once per command,
+// so the vault is read once however many clients the command builds.
+//
+// The vault is read only when credential_store is vault, in the section or
+// from FALCON_CREDENTIAL_STORE. A vault setting such as aws_secret_name
+// (in the file, or from its flag or env var) without it is an error rather
+// than ignored.
+func loadVault(ctx context.Context, cmd *cobra.Command, v *viper.Viper) error {
+	profile := v.GetString("profile")
+	section := config.SecretSection(v, profile)
+	loc := vault.NewLocator(func(key string) string { return v.GetString(profile + "." + key) })
+
+	if store := strings.ToLower(v.GetString(profile + ".credential_store")); store != config.CredentialStoreVault {
+		if len(loc.Set()) == 0 {
+			return nil
+		}
+		if store == "" {
+			store = "not set"
+		}
+		return fmt.Errorf("a vault setting such as %s is set, but credential_store is %s in section %q: set credential_store: vault (or FALCON_CREDENTIAL_STORE=vault), or remove the vault settings",
+			firstLocatorKey(loc), store, section)
+	}
+
+	values, err := fetchVault(ctx, loc, config.VaultSettings)
+	if err != nil {
+		return fmt.Errorf("reading settings from the vault of section %q: %w", section, err)
+	}
+	for key, value := range values {
+		if setByFlagOrEnv(cmd, key) {
+			continue
+		}
+		v.Set(profile+"."+key, value)
+	}
+	return nil
+}
+
+// setByFlagOrEnv reports whether key, such as client_id, is set by its flag
+// (--client-id) or a non-empty env var (FALCON_CLIENT_ID). Those outrank the
+// vault, which viper.Set would otherwise override.
+func setByFlagOrEnv(cmd *cobra.Command, key string) bool {
+	if f := cmd.Flags().Lookup(strings.ReplaceAll(key, "_", "-")); f != nil && f.Changed {
+		return true
+	}
+	return os.Getenv("FALCON_"+strings.ToUpper(key)) != ""
+}
+
+// firstLocatorKey returns the first vault setting loc sets.
+func firstLocatorKey(loc vault.Locator) string {
+	for _, key := range config.VaultLocatorKeys {
+		if loc.Get(key) != "" {
+			return key
+		}
+	}
+	return "aws_secret_name"
 }

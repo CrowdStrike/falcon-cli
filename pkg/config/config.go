@@ -60,8 +60,8 @@ type Config struct {
 	// --limit is not set. 0 means DefaultPageSize.
 	PageSize int64 `yaml:"page_size,omitempty"`
 	// CredentialStore is where the client secret is kept when no flag, env
-	// var or client_secret in the file sets it: CredentialStoreKeychain, or
-	// "" or CredentialStoreFile for the config file.
+	// var or client_secret in the file sets it: CredentialStoreKeychain,
+	// CredentialStoreVault, or "" or CredentialStoreFile for the config file.
 	CredentialStore string `yaml:"credential_store,omitempty"`
 	// SecretSection is the config section that holds the client secret, and
 	// so the OS keychain account it is stored under. See SecretSection.
@@ -72,21 +72,42 @@ type Config struct {
 const (
 	CredentialStoreFile     = "file"
 	CredentialStoreKeychain = "keychain"
+	// CredentialStoreVault reads the settings from the cloud vault that the
+	// section's vault settings (aws_secret_name, azure_vault_name, ...) name.
+	CredentialStoreVault = "vault"
 )
 
-// secretKeys are the settings a profile inherits from the falcon section as
-// a pair: a profile that sets either one inherits neither, so a profile's
-// own credential_store or client_secret never mixes with the global ones.
-var secretKeys = []string{"client_secret", "credential_store"}
+// CredentialStores are the values of the credential_store setting.
+var CredentialStores = []string{CredentialStoreFile, CredentialStoreKeychain, CredentialStoreVault}
 
-// IsSecretKey reports whether key is client_secret or credential_store.
+// VaultSettings are the settings a cloud vault can hold. With
+// credential_store: vault, each one the vault holds overrides the config
+// file, and a flag or FALCON_* env var overrides the vault.
+var VaultSettings = []string{"client_id", "client_secret", "cid", "member_cid", "cloud", "base_url", "page_size"}
+
+// VaultLocatorKeys are the settings that name a cloud vault.
+var VaultLocatorKeys = []string{
+	"aws_secret_name", "aws_secret_region",
+	"azure_vault_name", "azure_managed_identity_client_id",
+	"gcp_project_id",
+	"oci_vault_name", "oci_compartment_id",
+}
+
+// secretKeys are the settings a profile inherits from the falcon section as
+// a group: a profile that sets any of them inherits none, so a profile's own
+// credential_store, client_secret or vault never mixes with the global ones.
+var secretKeys = append([]string{"client_secret", "credential_store"}, VaultLocatorKeys...)
+
+// IsSecretKey reports whether key is client_secret, credential_store or a
+// vault setting such as aws_secret_name.
 func IsSecretKey(key string) bool {
 	return slices.Contains(secretKeys, strings.ToLower(key))
 }
 
 // SecretSection returns the section of the config file that holds the
-// client secret of profile: profile itself when it sets client_secret or
-// credential_store, else the falcon section it inherits them from.
+// client secret of profile: profile itself when it sets client_secret,
+// credential_store or a vault setting, else the falcon section it inherits
+// them from.
 func SecretSection(v *viper.Viper, profile string) string {
 	profile = strings.ToLower(profile)
 	if profile == "" || profile == BaseSection {
@@ -166,14 +187,25 @@ func NewConfig() (Config, error) {
 	if profile != "" {
 		c.CredentialStore = strings.ToLower(viper.GetViper().GetString(profile + ".credential_store"))
 	}
-	switch c.CredentialStore {
-	case "", CredentialStoreFile, CredentialStoreKeychain:
-	default:
-		return *c, fmt.Errorf("credential_store %q in section %q: use %s or %s",
-			c.CredentialStore, c.SecretSection, CredentialStoreKeychain, CredentialStoreFile)
+	if !ValidCredentialStore(c.CredentialStore) {
+		return *c, fmt.Errorf("credential_store %q in section %q: use %s",
+			c.CredentialStore, c.SecretSection, CredentialStoreChoices())
 	}
 
 	return *c, nil
+}
+
+// ValidCredentialStore reports whether store, in lower case, is blank or one
+// of CredentialStores.
+func ValidCredentialStore(store string) bool {
+	return store == "" || slices.Contains(CredentialStores, store)
+}
+
+// CredentialStoreChoices lists CredentialStores for messages: "file,
+// keychain or vault".
+func CredentialStoreChoices() string {
+	n := len(CredentialStores)
+	return strings.Join(CredentialStores[:n-1], ", ") + " or " + CredentialStores[n-1]
 }
 
 func (c Config) APIConfig(_ string) *falcon.ApiConfig {

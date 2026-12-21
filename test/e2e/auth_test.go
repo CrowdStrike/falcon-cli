@@ -148,8 +148,8 @@ var _ = Describe("auth and config", Label("auth"), func() {
 	})
 
 	It("rejects an unknown credential_store only for commands that need credentials", func(ctx SpecContext) {
-		home := writeConfig("falcon:\n  client_id: id\n  credential_store: vault\n")
-		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home)).fails(ctx, `credential_store "vault"`)
+		home := writeConfig("falcon:\n  client_id: id\n  credential_store: bogus\n")
+		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home)).fails(ctx, `credential_store "bogus"`)
 		noCreds(falcon("version").inHome(home)).ok(ctx)
 		// auth config can still fix it. With a new secret, a move to the
 		// file store doesn't read the keychain.
@@ -157,5 +157,31 @@ var _ = Describe("auth and config", Label("auth"), func() {
 		data, err := os.ReadFile(filepath.Join(home, ".falcon", "config.yaml"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(data)).NotTo(ContainSubstring("credential_store"))
+	})
+
+	// These specs stop before any cloud request, so they need no cloud
+	// credentials.
+	It("saves a vault with auth config and checks it before a command runs", func(ctx SpecContext) {
+		home := testHome()
+		// A vault flag alone doesn't choose the vault store.
+		noCreds(falcon("auth", "config", "--oci-vault-name", "v", "--oci-compartment-id", "c").inHome(home)).
+			fails(ctx, "needs --credential-store vault")
+		noCreds(falcon("auth", "config", "--credential-store", "vault", "--oci-vault-name", "v", "--oci-compartment-id", "c").inHome(home)).ok(ctx)
+		data, err := os.ReadFile(filepath.Join(home, ".falcon", "config.yaml"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(data)).To(Equal("falcon:\n  credential_store: vault\n  oci_vault_name: v\n  oci_compartment_id: c\n"))
+
+		// A vault flag for a second provider is an error, not a guess.
+		noCreds(falcon("hosts", "list", "--limit", "1", "--gcp-project-id", "p").inHome(home)).
+			failsWith(ctx, 1, "more than one vault are set (gcp, oci)")
+		noCreds(falcon("version").inHome(home)).ok(ctx)
+	})
+
+	It("reads a vault only with credential_store: vault", func(ctx SpecContext) {
+		home := writeConfig("falcon:\n  client_id: id\n  credential_store: keychain\n")
+		noCreds(falcon("hosts", "list", "--limit", "1").inHome(home).withEnv("FALCON_AZURE_VAULT_NAME", "kv")).
+			failsWith(ctx, 1, "credential_store is keychain")
+		noCreds(falcon("hosts", "list", "--limit", "1", "--gcp-project-id", "p").inHome(testHome())).
+			failsWith(ctx, 1, "credential_store is not set")
 	})
 })
