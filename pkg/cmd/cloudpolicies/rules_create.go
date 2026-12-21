@@ -22,7 +22,9 @@ package cloudpolicies
 
 import (
 	"fmt"
+	"strconv"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/spf13/cobra"
@@ -40,6 +42,7 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 		subdomain   string
 		logic       string
 	}{}
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -50,6 +53,11 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
             falcon cloud-policies rules create --name "My Custom Rule" --description "Checks for X" --provider AWS --domain CSPM --logic "resource.public == true"
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create policy rule " + strconv.Quote(opts.name), Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -74,6 +82,7 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Rule name (required)")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Rule description (required)")
 	cmd.Flags().StringVar(&opts.provider, "provider", "", "Cloud provider (AWS, Azure, GCP, OCI, General)")

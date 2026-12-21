@@ -63,18 +63,22 @@ func extraCol(header, key string) Column {
 	return Column{Header: header, Value: func(a *models.DetectsAlert) string { return extra(a, key) }}
 }
 
+// alertName is the name the console shows for an alert: its display name,
+// or its name when it has none.
+func alertName(a *models.DetectsAlert) string {
+	if n := falcon.Deref(a.DisplayName); n != "" {
+		return n
+	}
+	return falcon.Deref(a.Name)
+}
+
 // The common columns. Every product fills them.
 var (
 	colCreated  = Column{"CREATED", func(a *models.DetectsAlert) string { return cmdutil.FormatDate(a.CreatedTimestamp) }}
 	colProduct  = Column{"PRODUCT", func(a *models.DetectsAlert) string { return falcon.Deref(a.Product) }}
 	colSeverity = Column{"SEVERITY", func(a *models.DetectsAlert) string { return falcon.Deref(a.SeverityName) }}
 	colStatus   = Column{"STATUS", func(a *models.DetectsAlert) string { return falcon.Deref(a.Status) }}
-	colName     = Column{"NAME", func(a *models.DetectsAlert) string {
-		if n := falcon.Deref(a.DisplayName); n != "" {
-			return n
-		}
-		return falcon.Deref(a.Name)
-	}}
+	colName     = Column{"NAME", alertName}
 	colAssigned = Column{"ASSIGNED", func(a *models.DetectsAlert) string { return falcon.Deref(a.AssignedToName) }}
 	// colID is always the last column and is never truncated, so it can be
 	// copied in full.

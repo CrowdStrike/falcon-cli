@@ -145,32 +145,11 @@ func runBoth(t *testing.T, h http.Handler, args ...string) (string, string, erro
 	return stdout.String(), stderr.String(), err
 }
 
-func TestUpdate_DryRunSendsNothing(t *testing.T) {
-	t.Parallel()
-	out, err := run(t, nil, "id-1\nid-2\n", "update", "-", "--status", "closed", "--comment", "fp", "--dry-run")
-	if err != nil {
-		t.Fatalf("update --dry-run error = %v", err)
-	}
-	for _, want := range []string{"Would update 2 alerts", `update_status="closed"`, `append_comment="fp"`} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output %q missing %q", out, want)
-		}
-	}
-}
-
 func TestUpdate_NoChangesFails(t *testing.T) {
 	t.Parallel()
 	_, err := run(t, nil, "", "update", "id-1")
 	if err == nil || !strings.Contains(err.Error(), "no changes given") {
 		t.Errorf("update with no flags: error = %v, want 'no changes given'", err)
-	}
-}
-
-func TestUpdate_ShowInUIFalseIsSent(t *testing.T) {
-	t.Parallel()
-	out, err := run(t, nil, "", "update", "id-1", "--show-in-ui=false", "--dry-run")
-	if err != nil || !strings.Contains(out, `show_in_ui="false"`) {
-		t.Errorf("update --show-in-ui=false: out %q, err %v; want show_in_ui=\"false\"", out, err)
 	}
 }
 
@@ -230,7 +209,11 @@ func TestInvalidInputSkipsAPI(t *testing.T) {
 		{"bad --since", []string{"list", "--since", "3days"}, "invalid --since"},
 		{"zero limit", []string{"list", "--limit", "0"}, "--limit must be a positive number"},
 		{"negative limit", []string{"list", "--limit", "-3"}, "--limit must be a positive number"},
-		{"quiet with output", []string{"list", "-q", "--output", "json"}, "none of the others can be"},
+		{"unknown output format", []string{"list", "--output", "josn"}, `invalid argument "josn" for "-o, --output"`},
+		{"-q is not a flag yet", []string{"list", "-q"}, "unknown shorthand flag: 'q'"},
+		{"stray argument", []string{"list", "--output", "json", "abc"}, `unknown command "abc"`},
+		{"ids is not an output format", []string{"list", "--output", "ids"}, `invalid argument "ids"`},
+		{"update from stdin needs --yes", []string{"update", "-", "--status", "closed"}, "re-run with --yes"},
 		{"query with after", []string{"list", "--query", "x", "--after", "y"}, "none of the others can be"},
 		{"aggregate without group-by", []string{"aggregate"}, `required flag(s) "group-by" not set`},
 		{"aggregate bad interval", []string{"aggregate", "--group-by", "created_timestamp", "--interval", "fortnight"}, "invalid --interval"},
@@ -240,7 +223,7 @@ func TestInvalidInputSkipsAPI(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := run(t, nil, "", tt.args...)
+			_, err := run(t, nil, "id-1\nid-2\n", tt.args...)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 				t.Fatalf("error = %v, want it to contain %q", err, tt.wantErr)
 			}
@@ -248,22 +231,6 @@ func TestInvalidInputSkipsAPI(t *testing.T) {
 				t.Errorf("command built a client before rejecting its input: %v", err)
 			}
 		})
-	}
-}
-
-func TestUpdate_DryRunListsEveryAction(t *testing.T) {
-	t.Parallel()
-	out, err := run(t, nil, "", "update", "a", "b", "--status", "CLOSED", "--add-tag", "t1,t2", "--comment", "hi", "--show-in-ui=false", "--dry-run")
-	if err != nil {
-		t.Fatalf("update --dry-run error = %v", err)
-	}
-	for _, want := range []string{"Would update 2 alerts", `update_status="closed"`, `show_in_ui="false"`} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output missing %q:\n%s", want, out)
-		}
-	}
-	if n := strings.Count(out, "add_tag="); n != 2 {
-		t.Errorf("add_tag actions = %d, want one per tag:\n%s", n, out)
 	}
 }
 
@@ -333,23 +300,6 @@ func TestList_LongIDIsNotTruncated(t *testing.T) {
 	}
 }
 
-func TestList_QuietPrintsOnlyIDs(t *testing.T) {
-	t.Parallel()
-	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
-			"meta":      map[string]any{"pagination": map[string]any{"total": 2}},
-			"resources": []map[string]any{{"composite_id": "id-1", "name": "x"}, {"composite_id": "id-2", "name": "y"}},
-		})
-	})
-	out, err := run(t, h, "", "list", "-q")
-	if err != nil {
-		t.Fatalf("list -q error = %v", err)
-	}
-	if out != "id-1\nid-2\n" {
-		t.Errorf("list -q = %q, want the two IDs, one per line", out)
-	}
-}
-
 func TestList_HintAfterResultsOnStderr(t *testing.T) {
 	t.Parallel()
 	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -358,11 +308,11 @@ func TestList_HintAfterResultsOnStderr(t *testing.T) {
 			"resources": []map[string]any{{"composite_id": "id-1"}},
 		})
 	})
-	out, errOut, err := runBoth(t, h, "list", "-q")
+	out, errOut, err := runBoth(t, h, "list", "--output", "jsonl")
 	if err != nil {
 		t.Fatalf("list error = %v", err)
 	}
-	if strings.Contains(out, "Showing") || out != "id-1\n" {
+	if strings.Contains(out, "Showing") || !strings.Contains(out, `"composite_id":"id-1"`) {
 		t.Errorf("stdout = %q, want only the data", out)
 	}
 	if !strings.Contains(errOut, "Showing 1 of about 500 alerts. Next page: --after tok") {
@@ -465,16 +415,21 @@ func TestGet_UnknownIDFailsAfterPrinting(t *testing.T) {
 	}
 }
 
-func TestUpdate_FewerChangedFails(t *testing.T) {
+// TestUpdate_UnknownIDFailsAfterUpdating checks that an ID that matches no
+// alert is a partial result: the known alert is updated and reported, then
+// the command fails with ErrIncomplete.
+func TestUpdate_UnknownIDFailsAfterUpdating(t *testing.T) {
 	t.Parallel()
-	h := alertsAPI(t, nil, 1, 0)
+	h := alertsAPI(t, map[string]bool{"id-1": true}, 1, 0)
 
-	out, _, err := runBoth(t, h, "update", "id-1", "nope", "--status", "closed")
-	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2 IDs did not match an alert") {
+	out, _, err := runBoth(t, h, "update", "id-1", "nope", "--status", "closed", "--yes", "--output", "csv")
+	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2 alerts updated") {
 		t.Fatalf("update error = %v, want ErrIncomplete with the count", err)
 	}
-	if out != "Updated 1 of 2 alerts\n" {
-		t.Errorf("stdout = %q, want the count of changed alerts", out)
+	for _, want := range []string{",updated,,id-1", ",not found,,nope"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q:\n%s", want, out)
+		}
 	}
 }
 
@@ -488,12 +443,12 @@ func TestList_QueryAllStopsAtWindowAndFails(t *testing.T) {
 	}
 	h := alertsAPI(t, known, 0, 50000)
 
-	out, errOut, err := runBoth(t, h, "list", "--query", "x", "--all", "-q")
+	out, errOut, err := runBoth(t, h, "list", "--query", "x", "--all", "--output", "jsonl")
 	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "--query stops at 10000 of about 50000 alerts") {
 		t.Fatalf("list error = %v, want ErrIncomplete at the query window", err)
 	}
 	if n := strings.Count(out, "\n"); n != 10000 {
-		t.Errorf("stdout has %d IDs, want the 10000 fetched", n)
+		t.Errorf("stdout has %d alerts, want the 10000 fetched", n)
 	}
 	if strings.Contains(errOut, "stops at") || strings.Contains(errOut, "Error:") {
 		t.Errorf("stderr = %q, want the truncation reported only by the returned error", errOut)
@@ -508,11 +463,11 @@ func TestList_QueryAllWithMaxResultsSucceeds(t *testing.T) {
 	}
 	h := alertsAPI(t, known, 0, 50000)
 
-	out, _, err := runBoth(t, h, "list", "--query", "x", "--all", "--max-results", "500", "-q")
+	out, _, err := runBoth(t, h, "list", "--query", "x", "--all", "--max-results", "500", "--output", "jsonl")
 	if err != nil {
 		t.Fatalf("list error = %v, want nil: --max-results asked to stop", err)
 	}
 	if n := strings.Count(out, "\n"); n != 500 {
-		t.Errorf("stdout has %d IDs, want 500", n)
+		t.Errorf("stdout has %d alerts, want 500", n)
 	}
 }

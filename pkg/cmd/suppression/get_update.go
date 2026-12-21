@@ -76,6 +76,8 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		suppressionExpirationDate string
 	}{}
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "update",
 		Short: "Update a suppression rule",
@@ -88,6 +90,11 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
             falcon suppression update --id <id> --expiration-date 2025-12-31
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update suppression rule " + opts.id, Fields: cmdutil.FlagFields(cmd, true)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -119,6 +126,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.id, "id", "", "Suppression rule ID (required)")
 	cmd.Flags().StringVar(&opts.name, "name", "", "New name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New description")

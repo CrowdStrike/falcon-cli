@@ -113,6 +113,8 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 		deploymentMethod string
 	}{}
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Register a GCP project",
@@ -122,6 +124,11 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
             falcon cloud-registration gcp create --entity-id <project-number> --infra-project-id <project-id> --deployment-method service_account
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "register GCP project " + opts.infraProjectID, Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -143,6 +150,7 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.entityID, "entity-id", "", "GCP project number or organization ID (required)")
 	cmd.Flags().StringVar(&opts.infraProjectID, "infra-project-id", "", "Infrastructure project ID (required)")
 	cmd.Flags().StringVar(&opts.deploymentMethod, "deployment-method", "service_account", "Deployment method (service_account, workload_identity)")
@@ -154,11 +162,18 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 func newCmdGCPDelete(f *factory.Factory) *cobra.Command {
 	var ids []string
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete GCP registrations",
 		Long:  templates.LongDesc(`Delete one or more GCP registrations from Falcon Cloud Security.`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "GCP registration", "GCP registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -173,6 +188,7 @@ func newCmdGCPDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmdutil.AddIDsFlag(cmd, &ids, true)
 	return cmd
 }

@@ -112,6 +112,8 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 		userEmail   string
 	}{}
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Register an OCI tenancy",
@@ -121,6 +123,11 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
             falcon cloud-registration oci create --tenancy-ocid <ocid> --home-region us-ashburn-1 --user-email admin@example.com
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "register OCI tenancy " + opts.tenancyOcid, Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -147,6 +154,7 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.tenancyOcid, "tenancy-ocid", "", "OCI tenancy OCID (required)")
 	cmd.Flags().StringVar(&opts.homeRegion, "home-region", "", "OCI home region (required)")
 	cmd.Flags().StringVar(&opts.userEmail, "user-email", "", "User email for notifications (required)")
@@ -159,11 +167,18 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 func newCmdOCIDelete(f *factory.Factory) *cobra.Command {
 	var ids []string
 
+	var write cmdutil.WriteOptions
+
 	cmd := &cobra.Command{
 		Use:   "delete",
 		Short: "Delete OCI registrations",
 		Long:  templates.LongDesc(`Delete one or more OCI tenancy registrations from Falcon Cloud Security.`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "OCI registration", "OCI registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -178,6 +193,7 @@ func newCmdOCIDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmdutil.AddIDsFlag(cmd, &ids, true)
 	return cmd
 }

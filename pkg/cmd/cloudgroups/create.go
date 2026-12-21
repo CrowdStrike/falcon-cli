@@ -23,6 +23,7 @@ package cloudgroups
 import (
 	"fmt"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
@@ -36,6 +37,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 		environment  string
 		businessUnit string
 	}{}
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -46,6 +48,11 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
             falcon cloud-groups create --name "Production" --description "Production assets"
         `),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create a cloud group", Fields: cmdutil.FlagFields(cmd, false)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -68,6 +75,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Group name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Group description")
 	cmd.Flags().StringVar(&opts.environment, "environment", "", "Environment label")

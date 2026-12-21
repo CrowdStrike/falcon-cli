@@ -23,6 +23,7 @@ package cloudpolicies
 import (
 	"fmt"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/spf13/cobra"
@@ -37,6 +38,7 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 		description string
 		severity    int64
 	}{}
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -50,6 +52,11 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
             falcon cloud-policies rules update --id <uuid> --name "Updated Name" --description "New desc"
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update policy rule " + opts.id, Fields: cmdutil.FlagFields(cmd, true)})
+			if err != nil || !proceed {
+				return err
+			}
+
 			client, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -79,6 +86,7 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.id, "id", "", "Rule UUID to update (required)")
 	cmd.Flags().StringVar(&opts.name, "name", "", "New rule name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New rule description")

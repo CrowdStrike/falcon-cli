@@ -45,9 +45,6 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 		Example: templates.Examples(`
 			# One alert, with every field
 			falcon alerts get <composite-id> --output json
-
-			# The alerts another command selected
-			falcon alerts list --product idp -q | falcon alerts get - --output jsonl
 		`),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

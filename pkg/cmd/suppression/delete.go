@@ -32,6 +32,7 @@ import (
 
 func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	var ids []string
+	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
 		Use:   "delete",
@@ -42,6 +43,11 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
             falcon suppression delete --ids <id>
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "suppression rule", "suppression rules"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
+			if err != nil || !proceed {
+				return err
+			}
+
 			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
@@ -56,6 +62,7 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 		},
 	}
 
+	cmdutil.AddWriteFlags(cmd, &write)
 	cmdutil.AddIDsFlag(cmd, &ids, true)
 	return cmd
 }

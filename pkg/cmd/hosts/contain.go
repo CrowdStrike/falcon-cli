@@ -21,7 +21,6 @@
 package hosts
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -86,8 +85,7 @@ type containmentOptions struct {
 
 	IDs    []string
 	Filter string
-	Yes    bool
-	DryRun bool
+	Write  cmdutil.WriteOptions
 	Output string
 	Table  cmdutil.TableFormattingOptions
 }
@@ -160,8 +158,7 @@ func newContainmentCmd(f *factory.Factory, action containmentAction) *cobra.Comm
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
-	cmd.Flags().BoolVarP(&opts.Yes, "yes", "y", false, "Skip the confirmation prompt")
-	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "List the hosts that would be affected without changing them")
+	cmdutil.AddWriteFlags(cmd, &opts.Write)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 
@@ -246,7 +243,7 @@ func runContainment(ctx context.Context, opts *containmentOptions, action contai
 		fmt.Fprintf(errOut, "Not found, skipping: %s\n", strings.Join(notFound, ", "))
 	}
 
-	if opts.DryRun {
+	if opts.Write.DryRun {
 		results := make([]actionResult, 0, len(targets)+len(skipped))
 		for _, t := range targets {
 			results = append(results, t.result(resultDryRun, ""))
@@ -254,7 +251,7 @@ func runContainment(ctx context.Context, opts *containmentOptions, action contai
 		return opts.print(append(results, skipped...))
 	}
 
-	if !opts.Yes {
+	if !opts.Write.Yes {
 		if err := confirmAction(opts.Factory.IOStreams, action, len(targets)); err != nil {
 			return err
 		}
@@ -372,7 +369,7 @@ func confirmAction(ios *iostreams.IOStreams, action containmentAction, n int) er
 			"(or FALCON_DISABLE_PROMPT is set); re-run with --yes to proceed", action.verb, n, hostNoun(n))
 	}
 	question := fmt.Sprintf("%s %d %s? [y/N]: ", capitalize(action.verb), n, hostNoun(n))
-	ok, err := confirm(ios.In, ios.ErrOut, question)
+	ok, err := cmdutil.Confirm(ios.In, ios.ErrOut, question)
 	if err != nil {
 		return err
 	}
@@ -380,21 +377,6 @@ func confirmAction(ios *iostreams.IOStreams, action containmentAction, n int) er
 		return errAborted
 	}
 	return nil
-}
-
-// confirm writes question to w and reports whether the reply read from r is
-// "y" or "yes" (any case). End of input counts as no.
-func confirm(r io.Reader, w io.Writer, question string) (bool, error) {
-	fmt.Fprint(w, question)
-	line, err := bufio.NewReader(r).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, fmt.Errorf("reading confirmation: %w", err)
-	}
-	switch strings.ToLower(strings.TrimSpace(line)) {
-	case "y", "yes":
-		return true, nil
-	}
-	return false, nil
 }
 
 // submitFunc sends one batch of device IDs to the action API. On failure it

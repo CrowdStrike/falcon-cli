@@ -21,6 +21,7 @@
 package cmdutil
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -73,9 +74,45 @@ func AddSortFlag(cmd *cobra.Command, p *string) {
 	cmd.Flags().StringVar(p, "sort", "", "Sort expression (e.g. \"severity|desc\")")
 }
 
-// AddOutputFlag adds an --output flag (table|json|jsonl|toon|csv).
+// AddOutputFlag adds -o/--output with the formats every command supports:
+// table, json, jsonl, toon and csv. Any other value is rejected when the
+// flag is parsed, before the command calls the API.
 func AddOutputFlag(cmd *cobra.Command, p *string) {
-	cmd.Flags().StringVar(p, "output", "table", "Output format: table, json, jsonl, toon, or csv")
+	AddOutputFlagFor(cmd, p, output.Formats...)
+}
+
+// AddOutputFlagFor adds -o/--output that accepts only formats, for a command
+// that prints fewer formats than the rest. The first format is the default.
+func AddOutputFlagFor(cmd *cobra.Command, p *string, formats ...output.Format) {
+	names := make([]string, len(formats))
+	for i, f := range formats {
+		names[i] = string(f)
+	}
+	*p = names[0]
+	cmd.Flags().VarP(&formatValue{p: p, allowed: names}, "output", "o",
+		"Output format: "+strings.Join(names[:len(names)-1], ", ")+" or "+names[len(names)-1])
+	_ = cmd.RegisterFlagCompletionFunc("output", cobra.FixedCompletions(names, cobra.ShellCompDirectiveNoFileComp))
+}
+
+// formatValue is a pflag.Value that accepts only the given formats, in any
+// case, and stores the lowercase name.
+type formatValue struct {
+	p       *string
+	allowed []string
+}
+
+func (v *formatValue) String() string { return *v.p }
+
+func (v *formatValue) Type() string { return "string" }
+
+func (v *formatValue) Set(s string) error {
+	for _, a := range v.allowed {
+		if strings.EqualFold(a, s) {
+			*v.p = a
+			return nil
+		}
+	}
+	return fmt.Errorf("use one of %s", strings.Join(v.allowed, ", "))
 }
 
 // AddIDsFlag adds an --ids flag for multi-ID commands.

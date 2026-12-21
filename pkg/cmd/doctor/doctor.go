@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/doctor"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -105,7 +106,7 @@ func NewCmdDoctor(f *factory.Factory) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVarP(&outputFmt, "output", "o", "table", "Output format: table or json")
+	cmdutil.AddOutputFlagFor(cmd, &outputFmt, output.FormatTable, output.FormatJSON)
 	return cmd
 }
 
@@ -141,7 +142,7 @@ func runDoctor(cmd *cobra.Command, f *factory.Factory, outputFmt string) error {
 		})
 	}
 
-	if outputFmt == "json" {
+	if outputFmt == string(output.FormatJSON) {
 		return printDoctorJSON(f, results)
 	}
 
