@@ -46,8 +46,9 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List hosts",
+		Use:         "list",
+		Short:       "List hosts",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Hosts: Read"},
 		Long: templates.LongDesc(`
             List hosts (devices) running the Falcon sensor.
 

@@ -54,9 +54,10 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 	}{limit: 25}
 
 	cmd := &cobra.Command{
-		Use:   "clusters",
-		Short: "List Kubernetes clusters",
-		Long:  templates.LongDesc(`List Kubernetes clusters monitored by Falcon.`),
+		Use:         "clusters",
+		Short:       "List Kubernetes clusters",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Long:        templates.LongDesc(`List Kubernetes clusters monitored by Falcon.`),
 		Example: templates.Examples(`
             # List clusters
             falcon kubernetes clusters

@@ -40,14 +40,13 @@ const defaultAuditLimit = int64(100)
 // NewCmdAudit represents the rtr audit command group.
 func NewCmdAudit(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "audit",
-		Short: "View the Real Time Response audit log",
+		Use:         "audit",
+		Short:       "View the Real Time Response audit log",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response audit: Read"},
 		Long: templates.LongDesc(`
 			View the RTR sessions of every user and API client in the CID, from the
 			RTR audit log. Unlike rtr sessions list, this includes sessions started
-			in the Falcon console, by workflows and by other API clients.
-
-			Requires the Real Time Response Audit: Read API scope.`),
+			in the Falcon console, by workflows and by other API clients.`),
 	}
 	cmd.AddCommand(NewCmdAuditList(f))
 	return cmd
@@ -71,8 +70,9 @@ func NewCmdAuditList(f *factory.Factory) *cobra.Command {
 	opts := &auditListOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List RTR sessions from the audit log",
+		Use:         "list",
+		Short:       "List RTR sessions from the audit log",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response audit: Read"},
 		Long: templates.LongDesc(`
 			List RTR sessions from the audit log, oldest first unless --sort is
 			given. The log keeps about 90 days.

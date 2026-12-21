@@ -39,9 +39,10 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Register an AWS account",
-		Long:  templates.LongDesc(`Register a new AWS account with Falcon Cloud Security.`),
+		Use:         "create",
+		Short:       "Register an AWS account",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Write"},
+		Long:        templates.LongDesc(`Register a new AWS account with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Register an AWS account
             falcon cloud-registration aws create --account-id 123456789012

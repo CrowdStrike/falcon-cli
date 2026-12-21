@@ -46,9 +46,10 @@ func NewCmdAWSList(f *factory.Factory) *cobra.Command {
 	opts := &awsListOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List registered AWS accounts",
-		Long:  templates.LongDesc(`List all AWS accounts registered with Falcon Cloud Security.`),
+		Use:         "list",
+		Short:       "List registered AWS accounts",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Read"},
+		Long:        templates.LongDesc(`List all AWS accounts registered with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # List all AWS accounts
             falcon cloud-registration aws list

@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -36,6 +37,10 @@ func NewPoliciesCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cloud-policies",
 		Short: "Manage cloud security policies and rules",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Cloud Security Policies: Read\n" +
+				"Cloud Security Policies: Write",
+		},
 		Long: templates.LongDesc(`
             Manage Falcon Cloud Security policies, rules, and related resources.
             Provides full lifecycle management for custom and default policy rules.`),

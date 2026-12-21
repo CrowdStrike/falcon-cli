@@ -136,6 +136,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	)
 
 	utils.DisableAuthCheck(cmd)
+	cmd.SetUsageTemplate(usageTemplate)
 
 	return cmd
 }

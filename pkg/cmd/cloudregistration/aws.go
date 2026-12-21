@@ -21,6 +21,7 @@
 package cloudregistration
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -33,7 +34,11 @@ func NewAWSCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "aws",
 		Short: "Manage AWS account registrations",
-		Long:  templates.LongDesc(`List, register, update, and delete AWS cloud account registrations.`),
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Read\n" +
+				"Cloud Security AWS Registration: Write",
+		},
+		Long: templates.LongDesc(`List, register, update, and delete AWS cloud account registrations.`),
 		Example: templates.Examples(`
             # List all registered AWS accounts
             falcon cloud-registration aws list

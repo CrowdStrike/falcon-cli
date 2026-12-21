@@ -23,6 +23,7 @@
 package maintenancetoken
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -33,6 +34,10 @@ func NewMaintenanceTokenCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "maintenance-token",
 		Short: "Reveal sensor maintenance (uninstall) tokens",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Hosts: Read (with --filter)\n" +
+				"Sensor update policies: Write",
+		},
 		Long: templates.LongDesc(`
             Reveal Falcon sensor maintenance tokens. A maintenance token is
             needed to uninstall, upgrade, or downgrade a sensor that has

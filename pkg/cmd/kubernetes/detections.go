@@ -38,9 +38,10 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 	opts := &detectionsListOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "detections",
-		Short: "List container detections",
-		Long:  templates.LongDesc(`List container security detections with optional FQL filtering.`),
+		Use:         "detections",
+		Short:       "List container detections",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Long:        templates.LongDesc(`List container security detections with optional FQL filtering.`),
 		Example: templates.Examples(`
             # List all container detections
             falcon kubernetes detections

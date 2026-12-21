@@ -12,7 +12,10 @@ We welcome contributions that improve the CLI. Please ensure that your contribut
 
 ## Development workflow
 
-See [building.md](building.md) for build targets, testing, and project structure.
+See [Building and testing](docs/development/building.md) for build targets, testing, and project structure.
+
+When you change a command's help text, flags or API scopes, run `make docs` and commit the pages it changes in
+`docs/commands`. See [Writing docs](docs/development/docs.md).
 
 ## Code style
 

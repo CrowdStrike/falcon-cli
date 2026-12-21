@@ -21,6 +21,7 @@
 package containervulnerabilities
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -29,9 +30,10 @@ import (
 // NewVulnerabilitiesCmd represents the vulnerabilities command group.
 func NewVulnerabilitiesCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "container-vulnerabilities",
-		Short: "Manage container vulnerabilities",
-		Long:  templates.LongDesc(`Query container image vulnerabilities detected by Falcon.`),
+		Use:         "container-vulnerabilities",
+		Short:       "Manage container vulnerabilities",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Long:        templates.LongDesc(`Query container image vulnerabilities detected by Falcon.`),
 		Example: templates.Examples(`
             # List container vulnerabilities
             falcon container-vulnerabilities list

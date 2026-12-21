@@ -83,8 +83,12 @@ func NewCmdRules(f *factory.Factory) *cobra.Command {
 	opts := &rulesOptions{factory: f, limit: 100}
 
 	cmd := &cobra.Command{
-		Use:     "rules",
-		Short:   rulesShortDesc,
+		Use:   "rules",
+		Short: rulesShortDesc,
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Cloud Security API Assets: Read\n" +
+				"Cloud Security Policies: Read (without --ids)",
+		},
 		Long:    rulesLongDesc,
 		Example: rulesExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {

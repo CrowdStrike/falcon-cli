@@ -50,9 +50,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List IOM findings",
-		Long:  templates.LongDesc(`List IOM (Indicators of Misconfiguration) findings.`),
+		Use:         "list",
+		Short:       "List IOM findings",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security API Detections: Read"},
+		Long:        templates.LongDesc(`List IOM (Indicators of Misconfiguration) findings.`),
 		Example: templates.Examples(`
             # List IOM findings
             falcon iom list

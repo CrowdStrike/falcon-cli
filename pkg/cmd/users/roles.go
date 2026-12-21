@@ -40,7 +40,11 @@ func NewCmdRoles(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "roles <command>",
 		Short: "List roles and grant or revoke them",
-		Long:  templates.LongDesc(`List the roles available in the customer account, and grant or revoke roles for a user.`),
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "User Management: Read\n" +
+				"User Management: Write",
+		},
+		Long: templates.LongDesc(`List the roles available in the customer account, and grant or revoke roles for a user.`),
 		Example: templates.Examples(`
 			# List available roles
 			falcon users roles list
@@ -85,9 +89,10 @@ func NewCmdRolesList(f *factory.Factory) *cobra.Command {
 	opts := &rolesListOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List available roles",
-		Long:  templates.LongDesc(`List the roles that can be granted to users in the customer account.`),
+		Use:         "list",
+		Short:       "List available roles",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "User Management: Read"},
+		Long:        templates.LongDesc(`List the roles that can be granted to users in the customer account.`),
 		Example: templates.Examples(`
 			# List available roles
 			falcon users roles list
@@ -134,6 +139,10 @@ func newCmdRoleAction(f *factory.Factory, action string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   action + " <uuid|email> <role-id>...",
 		Short: fmt.Sprintf("%s roles %s a user", verb, prep),
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "User Management: Read\n" +
+				"User Management: Write",
+		},
 		Long: templates.LongDesc(fmt.Sprintf(`
 			%s one or more roles %s a user. The user may be given by UUID or login email.
 			Role IDs are listed by 'falcon users roles list'.`, verb, prep)),

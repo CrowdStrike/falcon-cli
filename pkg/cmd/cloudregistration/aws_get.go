@@ -35,9 +35,10 @@ func NewCmdAWSGet(f *factory.Factory) *cobra.Command {
 	var out string
 
 	cmd := &cobra.Command{
-		Use:   "get",
-		Short: "Get AWS accounts by ID",
-		Long:  templates.LongDesc(`Get one or more registered AWS accounts by their account IDs.`),
+		Use:         "get",
+		Short:       "Get AWS accounts by ID",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Read"},
+		Long:        templates.LongDesc(`Get one or more registered AWS accounts by their account IDs.`),
 		Example: templates.Examples(`
             # Get a specific AWS account
             falcon cloud-registration aws get --ids 123456789012

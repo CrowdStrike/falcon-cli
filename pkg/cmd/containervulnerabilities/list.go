@@ -77,9 +77,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f, limit: 25}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List container vulnerabilities",
-		Long:  templates.LongDesc(`List container image vulnerabilities detected by Falcon.`),
+		Use:         "list",
+		Short:       "List container vulnerabilities",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Long:        templates.LongDesc(`List container image vulnerabilities detected by Falcon.`),
 		Example: templates.Examples(`
             # List all container vulnerabilities
             falcon container-vulnerabilities list

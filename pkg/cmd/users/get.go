@@ -44,9 +44,10 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	opts := &getOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "get <uuid|email>...",
-		Short: "Get users by UUID or email",
-		Long:  templates.LongDesc(`Get one or more users by UUID or login email address.`),
+		Use:         "get <uuid|email>...",
+		Short:       "Get users by UUID or email",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "User Management: Read"},
+		Long:        templates.LongDesc(`Get one or more users by UUID or login email address.`),
 		Example: templates.Examples(`
 			# Get a user by email
 			falcon users get jdoe@example.com

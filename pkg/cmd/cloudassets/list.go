@@ -50,9 +50,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List cloud assets",
-		Long:  templates.LongDesc(`List CSPM cloud assets across your cloud accounts.`),
+		Use:         "list",
+		Short:       "List cloud assets",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security API Assets: Read"},
+		Long:        templates.LongDesc(`List CSPM cloud assets across your cloud accounts.`),
 		Example: templates.Examples(`
             # List cloud assets
             falcon cloud-assets list

@@ -22,6 +22,7 @@
 package rtr
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -32,6 +33,13 @@ func NewRTRCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rtr",
 		Short: "Run Real Time Response commands on hosts",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Hosts: Read (with --filter)\n" +
+				"Real time response: Read\n" +
+				"Real time response: Write (with --level active-responder)\n" +
+				"Real time response (admin): Write\n" +
+				"Real time response audit: Read",
+		},
 		Long: templates.LongDesc(`
 			Run Real Time Response (RTR) commands on hosts, view RTR sessions and
 			the RTR audit log, and view the scripts and put-files in the RTR library.

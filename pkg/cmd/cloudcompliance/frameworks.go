@@ -87,8 +87,12 @@ func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
 	opts := &frameworksOptions{factory: f}
 
 	cmd := &cobra.Command{
-		Use:     "frameworks",
-		Short:   frameworksShortDesc,
+		Use:   "frameworks",
+		Short: frameworksShortDesc,
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Cloud Security API Assets: Read\n" +
+				"Cloud Security Policies: Read (without --ids)",
+		},
 		Long:    frameworksLongDesc,
 		Example: frameworksExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {

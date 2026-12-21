@@ -46,8 +46,9 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	opts := &createOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a user",
+		Use:         "create",
+		Short:       "Create a user",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "User Management: Write"},
 		Long: templates.LongDesc(`
 			Create a Falcon console user and optionally grant roles.
 

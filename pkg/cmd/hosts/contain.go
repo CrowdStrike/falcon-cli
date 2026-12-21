@@ -151,6 +151,10 @@ func newContainmentCmd(f *factory.Factory, action containmentAction) *cobra.Comm
 
 	cmd := &cobra.Command{
 		Use: action.use + " [<device-id>...] [--filter <fql>]",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Hosts: Read\n" +
+				"Hosts: Write",
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.IDs = args
 			return runContainment(cmd.Context(), opts, action)

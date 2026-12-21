@@ -45,9 +45,10 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a policy rule",
-		Long:  templates.LongDesc(`Create a new Falcon Cloud Security policy rule.`),
+		Use:         "create",
+		Short:       "Create a policy rule",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Long:        templates.LongDesc(`Create a new Falcon Cloud Security policy rule.`),
 		Example: templates.Examples(`
             # Create a custom rule
             falcon cloud-policies rules create --name "My Custom Rule" --description "Checks for X" --provider AWS --domain CSPM --logic "resource.public == true"

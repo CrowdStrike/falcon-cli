@@ -38,9 +38,10 @@ func NewCmdAWSUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Update an AWS account registration",
-		Long:  templates.LongDesc(`Update an existing AWS account registration with Falcon Cloud Security.`),
+		Use:         "update",
+		Short:       "Update an AWS account registration",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Write"},
+		Long:        templates.LongDesc(`Update an existing AWS account registration with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Update an AWS account
             falcon cloud-registration aws update --account-id 123456789012

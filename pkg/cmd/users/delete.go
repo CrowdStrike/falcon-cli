@@ -55,6 +55,10 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <uuid|email>...",
 		Short: "Permanently delete users",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "User Management: Read\n" +
+				"User Management: Write",
+		},
 		Long: templates.LongDesc(`
 			Permanently delete one or more users by UUID or login email address.
 

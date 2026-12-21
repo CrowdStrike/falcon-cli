@@ -21,6 +21,7 @@
 package cloudpolicies
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -31,6 +32,10 @@ func NewRulesCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "rules",
 		Short: "Manage policy rules",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Cloud Security Policies: Read\n" +
+				"Cloud Security Policies: Write",
+		},
 		Long: templates.LongDesc(`
             List, get, create, update, and delete Falcon Cloud Security policy rules.
             Rules define the logic used to evaluate cloud resources for misconfigurations.`),

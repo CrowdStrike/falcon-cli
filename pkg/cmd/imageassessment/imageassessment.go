@@ -38,6 +38,10 @@ func NewImageAssessmentCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "image-assessment",
 		Short: "Manage image assessment policies",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Falcon Container Image: Read\n" +
+				"Falcon Container Image: Write",
+		},
 		Long: templates.LongDesc(`
             Manage container image assessment policies.
             Policies define how container images are scanned and evaluated for security issues.`),
@@ -82,9 +86,10 @@ func newCmdPoliciesList(f *factory.Factory) *cobra.Command {
 	var out string
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List image assessment policies",
-		Long:  templates.LongDesc(`List all container image assessment policies.`),
+		Use:         "list",
+		Short:       "List image assessment policies",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Long:        templates.LongDesc(`List all container image assessment policies.`),
 		Example: templates.Examples(`
             # List all image assessment policies
             falcon image-assessment list
@@ -121,8 +126,9 @@ func newCmdPoliciesCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create an image assessment policy",
+		Use:         "create",
+		Short:       "Create an image assessment policy",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Write"},
 		Example: templates.Examples(`
             # Create a new policy
             falcon image-assessment create --name "Production Images" --description "Policy for prod"
@@ -172,8 +178,9 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Update an image assessment policy",
+		Use:         "update",
+		Short:       "Update an image assessment policy",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Write"},
 		Example: templates.Examples(`
             # Enable a policy
             falcon image-assessment update --id <uuid> --enabled true
@@ -226,8 +233,9 @@ func newCmdPoliciesDelete(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "delete",
-		Short: "Delete an image assessment policy",
+		Use:         "delete",
+		Short:       "Delete an image assessment policy",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Write"},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete image assessment policy " + id, Fields: nil})
 			if err != nil || !proceed {

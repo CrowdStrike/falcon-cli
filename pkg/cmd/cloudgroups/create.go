@@ -40,9 +40,10 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a cloud group",
-		Long:  templates.LongDesc(`Create a new Falcon Cloud Security asset group.`),
+		Use:         "create",
+		Short:       "Create a cloud group",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Groups V2: Write"},
+		Long:        templates.LongDesc(`Create a new Falcon Cloud Security asset group.`),
 		Example: templates.Examples(`
             # Create a cloud group
             falcon cloud-groups create --name "Production" --description "Production assets"

@@ -36,8 +36,9 @@ func NewCmdValues(f *factory.Factory) *cobra.Command {
 	var field string
 
 	cmd := &cobra.Command{
-		Use:   "values",
-		Short: "List valid values for a filterable field",
+		Use:         "values",
+		Short:       "List valid values for a filterable field",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Groups V2: Read"},
 		Long: templates.LongDesc(`
 			Fetch all cloud groups and return the distinct non-empty values for a field.
 			Use this to discover valid FQL filter values — the CLI equivalent of a UI dropdown.

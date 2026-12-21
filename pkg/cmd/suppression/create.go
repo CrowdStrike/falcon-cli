@@ -44,9 +44,10 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a suppression rule",
-		Long:  templates.LongDesc(`Create a new CSPM suppression rule.`),
+		Use:         "create",
+		Short:       "Create a suppression rule",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Long:        templates.LongDesc(`Create a new CSPM suppression rule.`),
 		Example: templates.Examples(`
             # Create a suppression rule
             falcon suppression create --name "My Rule" --description "Suppress false positives"

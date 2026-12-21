@@ -45,8 +45,9 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "aggregate --group-by <field>",
-		Short: "Count alerts, grouped by a field",
+		Use:         "aggregate --group-by <field>",
+		Short:       "Count alerts, grouped by a field",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Alerts: Read"},
 		Long: templates.LongDesc(`
 			Count the alerts that match a filter, grouped by the values of one
 			field. The API does the counting, so this is fast on any number of

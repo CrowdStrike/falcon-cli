@@ -36,6 +36,10 @@ func NewUsersCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "users <command>",
 		Short: "Manage Falcon users and their roles",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "User Management: Read\n" +
+				"User Management: Write",
+		},
 		Long: templates.LongDesc(`
 			List, create, and delete Falcon console users, and grant or revoke their roles.
 

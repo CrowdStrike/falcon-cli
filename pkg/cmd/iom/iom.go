@@ -21,6 +21,7 @@
 package iom
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -29,9 +30,10 @@ import (
 // NewIOMCmd represents the iom command group.
 func NewIOMCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "iom",
-		Short: "Manage Indicators of Misconfiguration",
-		Long:  templates.LongDesc(`Query and retrieve IOM (Indicators of Misconfiguration) findings.`),
+		Use:         "iom",
+		Short:       "Manage Indicators of Misconfiguration",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security API Detections: Read"},
+		Long:        templates.LongDesc(`Query and retrieve IOM (Indicators of Misconfiguration) findings.`),
 		Example: templates.Examples(`
             # List IOM findings
             falcon iom list

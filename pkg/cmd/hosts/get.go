@@ -47,8 +47,9 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	opts := &getOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "get <device-id>...",
-		Short: "Describe hosts by device ID",
+		Use:         "get <device-id>...",
+		Short:       "Describe hosts by device ID",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Hosts: Read"},
 		Long: templates.LongDesc(`
             Get details for one or more hosts by device ID.
 

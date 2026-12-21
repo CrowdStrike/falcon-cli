@@ -35,9 +35,10 @@ func NewCmdRulesGet(f *factory.Factory) *cobra.Command {
 	var out string
 
 	cmd := &cobra.Command{
-		Use:   "get",
-		Short: "Get policy rules by ID",
-		Long:  templates.LongDesc(`Get one or more Falcon Cloud Security policy rules by their UUIDs.`),
+		Use:         "get",
+		Short:       "Get policy rules by ID",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Read"},
+		Long:        templates.LongDesc(`Get one or more Falcon Cloud Security policy rules by their UUIDs.`),
 		Example: templates.Examples(`
             # Get a specific rule
             falcon cloud-policies rules get --ids <uuid>

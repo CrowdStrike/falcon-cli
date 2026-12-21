@@ -35,9 +35,10 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "delete",
-		Short: "Delete suppression rules",
-		Long:  templates.LongDesc(`Delete one or more CSPM suppression rules by ID.`),
+		Use:         "delete",
+		Short:       "Delete suppression rules",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Long:        templates.LongDesc(`Delete one or more CSPM suppression rules by ID.`),
 		Example: templates.Examples(`
             # Delete a suppression rule
             falcon suppression delete --ids <id>

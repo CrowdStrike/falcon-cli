@@ -41,9 +41,10 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Update a policy rule",
-		Long:  templates.LongDesc(`Update an existing Falcon Cloud Security policy rule.`),
+		Use:         "update",
+		Short:       "Update a policy rule",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Long:        templates.LongDesc(`Update an existing Falcon Cloud Security policy rule.`),
 		Example: templates.Examples(`
             # Update a rule's severity
             falcon cloud-policies rules update --id <uuid> --severity 4

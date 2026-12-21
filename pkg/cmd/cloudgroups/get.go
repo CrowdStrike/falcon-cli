@@ -34,9 +34,10 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	var out string
 
 	cmd := &cobra.Command{
-		Use:   "get",
-		Short: "Get cloud groups by ID",
-		Long:  templates.LongDesc(`Get one or more Falcon Cloud Security asset groups by ID.`),
+		Use:         "get",
+		Short:       "Get cloud groups by ID",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Groups V2: Read"},
+		Long:        templates.LongDesc(`Get one or more Falcon Cloud Security asset groups by ID.`),
 		Example: templates.Examples(`
             # Get a specific cloud group
             falcon cloud-groups get --ids <id>

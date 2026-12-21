@@ -36,9 +36,10 @@ func NewCmdRulesDelete(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "delete",
-		Short: "Delete policy rules",
-		Long:  templates.LongDesc(`Delete one or more Falcon Cloud Security policy rules by UUID.`),
+		Use:         "delete",
+		Short:       "Delete policy rules",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Long:        templates.LongDesc(`Delete one or more Falcon Cloud Security policy rules by UUID.`),
 		Example: templates.Examples(`
             # Delete a rule
             falcon cloud-policies rules delete --ids <uuid>

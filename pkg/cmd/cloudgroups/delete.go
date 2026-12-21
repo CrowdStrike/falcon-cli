@@ -35,9 +35,10 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "delete",
-		Short: "Delete cloud groups",
-		Long:  templates.LongDesc(`Delete one or more Falcon Cloud Security asset groups by ID.`),
+		Use:         "delete",
+		Short:       "Delete cloud groups",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Groups V2: Write"},
+		Long:        templates.LongDesc(`Delete one or more Falcon Cloud Security asset groups by ID.`),
 		Example: templates.Examples(`
             # Delete a cloud group
             falcon cloud-groups delete --ids <id>

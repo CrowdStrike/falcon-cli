@@ -58,9 +58,10 @@ func NewCmdImages(f *factory.Factory) *cobra.Command {
 	}{limit: 25}
 
 	cmd := &cobra.Command{
-		Use:   "images",
-		Short: "List container images",
-		Long:  templates.LongDesc(`List container images assessed by Falcon.`),
+		Use:         "images",
+		Short:       "List container images",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Long:        templates.LongDesc(`List container images assessed by Falcon.`),
 		Example: templates.Examples(`
             # List container images
             falcon kubernetes images

@@ -23,6 +23,7 @@
 package hosts
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -33,7 +34,11 @@ func NewHostsCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hosts",
 		Short: "Query and contain Falcon sensor hosts",
-		Long:  templates.LongDesc(`Query, describe and network contain hosts (devices) running the Falcon sensor.`),
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Hosts: Read\n" +
+				"Hosts: Write",
+		},
+		Long: templates.LongDesc(`Query, describe and network contain hosts (devices) running the Falcon sensor.`),
 		Example: templates.Examples(`
             # List hosts
             falcon hosts list

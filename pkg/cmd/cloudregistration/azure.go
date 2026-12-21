@@ -37,7 +37,11 @@ func NewAzureCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "azure",
 		Short: "Manage Azure account registrations",
-		Long:  templates.LongDesc(`List, register, update, and delete Azure cloud account registrations.`),
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Cloud Security Azure Registration: Write\n" +
+				"CSPM registration: Read",
+		},
+		Long: templates.LongDesc(`List, register, update, and delete Azure cloud account registrations.`),
 	}
 
 	cmd.AddCommand(
@@ -79,9 +83,10 @@ func newCmdAzureList(f *factory.Factory) *cobra.Command {
 	var limit int64
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List registered Azure tenants",
-		Long:  templates.LongDesc(`List all Azure tenants registered with Falcon Cloud Security.`),
+		Use:         "list",
+		Short:       "List registered Azure tenants",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "CSPM registration: Read"},
+		Long:        templates.LongDesc(`List all Azure tenants registered with Falcon Cloud Security.`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
@@ -114,9 +119,10 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Register an Azure tenant",
-		Long:  templates.LongDesc(`Register a new Azure tenant with Falcon Cloud Security.`),
+		Use:         "create",
+		Short:       "Register an Azure tenant",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Azure Registration: Write"},
+		Long:        templates.LongDesc(`Register a new Azure tenant with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Register an Azure tenant
             falcon cloud-registration azure create --tenant-id <uuid>
@@ -161,9 +167,10 @@ func newCmdAzureDelete(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "delete",
-		Short: "Delete Azure tenant registrations",
-		Long:  templates.LongDesc(`Delete one or more Azure tenant registrations from Falcon Cloud Security.`),
+		Use:         "delete",
+		Short:       "Delete Azure tenant registrations",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Azure Registration: Write"},
+		Long:        templates.LongDesc(`Delete one or more Azure tenant registrations from Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Delete an Azure registration
             falcon cloud-registration azure delete --tenant-ids <uuid>

@@ -41,9 +41,10 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Update a cloud group",
-		Long:  templates.LongDesc(`Update an existing Falcon Cloud Security asset group.`),
+		Use:         "update",
+		Short:       "Update a cloud group",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Groups V2: Write"},
+		Long:        templates.LongDesc(`Update an existing Falcon Cloud Security asset group.`),
 		Example: templates.Examples(`
             # Update a cloud group name
             falcon cloud-groups update --id <id> --name "New Name"

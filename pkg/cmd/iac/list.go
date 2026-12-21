@@ -70,9 +70,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f, limit: 25}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List IaC detections",
-		Long:  templates.LongDesc(`List Infrastructure-as-Code security detections.`),
+		Use:         "list",
+		Short:       "List IaC detections",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Infrastructure as Code (IaC): Read"},
+		Long:        templates.LongDesc(`List Infrastructure-as-Code security detections.`),
 		Example: templates.Examples(`
             # List IaC detections
             falcon iac list

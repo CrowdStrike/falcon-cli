@@ -51,8 +51,9 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List alerts",
+		Use:         "list",
+		Short:       "List alerts",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Alerts: Read"},
 		Long: templates.LongDesc(`
 			List alerts that match a filter, newest first.
 

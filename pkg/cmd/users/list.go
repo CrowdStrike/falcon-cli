@@ -49,8 +49,9 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List users",
+		Use:         "list",
+		Short:       "List users",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "User Management: Read"},
 		Long: templates.LongDesc(`
 			List users in the Falcon customer account.
 

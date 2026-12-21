@@ -70,10 +70,11 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{factory: f}
 
 	cmd := &cobra.Command{
-		Use:     "list",
-		Short:   listShortDesc,
-		Long:    listLongDesc,
-		Example: listExamples,
+		Use:         "list",
+		Short:       listShortDesc,
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Read"},
+		Long:        listLongDesc,
+		Example:     listExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runList(cmd.Context(), opts)
 		},

@@ -31,10 +31,6 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// AnnotationWrite marks a command that changes tenant state. Tests walk the
-// command tree and check that every command with it has --yes and --dry-run.
-const AnnotationWrite = "falcon-cli/write"
-
 // ErrAborted is returned when the user answers anything but yes at a
 // confirmation prompt. It matches ErrCancel, so the CLI exits with its
 // cancel code.

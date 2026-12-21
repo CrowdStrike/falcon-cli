@@ -49,9 +49,10 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 	opts := &rulesListOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List policy rules",
-		Long:  templates.LongDesc(`List Falcon Cloud Security policy rules with optional FQL filtering.`),
+		Use:         "list",
+		Short:       "List policy rules",
+		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Read"},
+		Long:        templates.LongDesc(`List Falcon Cloud Security policy rules with optional FQL filtering.`),
 		Example: templates.Examples(`
             # List all rules
             falcon cloud-policies rules list

@@ -42,12 +42,16 @@ func NewAlertsCmd(f *factory.Factory) *cobra.Command {
 		Use:     "alerts",
 		Aliases: []string{"detections"},
 		Short:   "Work with alerts from every Falcon product",
+		Annotations: map[string]string{
+			cmdutil.AnnotationScopes: "Alerts: Read\n" +
+				"Alerts: Write",
+		},
 		Long: templates.LongDesc(`
 			Work with alerts from the unified Alerts API.
 
 			One API holds the alerts of every Falcon product. Use --product to
 			select them. Cloud misconfigurations (CSPM IOMs) are not alerts;
-			see 'falcon fcs iom list'.`) + "\n\nProducts (--product accepts other values too):\n" + productHelp() +
+			see 'falcon iom list'.`) + "\n\nProducts (--product accepts other values too):\n" + productHelp() +
 			"\nTo see which products have alerts in your tenant:\n  falcon alerts aggregate --group-by product",
 	}
 
