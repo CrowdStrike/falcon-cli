@@ -21,11 +21,14 @@ package factory
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
+	"github.com/crowdstrike/falcon-cli/pkg/keychain"
 	"github.com/crowdstrike/gofalcon/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
 )
@@ -54,11 +57,48 @@ func New(appVersion string) *Factory {
 }
 
 func configFunc() func() (config.Config, error) {
-	return func() (config.Config, error) {
-		config, err := config.NewConfig()
-		return config, err
+	// Some commands build more than one client, so remember each keychain
+	// answer and ask the OS (and the user, if it prompts) once per run.
+	var mu sync.Mutex
+	secrets := map[string]string{}
+	get := func(account string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if s, ok := secrets[account]; ok {
+			return s, nil
+		}
+		s, err := keychain.Get(account)
+		if err != nil {
+			return "", err
+		}
+		secrets[account] = s
+		return s, nil
 	}
 
+	return func() (config.Config, error) {
+		cfg, err := config.NewConfig()
+		if err != nil {
+			return cfg, err
+		}
+		return withKeychainSecret(cfg, get)
+	}
+}
+
+// withKeychainSecret reads the client secret from the OS keychain when the
+// section that holds it sets credential_store: keychain and no flag, env var
+// or client_secret in the file set one. Without a client ID there is nothing
+// to authenticate, so the keychain isn't read.
+func withKeychainSecret(cfg config.Config, get func(string) (string, error)) (config.Config, error) {
+	if cfg.CredentialStore != config.CredentialStoreKeychain || cfg.ClientSecret != "" || cfg.ClientID == "" {
+		return cfg, nil
+	}
+	secret, err := get(cfg.SecretSection)
+	if err != nil {
+		return cfg, fmt.Errorf("%w (credential_store is keychain in section %q; run 'falcon auth config' to save the secret again)",
+			err, cfg.SecretSection)
+	}
+	cfg.ClientSecret = secret
+	return cfg, nil
 }
 
 func falconClientFunc(f *Factory, appVersion string) func() (*client.CrowdStrikeAPISpecification, error) {

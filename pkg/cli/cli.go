@@ -39,6 +39,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/keychain"
 	"github.com/crowdstrike/falcon-cli/pkg/utils"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -127,17 +128,18 @@ func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
 			return fmt.Errorf("binding flags to viper: %w", err)
 		}
 
-		// Load the config for every command, with or without auth, after
-		// initConfig has loaded the file and bound --profile, the flags and
-		// the FALCON_* env vars.
-		cfg, err := f.Config()
-		if err != nil {
-			return fmt.Errorf("loading config: %w", err)
-		}
-
-		//Do auth check if the command requires authentication
-		if utils.IsAuthCheckEnabled(cmd) && !utils.CheckAuth(cfg) {
-			return errNoCredentials
+		// Load the config after initConfig has loaded the file and bound
+		// --profile, the flags and the FALCON_* env vars, and require
+		// credentials. Commands exempt from the auth check skip this, so a
+		// locked OS keychain or a bad credential_store can't stop them.
+		if utils.IsAuthCheckEnabled(cmd) {
+			cfg, err := f.Config()
+			if err != nil {
+				return fmt.Errorf("loading config: %w", err)
+			}
+			if !utils.CheckAuth(cfg) {
+				return errNoCredentials
+			}
 		}
 
 		setupLogging(f.IOStreams.ErrOut, viper.GetBool("verbose"))
@@ -170,7 +172,7 @@ func execute(ctx context.Context, rootCmd *cobra.Command, stderr io.Writer) int 
 			fmt.Fprintln(stderr, msg)
 		}
 		return exitCancel
-	case errors.Is(err, errNoCredentials), falcon.IsAuthError(err):
+	case errors.Is(err, errNoCredentials), errors.Is(err, keychain.ErrNotFound), falcon.IsAuthError(err):
 		fmt.Fprintln(stderr, "Error:", err)
 		return exitAuth
 	case errors.As(err, &flagErr), !errors.As(err, &rtErr):
@@ -361,13 +363,18 @@ func selectProfile(v *viper.Viper) (string, error) {
 
 // inheritBase makes each falcon: setting the default for the same key in
 // profile, so viper resolves each key as flag > env > profile > falcon:.
+// client_secret and credential_store are inherited as a pair, and only when
+// the profile sets neither, so a profile's secret and its store always come
+// from the same section.
 func inheritBase(v *viper.Viper, profile string) {
 	if profile == config.BaseSection {
 		return
 	}
+	ownSecret := config.SecretSection(v, profile) == profile
 	for key, value := range v.GetStringMap(config.BaseSection) {
-		if key != "default_profile" {
-			v.SetDefault(profile+"."+key, value)
+		if key == "default_profile" || (ownSecret && config.IsSecretKey(key)) {
+			continue
 		}
+		v.SetDefault(profile+"."+key, value)
 	}
 }

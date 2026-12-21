@@ -34,6 +34,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/keychain"
 	"github.com/go-openapi/runtime"
 	"github.com/spf13/cobra"
 	"golang.org/x/oauth2"
@@ -114,6 +115,7 @@ func TestExecute(t *testing.T) {
 		{name: "token endpoint down", args: []string{"grp", "token-unavailable"}, wantCode: exitError, wantErr: "cannot fetch token"},
 		{name: "autodiscover refused the credentials", args: []string{"grp", "autodiscover-refused"}, wantCode: exitAuth, wantErr: "Client authentication failed"},
 		{name: "no credentials", args: []string{"grp", "ok"}, preRunErr: errNoCredentials, wantCode: exitAuth, wantErr: "Authentication is required"},
+		{name: "no keychain entry", args: []string{"grp", "ok"}, preRunErr: fmt.Errorf("loading config: %w", keychain.ErrNotFound), wantCode: exitAuth, wantErr: "no client secret in the OS keychain"},
 		{name: "pre-run failure is a runtime error", args: []string{"grp", "ok"}, preRunErr: errors.New("reading config file: bad yaml"), wantCode: exitError, wantErr: "bad yaml"},
 		{name: "unknown flag", args: []string{"grp", "ok", "--bogus"}, wantCode: exitError, wantErr: "unknown flag: --bogus", wantUsage: true},
 		{name: "unexpected argument", args: []string{"grp", "ok", "extra"}, wantCode: exitError, wantErr: "unknown command \"extra\"", wantUsage: true},

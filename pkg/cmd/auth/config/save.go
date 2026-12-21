@@ -65,6 +65,40 @@ func formatOf(path string) string {
 	}
 }
 
+// sectionValue returns key in section of the config file at path, or ""
+// when the file, the section or the key is missing or the file doesn't
+// parse. Names match in any case, as viper reads them.
+func sectionValue(path, section, key string) string {
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil || len(bytes.TrimSpace(data)) == 0 {
+		return ""
+	}
+	codecs, err := config.Codecs()
+	if err != nil {
+		return ""
+	}
+	dec, err := codecs.Decoder(formatOf(path))
+	if err != nil {
+		return ""
+	}
+	m := map[string]any{}
+	if err := dec.Decode(data, m); err != nil {
+		return ""
+	}
+	for name, val := range m {
+		block, ok := val.(map[string]any)
+		if !ok || !strings.EqualFold(name, section) {
+			continue
+		}
+		for k, v := range block {
+			if strings.EqualFold(k, key) {
+				return fmt.Sprint(v)
+			}
+		}
+	}
+	return ""
+}
+
 // saveSettings writes settings into the named section of the config file at
 // path, in the format its extension names. YAML keeps the other sections,
 // keys and comments; JSON, TOML and INI keep the sections and keys but not
