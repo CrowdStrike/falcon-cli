@@ -30,7 +30,6 @@ Falcon product, or means little on its own, carries a qualifier such as `cloud-`
 | `cloud-policies overrides get\|create\|delete` | Manage policy rule overrides |
 | `cloud-registration aws\|azure\|gcp\|oci` | Manage cloud account registrations |
 | `container-vulnerabilities list` | List container image vulnerabilities |
-| `doctor` | Check API client permissions for these commands |
 | `iac list` | List IaC scan results |
 | `image-assessment list\|create\|update\|delete` | Manage image assessment policies |
 | `iom list` | List Indicators of Misconfiguration |
@@ -399,7 +398,6 @@ quoted. Values are never truncated, so `--max-col-width` and `--no-truncate`
 have no effect. `--columns` and `--no-headers` apply to CSV as they do to the
 table; with `--output csv`, a `--columns` list that matches no column is an
 error that lists the valid names. An empty result prints only the header row.
-The `doctor` command does not support `csv`.
 
 ```bash
 falcon iom list --output csv > iom.csv
@@ -575,9 +573,6 @@ falcon hosts get <device-id> --output json
 
 # Network contain a host (asks for confirmation)
 falcon hosts contain <device-id>
-
-# Check API client permissions
-falcon doctor
 
 # Create a user with a role, then look them up by email
 falcon users create --email jdoe@example.com --first-name Jane --last-name Doe --role falcon_console_guest

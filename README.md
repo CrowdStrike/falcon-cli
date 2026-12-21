@@ -12,9 +12,6 @@ Credentials are stored in `~/.falcon/config.yaml` with named profile support, an
 
 The CLI requires a CrowdStrike API client with appropriate scopes for the commands you intend to use. Each command group requires its own set of scopes.
 
-> [!NOTE]
-> Run `falcon doctor` to check which scopes your API client currently has and which commands are available.
-
 ## Usage
 
 See the full [command reference](docs/usage.md) for all commands, subcommands, and flags.
