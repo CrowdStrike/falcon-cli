@@ -41,6 +41,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/keychain"
 	"github.com/crowdstrike/falcon-cli/pkg/utils"
+	"github.com/crowdstrike/falcon-cli/pkg/vault"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -131,8 +132,12 @@ func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
 		// Load the config after initConfig has loaded the file and bound
 		// --profile, the flags and the FALCON_* env vars, and require
 		// credentials. Commands exempt from the auth check skip this, so a
-		// locked OS keychain or a bad credential_store can't stop them.
+		// locked OS keychain, an unreachable vault or a bad credential_store
+		// can't stop them.
 		if utils.IsAuthCheckEnabled(cmd) {
+			if err := loadVault(vaultContext(f, cmd), viper.GetViper()); err != nil {
+				return err
+			}
 			cfg, err := f.Config()
 			if err != nil {
 				return fmt.Errorf("loading config: %w", err)
@@ -332,6 +337,12 @@ func bindFlags(cmd *cobra.Command, v *viper.Viper) error {
 		}
 	})
 
+	// credential_store has no flag on most commands, but CI needs to set it
+	// without a config file, as FALCON_CREDENTIAL_STORE=vault.
+	if err := v.BindEnv(profile+".credential_store", "FALCON_CREDENTIAL_STORE"); err != nil {
+		return fmt.Errorf("binding FALCON_CREDENTIAL_STORE: %w", err)
+	}
+
 	inheritBase(v, profile)
 
 	return nil
@@ -377,4 +388,66 @@ func inheritBase(v *viper.Viper, profile string) {
 		}
 		v.SetDefault(profile+"."+key, value)
 	}
+}
+
+// fetchVault reads settings from a cloud vault. Tests replace it.
+var fetchVault = vault.Fetch
+
+// vaultContext returns the context for the vault request: the factory's, so
+// Ctrl-C stops it, else the command's.
+func vaultContext(f *factory.Factory, cmd *cobra.Command) context.Context {
+	if f.Context != nil {
+		return f.Context
+	}
+	if ctx := cmd.Context(); ctx != nil {
+		return ctx
+	}
+	return context.Background()
+}
+
+// loadVault reads the settings of the active section from its cloud vault,
+// and merges them into the config file's layer. A flag or FALCON_* env var
+// still overrides each one, as it overrides the file, and each one the vault
+// holds overrides the file. It runs once per command, so the vault is read
+// once however many clients the command builds.
+//
+// The vault is read only when credential_store is vault, in the section or
+// from FALCON_CREDENTIAL_STORE. A vault setting such as aws_secret_name
+// (in the file, or from its flag or env var) without it is an error rather
+// than ignored.
+func loadVault(ctx context.Context, v *viper.Viper) error {
+	profile := v.GetString("profile")
+	section := config.SecretSection(v, profile)
+	loc := vault.NewLocator(func(key string) string { return v.GetString(profile + "." + key) })
+
+	if store := strings.ToLower(v.GetString(profile + ".credential_store")); store != config.CredentialStoreVault {
+		if len(loc.Set()) == 0 {
+			return nil
+		}
+		if store == "" {
+			store = "not set"
+		}
+		return fmt.Errorf("a vault setting such as %s is set, but credential_store is %s in section %q: set credential_store: vault (or FALCON_CREDENTIAL_STORE=vault), or remove the vault settings",
+			firstLocatorKey(loc), store, section)
+	}
+
+	values, err := fetchVault(ctx, loc, config.VaultSettings)
+	if err != nil {
+		return fmt.Errorf("reading settings from the vault of section %q: %w", section, err)
+	}
+	merged := make(map[string]any, len(values))
+	for key, value := range values {
+		merged[key] = value
+	}
+	return v.MergeConfigMap(map[string]any{profile: merged})
+}
+
+// firstLocatorKey returns the first vault setting loc sets.
+func firstLocatorKey(loc vault.Locator) string {
+	for _, key := range config.VaultLocatorKeys {
+		if loc.Get(key) != "" {
+			return key
+		}
+	}
+	return "aws_secret_name"
 }

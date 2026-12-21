@@ -96,6 +96,9 @@ func isolateEnv(t *testing.T) string {
 		"FALCON_CONFIG", "FALCON_VERBOSE", "FALCON_PROFILE",
 		"FALCON_CLIENT_ID", "FALCON_CLIENT_SECRET", "FALCON_BASE_URL",
 		"FALCON_CID", "FALCON_MEMBER_CID", "FALCON_CLOUD", "FALCON_PAGE_SIZE",
+		"FALCON_AWS_SECRET_NAME", "FALCON_AWS_SECRET_REGION", "FALCON_AZURE_VAULT_NAME",
+		"FALCON_AZURE_MANAGED_IDENTITY_CLIENT_ID", "FALCON_GCP_PROJECT_ID",
+		"FALCON_OCI_VAULT_NAME", "FALCON_OCI_COMPARTMENT_ID",
 	} {
 		t.Setenv(k, "")
 	}
@@ -337,8 +340,8 @@ func TestPersistentPreRunAuth(t *testing.T) {
 		{name: "version with a missing config file", args: []string{"version", "--config", "$MISSING"}},
 		{name: "completion with a broken file", args: []string{"completion", "zsh"}, file: broken},
 		{name: "help with a missing profile", args: []string{"help", "--profile", "nosuch"}},
-		{name: "version with a bad credential_store", args: []string{"version"}, file: "falcon:\n  client_id: id\n  credential_store: vault\n"},
-		{name: "bad credential_store", args: []string{"leaf"}, file: "falcon:\n  client_id: id\n  credential_store: vault\n", wantErr: `credential_store "vault"`},
+		{name: "version with a bad credential_store", args: []string{"version"}, file: "falcon:\n  client_id: id\n  credential_store: bogus\n"},
+		{name: "bad credential_store", args: []string{"leaf"}, file: "falcon:\n  client_id: id\n  credential_store: bogus\n", wantErr: `credential_store "bogus"`},
 	}
 
 	for _, tt := range tests {
@@ -595,8 +598,16 @@ func TestConfigSecretPair(t *testing.T) {
 			env: map[string]string{"FALCON_CLIENT_SECRET": "env-secret"}, want: secret{"env-secret", "keychain", "falcon"},
 		},
 		{
-			name: "unknown store", file: "falcon:\n  credential_store: vault\n",
-			want: secret{store: `error: credential_store "vault" in section "falcon": use keychain or file`},
+			name: "a profile vault setting hides the global file secret", file: base + "eu:\n  gcp_project_id: proj\n",
+			args: []string{"--profile", "eu"}, want: secret{"", "", "eu"},
+		},
+		{
+			name: "profile inherits a vault store", file: "falcon:\n  credential_store: vault\n  gcp_project_id: proj\neu:\n  cloud: eu-1\n",
+			args: []string{"--profile", "eu"}, want: secret{"", "vault", "falcon"},
+		},
+		{
+			name: "unknown store", file: "falcon:\n  credential_store: bogus\n",
+			want: secret{store: `error: credential_store "bogus" in section "falcon": use file, keychain or vault`},
 		},
 	}
 

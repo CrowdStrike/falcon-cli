@@ -123,7 +123,82 @@ func TestConfigRunCredentialStore(t *testing.T) {
 			existing: "falcon:\n  client_id: id\n  credential_store: keychain\n",
 			wantErr:  "no client secret in the OS keychain",
 		},
-		{name: "unknown store", args: []string{"--cloud", "us-1", "--credential-store", "vault"}, wantErr: `--credential-store "vault"`},
+		{name: "unknown store", args: []string{"--cloud", "us-1", "--credential-store", "bogus"}, wantErr: `--credential-store "bogus"`},
+
+		// The vault store saves where the vault is, and never a secret.
+		{
+			name: "the vault store with its settings", args: []string{"--credential-store", "vault", "--aws-secret-name", "falcon", "--aws-secret-region", "us-east-1"},
+			want:     "falcon:\n  credential_store: vault\n  aws_secret_name: falcon\n  aws_secret_region: us-east-1\n",
+			wantKeys: map[string]string{},
+		},
+		{
+			name: "move a file secret to a vault", args: []string{"--credential-store", "vault", "--gcp-project-id", "proj"},
+			existing: "falcon:\n  client_id: id\n  client_secret: " + testSecret + "\n",
+			want:     "falcon:\n  client_id: id\n  credential_store: vault\n  gcp_project_id: proj\n",
+		},
+		{
+			name: "move a keychain secret to a vault deletes the entry", args: []string{"--credential-store", "vault", "--azure-vault-name", "kv"},
+			existing: "falcon:\n  client_id: id\n  credential_store: keychain\n",
+			stored:   map[string]string{"falcon": testSecret},
+			want:     "falcon:\n  client_id: id\n  credential_store: vault\n  azure_vault_name: kv\n",
+			wantKeys: map[string]string{},
+		},
+		{
+			name: "switching provider drops the old vault", args: []string{"--oci-vault-name", "v", "--oci-compartment-id", "c"},
+			existing: "falcon:\n  credential_store: vault\n  aws_secret_name: falcon\n  aws_secret_region: us-east-1\n",
+			want:     "falcon:\n  credential_store: vault\n  oci_vault_name: v\n  oci_compartment_id: c\n",
+		},
+		{
+			name: "a vault flag keeps the provider's other settings", args: []string{"--aws-secret-name", "other"},
+			existing: "falcon:\n  credential_store: vault\n  aws_secret_name: falcon\n  aws_secret_region: us-east-1\n",
+			want:     "falcon:\n  credential_store: vault\n  aws_secret_name: other\n  aws_secret_region: us-east-1\n",
+		},
+		{
+			name: "a vault section keeps its store", args: []string{"--cloud", "eu-1"},
+			existing: "falcon:\n  credential_store: vault\n  gcp_project_id: proj\n",
+			want:     "falcon:\n  credential_store: vault\n  gcp_project_id: proj\n  cloud: eu-1\n",
+		},
+		{
+			name: "leaving a vault drops its settings", args: []string{"--client-secret", testSecret, "--credential-store", "file"},
+			existing: "falcon:\n  credential_store: vault\n  gcp_project_id: proj\n",
+			want:     "falcon:\n  client_secret: " + testSecret + "\n",
+		},
+		{
+			name: "a blank profile secret inherits the global vault", selector: "eu", args: []string{"--client-secret", ""},
+			existing: "falcon:\n  gcp_project_id: proj\n  credential_store: vault\neu:\n  cloud: eu-1\n  credential_store: vault\n  azure_vault_name: kv\n",
+			want:     "falcon:\n  gcp_project_id: proj\n  credential_store: vault\neu:\n  cloud: eu-1\n",
+		},
+		{
+			name: "the vault store needs a vault", args: []string{"--credential-store", "vault"},
+			existing: "falcon:\n  client_id: id\n",
+			wantErr:  "--credential-store vault needs a vault",
+		},
+		{
+			name: "vault flags for two providers", args: []string{"--credential-store", "vault", "--aws-secret-name", "s", "--gcp-project-id", "p"},
+			wantErr: "vault flags for more than one provider (aws, gcp)",
+		},
+		{
+			name: "an incomplete vault", args: []string{"--credential-store", "vault", "--oci-vault-name", "v"},
+			wantErr: "oci vault: set oci_compartment_id",
+		},
+		{
+			name: "a vault flag alone doesn't pick the vault store", args: []string{"--aws-secret-name", "s"},
+			existing: "falcon:\n  client_id: id\n",
+			wantErr:  "--aws-secret-name needs --credential-store vault",
+		},
+		{
+			name: "a vault flag with another store", args: []string{"--gcp-project-id", "p", "--credential-store", "keychain"},
+			wantErr: "--gcp-project-id needs --credential-store vault",
+		},
+		{
+			name: "no secret with the vault store", args: []string{"--client-secret", testSecret, "--credential-store", "vault", "--gcp-project-id", "p"},
+			wantErr: "--client-secret can't be saved with the vault store",
+		},
+		{
+			name: "nothing to move off a vault", args: []string{"--credential-store", "keychain"},
+			existing: "falcon:\n  credential_store: vault\n  gcp_project_id: proj\n",
+			wantErr:  `section "falcon" reads its secret from a vault`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -158,6 +233,9 @@ func TestConfigRunCredentialStore(t *testing.T) {
 			flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
 			for _, f := range fields {
 				flags.String(f.flag, "", "")
+			}
+			for _, key := range config.VaultLocatorKeys {
+				flags.String(flagName(key), "", "")
 			}
 			flags.StringVar(&opts.ConfigFormat, "config-format", "yaml", "")
 			// The same default as the real flag, so the cases without

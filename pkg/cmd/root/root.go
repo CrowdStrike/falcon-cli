@@ -92,6 +92,16 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	cmd.PersistentFlags().String("base-url", "", "Override the Falcon API base URL (e.g. https://api.crowdstrike.com)")
 	cmd.PersistentFlags().StringP("profile", "p", "", "Use a specific profile from your config file")
 
+	// Cloud vault settings. Each one is also read from the config file and
+	// its FALCON_* env var, such as FALCON_AWS_SECRET_NAME.
+	cmd.PersistentFlags().String("aws-secret-name", "", "AWS Secrets Manager secret that holds the settings")
+	cmd.PersistentFlags().String("aws-secret-region", "", "AWS region of --aws-secret-name")
+	cmd.PersistentFlags().String("azure-vault-name", "", "Azure Key Vault that holds the settings")
+	cmd.PersistentFlags().String("azure-managed-identity-client-id", "", "Client ID of the Azure user-assigned managed identity for --azure-vault-name")
+	cmd.PersistentFlags().String("gcp-project-id", "", "GCP project whose Secret Manager holds the settings")
+	cmd.PersistentFlags().String("oci-vault-name", "", "OCI Vault that holds the settings")
+	cmd.PersistentFlags().String("oci-compartment-id", "", "OCID of the compartment of --oci-vault-name")
+
 	// Add subcommands. Resource commands sit at the top level and are grouped
 	// by product area in help output only; auth, version, help and completion
 	// stay ungrouped and appear under "Additional Commands".
