@@ -41,7 +41,10 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // The settings that locate a vault. They are read from the active section of
@@ -291,19 +294,36 @@ func pick(names []string, want []string, requirePrefix bool) (map[string]string,
 }
 
 // collect reads, through get, the secret of each name that names a setting
-// in want. It suits the providers that keep one secret per setting.
+// in want. It suits the providers that keep one secret per setting. The
+// reads are independent, so they run concurrently; the first error stops the
+// rest. A blank secret is an error that names it, since it would otherwise
+// override a good value in the config file.
 func collect(ctx context.Context, names []string, want []string, get func(context.Context, string) (string, error)) (map[string]string, error) {
 	picked, err := pick(names, want, true)
 	if err != nil {
 		return nil, err
 	}
+	var mu sync.Mutex
 	values := make(map[string]string, len(picked))
+	g, gctx := errgroup.WithContext(ctx)
 	for key, name := range picked {
-		v, err := get(ctx, name)
-		if err != nil {
-			return nil, err
-		}
-		values[key] = strings.TrimSpace(v)
+		g.Go(func() error {
+			v, err := get(gctx, name)
+			if err != nil {
+				return err
+			}
+			v = strings.TrimSpace(v)
+			if v == "" {
+				return fmt.Errorf("secret %q is empty: give it a value, or delete it", name)
+			}
+			mu.Lock()
+			values[key] = v
+			mu.Unlock()
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
 	}
 	return values, nil
 }

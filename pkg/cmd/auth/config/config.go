@@ -446,12 +446,16 @@ func ask(f field, base bool) (string, error) {
 // askOne is survey.AskOne, with Ctrl-C at the prompt returned as
 // cmdutil.ErrCancel so the CLI exits with its cancel code.
 func askOne(p survey.Prompt, response any, opts ...survey.AskOpt) error {
-	err := survey.AskOne(p, response, opts...)
+	err := surveyAskOne(p, response, opts...)
 	if errors.Is(err, terminal.InterruptErr) {
 		return cmdutil.ErrCancel
 	}
 	return err
 }
+
+// surveyAskOne shows a prompt. Tests replace it to answer prompts without a
+// terminal.
+var surveyAskOne = survey.AskOne
 
 // validFormat returns format in lower case, or an error when auth config
 // can't write it. yml is the same as yaml.

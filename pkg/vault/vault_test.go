@@ -25,6 +25,7 @@ import (
 	"errors"
 	"maps"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -173,6 +174,8 @@ func TestParseJSONSettings(t *testing.T) {
 			want: map[string]string{"client_id": "id", "client_secret": secret, "page_size": "50"},
 		},
 		{name: "null is unset", data: `{"client_id": null}`, want: map[string]string{}},
+		{name: "a blank value", data: `{"client_id": "  ", "client_secret": "` + secret + `"}`, wantErr: `"client_id" is empty`},
+		{name: "an empty value", data: `{"FALCON_CLOUD": ""}`, wantErr: `"FALCON_CLOUD" is empty`},
 		{name: "not JSON", data: secret, wantErr: "is not a JSON object"},
 		{name: "a JSON array", data: `["` + secret + `"]`, wantErr: "is not a JSON object"},
 		{name: "a nested object", data: `{"cloud": {"x": 1}}`, wantErr: `"cloud" must be a string`},
@@ -200,8 +203,11 @@ func TestParseJSONSettings(t *testing.T) {
 func TestCollect(t *testing.T) {
 	t.Parallel()
 	store := map[string]string{"falcon-client-id": "id\n", "FALCON_CLIENT_SECRET": "s", "db-password": "never-read"}
+	var mu sync.Mutex
 	var read []string
 	get := func(_ context.Context, name string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
 		read = append(read, name)
 		return store[name], nil
 	}
@@ -223,6 +229,71 @@ func TestCollect(t *testing.T) {
 	_, err = collect(context.Background(), names, want, func(context.Context, string) (string, error) { return "", errDenied })
 	if !errors.Is(err, errDenied) {
 		t.Errorf("collect() error = %v, want %v", err, errDenied)
+	}
+}
+
+// TestCollectBlank checks that a blank secret is an error that names it,
+// rather than a value that overrides the config file.
+func TestCollectBlank(t *testing.T) {
+	t.Parallel()
+	store := map[string]string{"falcon-client-id": "id", "falcon-client-secret": " \n\t"}
+	get := func(_ context.Context, name string) (string, error) { return store[name], nil }
+	_, err := collect(context.Background(), []string{"falcon-client-id", "falcon-client-secret"}, want, get)
+	if err == nil || !strings.Contains(err.Error(), `secret "falcon-client-secret" is empty`) {
+		t.Errorf("collect() error = %v, want it to name the blank secret", err)
+	}
+}
+
+// TestCollectConcurrent checks that the reads overlap: each get waits until
+// every get has started, so sequential reads would deadlock until the
+// context times out.
+func TestCollectConcurrent(t *testing.T) {
+	t.Parallel()
+	names := []string{"falcon-client-id", "falcon-client-secret", "falcon-cid", "falcon-cloud"}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var started sync.WaitGroup
+	started.Add(len(names))
+	allStarted := make(chan struct{})
+	go func() { started.Wait(); close(allStarted) }()
+	get := func(ctx context.Context, name string) (string, error) {
+		started.Done()
+		select {
+		case <-allStarted:
+			return "v-" + name, nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	got, err := collect(ctx, names, want, get)
+	if err != nil {
+		t.Fatalf("collect() error = %v, want the reads to run concurrently", err)
+	}
+	if len(got) != len(names) {
+		t.Errorf("collect() = %v, want %d settings", got, len(names))
+	}
+}
+
+func TestWithContext(t *testing.T) {
+	t.Parallel()
+	got, err := withContext(context.Background(), func() (string, error) { return "ok", nil })
+	if got != "ok" || err != nil {
+		t.Errorf("withContext() = %q, %v; want ok", got, err)
+	}
+
+	// A lookup that never returns, like the instance principal lookup
+	// outside OCI, must still give up when the context ends.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	block := make(chan struct{})
+	t.Cleanup(func() { close(block) })
+	start := time.Now()
+	_, err = withContext(ctx, func() (string, error) { <-block; return "late", nil })
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("withContext() error = %v, want context.DeadlineExceeded", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("withContext() returned after %s, want soon after the deadline", d)
 	}
 }
 

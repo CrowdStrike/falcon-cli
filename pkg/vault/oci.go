@@ -35,14 +35,15 @@ import (
 
 // ociSource reads the falcon-* and falcon_* secrets of an OCI Vault, found by
 // its display name in a compartment. It authenticates with the OCI config
-// file (~/.oci/config, or OCI_CLI_CONFIG_FILE) when it has a usable profile,
-// and otherwise as the instance principal of the compute instance it runs on.
+// file when it has a usable DEFAULT profile, and otherwise as the instance
+// principal of the compute instance it runs on. The SDK reads
+// ~/.oci/config, or OCI_CONFIG_FILE when ~/.oci/config doesn't exist.
 func ociSource(l Locator) source {
 	describe := fmt.Sprintf("OCI Vault %q", l.OCIVaultName)
 	return source{
 		describe: describe,
 		fetch: func(ctx context.Context, want []string) (map[string]string, error) {
-			provider, err := ociProvider()
+			provider, err := ociProvider(ctx)
 			if err != nil {
 				return nil, err
 			}
@@ -107,17 +108,44 @@ func ociSource(l Locator) source {
 
 // ociProvider returns the OCI config file's provider when it has a usable
 // key, else the instance principal provider.
-func ociProvider() (common.ConfigurationProvider, error) {
+func ociProvider(ctx context.Context) (common.ConfigurationProvider, error) {
 	if p := common.DefaultConfigProvider(); p != nil {
 		if ok, err := common.IsConfigurationProviderValid(p); ok && err == nil {
 			return p, nil
 		}
 	}
-	p, err := auth.InstancePrincipalConfigurationProvider()
+	p, err := withContext(ctx, instancePrincipal)
 	if err != nil {
-		return nil, fmt.Errorf("no OCI credentials: no usable ~/.oci/config profile, and not running as an instance principal: %w", err)
+		return nil, fmt.Errorf("no OCI credentials: no usable ~/.oci/config profile (or OCI_CONFIG_FILE), and not running as an instance principal: %w", err)
 	}
 	return p, nil
+}
+
+// instancePrincipal is the instance principal lookup. Tests replace it.
+var instancePrincipal = auth.InstancePrincipalConfigurationProvider
+
+// withContext runs fn, and returns ctx's error if ctx ends first. The
+// instance principal lookup takes no context and retries the metadata
+// endpoint on its own, so outside OCI it could otherwise run well past the
+// vault timeout and ignore Ctrl-C. fn keeps running in the background after
+// ctx ends; the CLI exits soon after.
+func withContext[T any](ctx context.Context, fn func() (T, error)) (T, error) {
+	type result struct {
+		v   T
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		v, err := fn()
+		done <- result{v, err}
+	}()
+	select {
+	case r := <-done:
+		return r.v, r.err
+	case <-ctx.Done():
+		var zero T
+		return zero, ctx.Err()
+	}
 }
 
 // ociVaultID returns the OCID of the active vault named name in compartment.

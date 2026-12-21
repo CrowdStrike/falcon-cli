@@ -50,7 +50,10 @@ func gcpSource(l Locator) source {
 
 			parent := "projects/" + l.GCPProjectID
 			var names []string
-			it := client.ListSecrets(ctx, &secretmanagerpb.ListSecretsRequest{Parent: parent})
+			// The filter is a server-side, case-insensitive substring match on
+			// the name, so a large project isn't paged through on every
+			// command; pick still requires the falcon prefix.
+			it := client.ListSecrets(ctx, &secretmanagerpb.ListSecretsRequest{Parent: parent, Filter: `name:"falcon"`})
 			for {
 				s, err := it.Next()
 				if errors.Is(err, iterator.Done) {

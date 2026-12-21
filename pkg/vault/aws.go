@@ -68,7 +68,9 @@ func awsSource(l Locator) source {
 
 // parseJSONSettings returns the settings in want from a JSON object. Keys
 // match as Normalize says, and numbers and booleans become strings, so
-// {"FALCON_PAGE_SIZE": 50} sets page_size.
+// {"FALCON_PAGE_SIZE": 50} sets page_size. A null value is unset; a blank
+// string is an error that names its key, since it would otherwise override a
+// good value in the config file.
 func parseJSONSettings(data string, want []string, describe string) (map[string]string, error) {
 	raw := map[string]any{}
 	if err := json.Unmarshal([]byte(data), &raw); err != nil {
@@ -87,6 +89,9 @@ func parseJSONSettings(data string, want []string, describe string) (map[string]
 	for key, name := range picked {
 		switch v := raw[name].(type) {
 		case string:
+			if strings.TrimSpace(v) == "" {
+				return nil, fmt.Errorf("%s: %q is empty: give it a value, or remove it", describe, name)
+			}
 			values[key] = strings.TrimSpace(v)
 		case float64, bool:
 			values[key] = fmt.Sprint(v)

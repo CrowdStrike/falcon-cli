@@ -70,8 +70,10 @@ var vaultPrompts = map[string][]struct {
 }
 
 // askVault asks for the vault provider and its settings, and records the
-// answers in locators. Settings that flags gave aren't asked. The section's
-// current settings are the defaults.
+// answers in locators. A vault flag picks the provider, even when the file
+// names another one; otherwise the file's provider is the default choice.
+// Settings that flags gave aren't asked. The defaults are the flags, then
+// the section's current settings.
 func askVault(path, section string, locators map[string]string) error {
 	current := vault.NewLocator(func(key string) string {
 		if v, ok := locators[key]; ok {
@@ -79,13 +81,21 @@ func askVault(path, section string, locators map[string]string) error {
 		}
 		return sectionValue(path, section, key)
 	})
-	provider := vault.ProviderAWS
-	if set := current.Set(); len(set) > 0 {
-		provider = set[0]
-	}
-	// A vault flag picks the provider.
-	given := len(vault.NewLocator(func(key string) string { return locators[key] }).Set()) > 0
-	if !given {
+	fromFlags := vault.NewLocator(func(key string) string { return locators[key] }).Set()
+	fromFile := vault.NewLocator(func(key string) string { return sectionValue(path, section, key) }).Set()
+
+	var provider string
+	switch {
+	case len(fromFlags) > 1:
+		// applyVault reports the conflict.
+		return nil
+	case len(fromFlags) == 1:
+		provider = fromFlags[0]
+	default:
+		provider = vault.ProviderAWS
+		if len(fromFile) > 0 {
+			provider = fromFile[0]
+		}
 		if err := askOne(&survey.Select{
 			Message: "Cloud vault that holds the settings:",
 			Options: vault.Providers,

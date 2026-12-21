@@ -21,6 +21,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -65,9 +66,17 @@ func fakeVault(t *testing.T, values map[string]string, err error) *[]vault.Locat
 	return &calls
 }
 
+// hookRun is what a leaf command saw after the pre-run hook, and what the
+// hook wrote to stderr.
+type hookRun struct {
+	resolved
+	section string // config.SecretSection of the active profile
+	stderr  string
+}
+
 // runVaultHook runs args through the real pre-run hook, and returns the
-// config and page size a leaf command then sees.
-func runVaultHook(t *testing.T, args ...string) (resolved, error) {
+// config, page size and secret section a leaf command then sees.
+func runVaultHook(t *testing.T, args ...string) (hookRun, error) {
 	t.Helper()
 	viper.Reset()
 	config.ConfigFile = ""
@@ -75,23 +84,27 @@ func runVaultHook(t *testing.T, args ...string) (resolved, error) {
 
 	f := factory.New("test")
 	f.IOStreams.Out = io.Discard
-	f.IOStreams.ErrOut = io.Discard
+	var errOut bytes.Buffer
+	f.IOStreams.ErrOut = &errOut
 	rootCmd := root.NewCmdRoot(f, "test")
 	rootCmd.SetOut(io.Discard)
 	rootCmd.SetErr(io.Discard)
 	rootCmd.PersistentPreRunE = persistentPreRun(f)
 
-	var got resolved
+	var got hookRun
 	rootCmd.AddCommand(&cobra.Command{Use: "leaf", RunE: func(*cobra.Command, []string) error {
 		cfg, err := f.Config()
 		if err != nil {
 			return err
 		}
-		got = resolved{cfg.ClientID, cfg.ClientSecret, cfg.MemberCID, cfg.Cloud, config.PageSize()}
+		got.resolved = resolved{cfg.ClientID, cfg.ClientSecret, cfg.MemberCID, cfg.Cloud, config.PageSize()}
+		got.section = config.SecretSection(viper.GetViper(), viper.GetString("profile"))
 		return nil
 	}})
 	rootCmd.SetArgs(args)
-	return got, rootCmd.Execute()
+	err := rootCmd.Execute()
+	got.stderr = errOut.String()
+	return got, err
 }
 
 func TestPersistentPreRunVault(t *testing.T) {
@@ -231,9 +244,65 @@ func TestPersistentPreRunVault(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Execute(%v) error = %v", tt.args, err)
 			}
-			if tt.args[0] == "leaf" && got != tt.want {
-				t.Errorf("resolved %+v, want %+v", got, tt.want)
+			if tt.args[0] == "leaf" && got.resolved != tt.want {
+				t.Errorf("resolved %+v, want %+v", got.resolved, tt.want)
 			}
 		})
+	}
+}
+
+// TestVaultKeepsSecretSection checks that the vault's values don't make a
+// profile look as if the file set its secret: a profile that inherits the
+// global vault keeps falcon as its secret section after the values are
+// applied.
+func TestVaultKeepsSecretSection(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	keyring.MockInit()
+	home := isolateEnv(t)
+	writeFile(t, filepath.Join(home, ".falcon", "config.yaml"),
+		"falcon:\n  credential_store: vault\n  gcp_project_id: proj\neu:\n  cloud: eu-1\n")
+	fakeVault(t, map[string]string{"client_id": "vault-id", "client_secret": "vault-secret"}, nil)
+
+	got, err := runVaultHook(t, "leaf", "--profile", "eu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.section != config.BaseSection {
+		t.Errorf("SecretSection = %q after the vault was read, want %q", got.section, config.BaseSection)
+	}
+	if got.clientSecret != "vault-secret" || got.cloud != "eu-1" {
+		t.Errorf("resolved %+v, want the vault's secret and the profile's cloud", got.resolved)
+	}
+}
+
+// TestVaultVerbose checks that --verbose shows the vault's debug lines,
+// which need the logger to be set up before the vault is read.
+func TestVaultVerbose(t *testing.T) {
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	keyring.MockInit()
+	isolateEnv(t)
+
+	prevFetch := fetchVault
+	fetchVault = func(context.Context, vault.Locator, []string) (map[string]string, error) {
+		slog.Debug("read settings from a vault", "vault", "fake")
+		return map[string]string{"client_id": "id", "client_secret": "s"}, nil
+	}
+	t.Cleanup(func() { fetchVault = prevFetch })
+	t.Setenv("FALCON_CREDENTIAL_STORE", "vault")
+
+	for _, verbose := range []bool{true, false} {
+		args := []string{"leaf", "--gcp-project-id", "p"}
+		if verbose {
+			args = append(args, "--verbose")
+		}
+		got, err := runVaultHook(t, args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shown := strings.Contains(got.stderr, "read settings from a vault"); shown != verbose {
+			t.Errorf("--verbose=%v: debug line shown = %v, stderr:\n%s", verbose, shown, got.stderr)
+		}
 	}
 }
