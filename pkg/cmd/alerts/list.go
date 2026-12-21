@@ -23,7 +23,6 @@ package alerts
 import (
 	"errors"
 	"fmt"
-	"io"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -41,7 +40,7 @@ type listOptions struct {
 	Filters filterFlags
 	Query   string
 	Sort    string
-	Paging  cmdutil.CursorPaging
+	Paging  cmdutil.ListPaging
 	Output  string
 	Table   cmdutil.TableFormattingOptions
 	Client  cmdutil.ClientFilterOptions
@@ -61,8 +60,25 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			FQL and are joined to --filter with AND. Alerts hidden from the
 			Falcon console are left out unless you set --include-hidden.
 
-			list pages with a cursor and has no depth limit. --query (free-text
-			search) uses a different API endpoint that stops at 10,000 results.`),
+			--limit is the number of alerts to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself and stops as soon as it has
+			enough, so there is no page token to pass between calls. When more
+			alerts match and stdout is a terminal, a note on stderr says how
+			many.
+
+			A walk of more than 10,000 alerts prints a warning on stderr and
+			goes on; press Ctrl-C to stop it.
+
+			--query is free-text search: it finds the words in any field of the
+			alert, such as the triage explanation, parent and grandparent
+			command lines, comments and IOC descriptions, in any case. --filter
+			matches only the fields you name, and its * wildcards are
+			case-sensitive, so --query finds more for a tool name, hash or user
+			you don't know the field of. Free-text search can read only the
+			first 10,000 matches: when more match than that, --all and a --limit
+			above 10,000 fail before they fetch anything. Add --since, --product
+			or --filter to narrow the search.`),
 		Example: templates.Examples(`
 			# The newest alerts (30 by default; set page_size in the config to change it)
 			falcon alerts list
@@ -73,11 +89,17 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			# Any FQL, joined with the shortcut flags
 			falcon alerts list --product idp --filter "assigned_to_name:!*"
 
-			# Free-text search across alert metadata
+			# Free-text search in every field of the alert, any case
 			falcon alerts list --query mimikatz --since 7d
 
-			# Every matching alert, as JSON lines
-			falcon alerts list --product ngsiem --since 24h --all --output jsonl
+			# Every endpoint alert from the last day that mentions powershell
+			falcon alerts list --query powershell --product epp --since 24h --all
+
+			# The newest 500 alerts, as JSON lines
+			falcon alerts list --product ngsiem --since 24h --limit 500 --output jsonl
+
+			# Every matching alert
+			falcon alerts list --status new --since 24h --all --output jsonl
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -86,13 +108,12 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	}
 
 	addFilterFlags(cmd, &opts.Filters)
-	cmd.Flags().StringVar(&opts.Query, "query", "", "Free-text search across alert metadata (at most 10,000 results)")
+	cmd.Flags().StringVar(&opts.Query, "query", "", "Free-text search in every field of the alert, any case (reads at most the first 10,000 matches)")
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
-	cmdutil.AddCursorPagingFlags(cmd, &opts.Paging, config.PageSize)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
-	cmd.MarkFlagsMutuallyExclusive("query", "after")
 
 	return cmd
 }
@@ -108,22 +129,29 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	}
 
 	ios := opts.Factory.IOStreams
-	progress := cmdutil.NewProgress(ios.ErrOut, ios.IsStderrTTY(), opts.Paging)
+	walk := cmdutil.NewWalk(ios, opts.Paging, alerts.MaxPageSize, "alerts")
+	if opts.Query != "" {
+		// --query can't page past the window: a walk that needs more fails
+		// after the first page instead of fetching 10,000 alerts first.
+		walk.MaxResults = alerts.MaxQueryWindow
+		walk.MaxSource = "--query"
+		walk.MaxFix = "Add --since, --product or --filter to narrow the search"
+	}
 	res, err := alerts.List(cmd.Context(), client, alerts.ListParams{
 		Filter:        filter,
 		Query:         opts.Query,
 		Sort:          opts.Sort,
 		Limit:         opts.Paging.Limit,
-		After:         opts.Paging.After,
 		All:           opts.Paging.All,
-		MaxResults:    opts.Paging.MaxResults,
 		IncludeHidden: opts.Filters.Hidden,
-	}, func(p alerts.Page) { progress.Update(p.Fetched, p.Total) })
-	progress.Done()
+	}, walk.Page)
+	walk.Done()
 
-	if err != nil && !errors.Is(err, alerts.ErrMaxResults) && !errors.Is(err, falcon.ErrMaxOffset) {
+	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) {
 		return err
 	}
+	// The walk checks the window after the first page, so ErrMaxOffset is
+	// left only when the total grew past it during the walk.
 
 	table := alertTable(columnsFor(opts.Filters.Products))
 	shown := output.FilterAndSort(res.Alerts, table, opts.Client.ToFilterOptions())
@@ -131,33 +159,17 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		return err
 	}
 
-	if errors.Is(err, falcon.ErrMaxOffset) {
-		// --query --all asked for every match and got the first
-		// MaxQueryWindow, so the command fails after printing them.
-		return fmt.Errorf("%w: --query stops at %d of about %d alerts; narrow the search or the filter to see the rest",
+	if err != nil {
+		// The matches grew past the window during the walk, so only the
+		// first MaxQueryWindow were printed: the command fails after them.
+		return fmt.Errorf("%w: printed the first %d of about %d alerts; --query can read no more. Add --since, --product or --filter to narrow the search",
 			cmdutil.ErrIncomplete, alerts.MaxQueryWindow, res.Total)
 	}
-	// Hints go to stderr after the results, so they are the last thing a
-	// person sees and they never mix with the data on stdout.
-	printListHint(ios.ErrOut, opts, res, err)
-	return nil
-}
-
-// printListHint tells the reader whether there are more results, and the
-// flag that gets them.
-func printListHint(w io.Writer, opts *listOptions, res *alerts.ListResult, walkErr error) {
-	got := len(res.Alerts)
-	switch {
-	case errors.Is(walkErr, alerts.ErrMaxResults):
-		fmt.Fprintf(w, "Stopped at --max-results: %d of about %d alerts.\n", got, res.Total)
-		if res.Next != "" {
-			fmt.Fprintf(w, "Next page: --after %s\n", res.Next)
-		}
-	case opts.Paging.All:
-		return
-	case res.Next != "":
-		fmt.Fprintf(w, "Showing %d of about %d alerts. Next page: --after %s (or --all for every page)\n", got, res.Total, res.Next)
-	case opts.Query != "" && res.Total > int64(got):
-		fmt.Fprintf(w, "Showing %d of about %d alerts. Use --all for every page.\n", got, res.Total)
+	// The hint goes to stderr after the results, so it is the last thing a
+	// person sees and never mixes with the data on stdout. It is for a person
+	// at a terminal, so a pipe or a file gets none.
+	if ios.IsStdoutTTY() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Alerts), res.Total, "alerts")
 	}
+	return nil
 }

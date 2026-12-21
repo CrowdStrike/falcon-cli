@@ -21,10 +21,8 @@
 package hosts
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -32,15 +30,12 @@ import (
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
-const defaultListLimit = int64(100)
-
 type listOptions struct {
 	Factory *factory.Factory
 
 	Filter string
-	Limit  int64
-	Offset string
 	Sort   string
+	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
 	Client cmdutil.ClientFilterOptions
@@ -56,34 +51,33 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 		Long: templates.LongDesc(`
             List hosts (devices) running the Falcon sensor.
 
-            Results are paged with an opaque token rather than a numeric offset.
-            When more results are available, the token for the next page is
-            printed to stderr; pass it back with --offset to continue. Keep
-            --filter and --sort the same between pages.`),
+            --limit is the number of hosts to return (30 by default; set
+            page_size in the config to change it), and --all returns every
+            match. The CLI fetches the pages itself and stops as soon as it has
+            enough, so there is no page token to pass between calls. When more
+            hosts match and stdout is a terminal, a note on stderr says how
+            many.
+
+            A walk of more than 10,000 hosts prints a warning on stderr and
+            goes on; press Ctrl-C to stop it.`),
 		Example: templates.Examples(`
             # List hosts
             falcon hosts list
 
-            # Filter by platform and sort by most recently seen
-            falcon hosts list --filter "platform_name:'Linux'" --sort "last_seen.desc"
+            # The 10 Linux hosts seen most recently
+            falcon hosts list --filter "platform_name:'Linux'" --sort "last_seen.desc" --limit 10
 
-            # Fetch the next page using the token printed by the previous call
-            falcon hosts list --offset <next-token>
-
-            # Emit full device records as JSON
-            falcon hosts list --limit 10 --output json
+            # Every host, as full device records in JSON lines
+            falcon hosts list --all --output jsonl
         `),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runList(cmd.Context(), opts)
+			return runList(cmd, opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
-	cmd.Flags().Int64Var(&opts.Limit, "limit", defaultListLimit,
-		fmt.Sprintf("Maximum number of hosts to return (1-%d)", hosts.MaxListLimit))
-	cmd.Flags().StringVar(&opts.Offset, "offset", "",
-		"Pagination token from a previous call (printed to stderr as the next page token)")
 	cmd.Flags().StringVar(&opts.Sort, "sort", "", "Sort expression (e.g. \"hostname.asc\" or \"last_seen.desc\")")
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
@@ -91,37 +85,34 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runList(ctx context.Context, opts *listOptions) error {
-	if opts.Limit < 1 || opts.Limit > hosts.MaxListLimit {
-		return cmdutil.FlagErrorf("--limit %d is out of range: must be between 1 and %d", opts.Limit, hosts.MaxListLimit)
-	}
-
+func runList(cmd *cobra.Command, opts *listOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	res, err := hosts.List(ctx, client, hosts.ListParams{
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, hosts.MaxListLimit, "hosts")
+	res, err := hosts.List(cmd.Context(), client, hosts.ListParams{
 		Filter: opts.Filter,
 		Sort:   opts.Sort,
-		Limit:  opts.Limit,
-		Offset: opts.Offset,
-	})
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	walk.Done()
 	if err != nil {
 		return err
 	}
 
 	devices := output.FilterAndSort(res.Devices, hostTableDef, opts.Client.ToFilterOptions())
-
 	printer := output.NewPrinter(output.Format(opts.Output), hostTableDef, opts.Table.ToOutputTableOptions())
-	if err := printer.Print(opts.Factory.IOStreams.Out, devices); err != nil {
+	if err := printer.Print(ios.Out, devices); err != nil {
 		return err
 	}
 
-	if res.Next != "" {
-		fmt.Fprintf(opts.Factory.IOStreams.ErrOut,
-			"\nFetched %d of %d matching hosts. Next page token (expires after 2 minutes):\n  --offset %s\n",
-			len(res.Devices), res.Total, res.Next)
+	// The hint is for a person at a terminal, so a pipe or a file gets none.
+	if ios.IsStdoutTTY() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Devices), res.Total, "hosts")
 	}
 	return nil
 }

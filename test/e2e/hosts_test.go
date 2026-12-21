@@ -51,18 +51,16 @@ var _ = Describe("hosts", Label("hosts"), func() {
 		Expect(field(mustRecords(res), "device_id")).To(Equal([]string{id}))
 	})
 
-	It("follows the --offset token without repeating a host", Label("pagination"), func(ctx SpecContext) {
+	It("returns exactly --limit hosts, with no hint when piped", Label("pagination"), func(ctx SpecContext) {
+		needData(len(falcon("hosts", "list", "--limit", "2").records(ctx)), 2, "hosts")
 		res := falcon("hosts", "list", "--limit", "1", "--output", "json").ok(ctx)
-		first := mustRecords(res)
-		next := token(res.Stderr, "--offset")
-		if next == "" {
-			needData(len(first), 2, "hosts")
-		}
-		Expect(next).NotTo(BeEmpty(), "no --offset token on stderr:\n%s", res.Stderr)
+		Expect(mustRecords(res)).To(HaveLen(1))
+		Expect(res.Stderr).To(BeEmpty(), "stdout is not a terminal, so no hint")
+	})
 
-		second := falcon("hosts", "list", "--limit", "1", "--offset", next).records(ctx)
-		Expect(second).To(HaveLen(1))
-		Expect(str(second[0], "device_id")).NotTo(Equal(str(first[0], "device_id")))
+	It("rejects --all with --limit, and the removed --offset, before it calls the API", func(ctx SpecContext) {
+		falcon("hosts", "list", "--all", "--limit", "5").fails(ctx, "--all and --limit can't be used together")
+		falcon("hosts", "list", "--offset", "x").fails(ctx, "unknown flag: --offset")
 	})
 
 	It("filters on the API with --filter", func(ctx SpecContext) {

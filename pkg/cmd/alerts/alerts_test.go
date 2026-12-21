@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -129,9 +130,17 @@ func run(t *testing.T, h http.Handler, stdin string, args ...string) (string, er
 // runBoth is run, with stderr returned too.
 func runBoth(t *testing.T, h http.Handler, args ...string) (string, string, error) {
 	t.Helper()
+	return runTTY(t, h, false, args...)
+}
+
+// runTTY is runBoth with stdout reported as a terminal when stdoutTTY is set.
+func runTTY(t *testing.T, h http.Handler, stdoutTTY bool, args ...string) (string, string, error) {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
+	ios := &iostreams.IOStreams{In: io.NopCloser(strings.NewReader("")), Out: &stdout, ErrOut: &stderr}
+	ios.SetStdoutTTY(stdoutTTY)
 	f := &factory.Factory{
-		IOStreams:    &iostreams.IOStreams{In: io.NopCloser(strings.NewReader("")), Out: &stdout, ErrOut: &stderr},
+		IOStreams:    ios,
 		FalconClient: func() (*client.CrowdStrikeAPISpecification, error) { return falcontest.NewClient(t, h), nil },
 	}
 	cmd := NewAlertsCmd(f)
@@ -186,14 +195,6 @@ func TestList_SendsBuiltFilter(t *testing.T) {
 	}
 }
 
-func TestList_MaxResultsNeedsAll(t *testing.T) {
-	t.Parallel()
-	_, err := run(t, nil, "", "list", "--max-results", "5")
-	if err == nil || !strings.Contains(err.Error(), "needs --all") {
-		t.Errorf("list --max-results without --all: error = %v", err)
-	}
-}
-
 // TestInvalidInputSkipsAPI covers argument and flag errors that must fail
 // before the command builds a client. run passes no API client, so any
 // attempt to call the API fails with a different error.
@@ -214,7 +215,9 @@ func TestInvalidInputSkipsAPI(t *testing.T) {
 		{"stray argument", []string{"list", "--output", "json", "abc"}, `unknown command "abc"`},
 		{"ids is not an output format", []string{"list", "--output", "ids"}, `invalid argument "ids"`},
 		{"update from stdin needs --yes", []string{"update", "-", "--status", "closed"}, "re-run with --yes"},
-		{"query with after", []string{"list", "--query", "x", "--after", "y"}, "none of the others can be"},
+		{"all with limit", []string{"list", "--all", "--limit", "5"}, "--all and --limit can't be used together"},
+		{"removed --after", []string{"list", "--after", "y"}, "unknown flag: --after"},
+		{"removed --max-results", []string{"list", "--all", "--max-results", "5"}, "unknown flag: --max-results"},
 		{"aggregate without group-by", []string{"aggregate"}, `required flag(s) "group-by" not set`},
 		{"aggregate bad interval", []string{"aggregate", "--group-by", "created_timestamp", "--interval", "fortnight"}, "invalid --interval"},
 		{"update assign and unassign", []string{"update", "x", "--assign", "a@example.com", "--unassign"}, "none of the others can be"},
@@ -300,23 +303,162 @@ func TestList_LongIDIsNotTruncated(t *testing.T) {
 	}
 }
 
-func TestList_HintAfterResultsOnStderr(t *testing.T) {
+func TestList_HintsOnlyWhenStdoutIsATerminal(t *testing.T) {
 	t.Parallel()
-	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	// The combined endpoint has 500 matches and serves pages as large as
+	// the request asks for.
+	morePages := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Limit int `json:"limit"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		ids := make([]map[string]any, min(b.Limit, 500))
+		for i := range ids {
+			ids[i] = map[string]any{"composite_id": fmt.Sprintf("id-%d", i)}
+		}
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
-			"meta":      map[string]any{"pagination": map[string]any{"total": 500, "after": "tok"}},
-			"resources": []map[string]any{{"composite_id": "id-1"}},
+			"meta":      map[string]any{"pagination": map[string]any{"total": 500}},
+			"resources": ids,
 		})
 	})
-	out, errOut, err := runBoth(t, h, "list", "--output", "jsonl")
-	if err != nil {
-		t.Fatalf("list error = %v", err)
+	// The query endpoint has 50000 matches, more than the 10000 window.
+	known := map[string]bool{}
+	for off := 0; off < 10000; off += 1000 {
+		for i := range 1000 {
+			known[fmt.Sprintf("%d-%d", off, i)] = true
+		}
 	}
-	if strings.Contains(out, "Showing") || !strings.Contains(out, `"composite_id":"id-1"`) {
-		t.Errorf("stdout = %q, want only the data", out)
+	overWindow := alertsAPI(t, known, 0, 50000)
+
+	const windowErr = "--query matches about 50000 alerts and can read only the first 10000, so "
+	tests := []struct {
+		name       string
+		h          http.Handler
+		tty        bool
+		args       []string
+		wantErr    string // substring of the returned error, which cli.Run prints to stderr
+		wantLines  int    // IDs on stdout
+		wantErrOut string // substring of stderr; empty means stderr must be empty
+	}{
+		{
+			name: "terminal, more match", h: morePages, tty: true, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"},
+			wantLines: 2, wantErrOut: "Showing 2 of about 500 alerts. Use --limit for more, or --all for every one.",
+		},
+		{name: "pipe, more match", h: morePages, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"}, wantLines: 2},
+		{name: "terminal, every match returned", h: morePages, tty: true, args: []string{"list", "--limit", "600", "--columns", "id", "--no-headers"}, wantLines: 500},
+		{name: "terminal, all", h: morePages, tty: true, args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 500},
+		{
+			name: "terminal, query with more matches", h: overWindow, tty: true, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
+			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts.",
+		},
+		{name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"}, wantLines: 5},
+		{
+			name: "terminal, query all past the window", h: overWindow, tty: true, args: []string{"list", "--query", "x", "--all", "--columns", "id", "--no-headers"},
+			wantErr: windowErr, wantLines: 0,
+		},
+		{
+			name: "pipe, query all past the window", h: overWindow, args: []string{"list", "--query", "x", "--all", "--columns", "id", "--no-headers"},
+			wantErr: windowErr, wantLines: 0,
+		},
+		{
+			name: "pipe, query limit past the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "20000", "--columns", "id", "--no-headers"},
+			wantErr: windowErr, wantLines: 0,
+		},
+		{name: "pipe, query limit at the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 10000},
 	}
-	if !strings.Contains(errOut, "Showing 1 of about 500 alerts. Next page: --after tok") {
-		t.Errorf("stderr = %q, want the next-page hint even when stderr is not a terminal", errOut)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			out, errOut, err := runTTY(t, tt.h, tt.tty, tt.args...)
+			switch {
+			case tt.wantErr == "" && err != nil:
+				t.Fatalf("list error = %v", err)
+			case tt.wantErr != "" && (!errors.Is(err, cmdutil.ErrPastMaxResults) || !strings.Contains(err.Error(), tt.wantErr)):
+				t.Fatalf("list error = %v, want ErrPastMaxResults with %q whether or not stdout is a terminal", err, tt.wantErr)
+			}
+			if n := strings.Count(out, "\n"); n != tt.wantLines {
+				t.Errorf("stdout has %d lines, want %d", n, tt.wantLines)
+			}
+			for _, s := range []string{"Showing", "--limit", "--all", "warning", "free-text"} {
+				if strings.Contains(out, s) {
+					t.Errorf("stdout contains hint text %q", s)
+				}
+			}
+			if tt.wantErrOut == "" {
+				if errOut != "" {
+					t.Errorf("stderr = %q, want empty", errOut)
+				}
+			} else if !strings.Contains(errOut, tt.wantErrOut) {
+				t.Errorf("stderr = %q, want %q", errOut, tt.wantErrOut)
+			}
+		})
+	}
+}
+
+// TestList_LargeWalkWarnsAndGoesOn checks that a walk of more than 10000
+// alerts needs no confirmation: --all is enough. It warns once on stderr,
+// before the second page, and returns every alert with exit status 0.
+func TestList_LargeWalkWarnsAndGoesOn(t *testing.T) {
+	t.Parallel()
+	// Two pages of the requested size, while the API reports 1623381 matches.
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Limit int    `json:"limit"`
+			After string `json:"after"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		ids := make([]map[string]any, b.Limit)
+		for i := range ids {
+			ids[i] = map[string]any{"composite_id": fmt.Sprintf("%s-%d", b.After, i)}
+		}
+		next := ""
+		if b.After == "" {
+			next = "page-2"
+		}
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+			"meta":      map[string]any{"pagination": map[string]any{"total": 1623381, "after": next}},
+			"resources": ids,
+		})
+	})
+
+	tests := []struct {
+		name       string
+		args       []string
+		wantLines  int
+		wantErrOut string // empty means stderr must be empty
+	}{
+		{
+			name: "all", args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 2000,
+			wantErrOut: "warning: fetching about 1623381 alerts; press Ctrl-C to stop, or narrow the filter\n",
+		},
+		{
+			name: "large limit", args: []string{"list", "--limit", "20000", "--columns", "id", "--no-headers"}, wantLines: 2000,
+			wantErrOut: "warning: fetching about 20000 alerts; press Ctrl-C to stop, or narrow the filter\n",
+		},
+		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			out, errOut, err := runBoth(t, h, tt.args...)
+			if err != nil {
+				t.Fatalf("list error = %v, want nil: a large read needs no confirmation", err)
+			}
+			if n := strings.Count(out, "\n"); n != tt.wantLines {
+				t.Errorf("stdout has %d lines, want %d", n, tt.wantLines)
+			}
+			if errOut != tt.wantErrOut {
+				t.Errorf("stderr = %q, want %q", errOut, tt.wantErrOut)
+			}
+		})
+	}
+}
+
+func TestList_HasNoYesFlag(t *testing.T) {
+	t.Parallel()
+	_, err := run(t, nil, "", "list", "--all", "--yes")
+	if err == nil || !strings.Contains(err.Error(), "unknown flag: --yes") {
+		t.Errorf("list --yes: error = %v, want unknown flag: --yes is only for writes", err)
 	}
 }
 
@@ -433,41 +575,40 @@ func TestUpdate_UnknownIDFailsAfterUpdating(t *testing.T) {
 	}
 }
 
-func TestList_QueryAllStopsAtWindowAndFails(t *testing.T) {
+// TestList_QueryPastTheWindowFailsFast checks that --query asking for more
+// alerts than the 10000 window fails after the first ID page, before it
+// fetches any alert, because it could never return them all.
+func TestList_QueryPastTheWindowFailsFast(t *testing.T) {
 	t.Parallel()
-	known := map[string]bool{}
-	for off := 0; off < 10000; off += 1000 {
-		for i := range 1000 {
-			known[fmt.Sprintf("%d-%d", off, i)] = true
+	var mu sync.Mutex
+	var paths []string
+	api := alertsAPI(t, nil, 0, 50000)
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		api.ServeHTTP(w, r)
+	})
+
+	for _, args := range [][]string{{"--all"}, {"--limit", "10001"}} {
+		mu.Lock()
+		paths = nil
+		mu.Unlock()
+		out, errOut, err := runBoth(t, h, append([]string{"list", "--query", "x", "--columns", "id", "--no-headers"}, args...)...)
+		flag := "--all"
+		if args[0] == "--limit" {
+			flag = "--limit " + args[1]
 		}
-	}
-	h := alertsAPI(t, known, 0, 50000)
-
-	out, errOut, err := runBoth(t, h, "list", "--query", "x", "--all", "--output", "jsonl")
-	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "--query stops at 10000 of about 50000 alerts") {
-		t.Fatalf("list error = %v, want ErrIncomplete at the query window", err)
-	}
-	if n := strings.Count(out, "\n"); n != 10000 {
-		t.Errorf("stdout has %d alerts, want the 10000 fetched", n)
-	}
-	if strings.Contains(errOut, "stops at") || strings.Contains(errOut, "Error:") {
-		t.Errorf("stderr = %q, want the truncation reported only by the returned error", errOut)
-	}
-}
-
-func TestList_QueryAllWithMaxResultsSucceeds(t *testing.T) {
-	t.Parallel()
-	known := map[string]bool{}
-	for i := range 1000 {
-		known[fmt.Sprintf("0-%d", i)] = true
-	}
-	h := alertsAPI(t, known, 0, 50000)
-
-	out, _, err := runBoth(t, h, "list", "--query", "x", "--all", "--max-results", "500", "--output", "jsonl")
-	if err != nil {
-		t.Fatalf("list error = %v, want nil: --max-results asked to stop", err)
-	}
-	if n := strings.Count(out, "\n"); n != 500 {
-		t.Errorf("stdout has %d alerts, want 500", n)
+		want := "--query matches about 50000 alerts and can read only the first 10000, so " + flag + " can't return them. " +
+			"Add --since, --product or --filter to narrow the search, or set --limit to 10000 or less"
+		if !errors.Is(err, cmdutil.ErrPastMaxResults) || err.Error() != want {
+			t.Fatalf("%v: list error = %v, want ErrPastMaxResults: %q", args, err, want)
+		}
+		if out != "" || errOut != "" {
+			t.Errorf("%v: stdout = %q, stderr = %q; want both empty", args, out, errOut)
+		}
+		if len(paths) != 1 || paths[0] != "/alerts/queries/alerts/v2" {
+			t.Errorf("%v: requests = %v, want only the first ID page", args, paths)
+		}
 	}
 }

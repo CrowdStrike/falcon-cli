@@ -317,13 +317,3 @@ func lines(b []byte) []string {
 	}
 	return out
 }
-
-// token returns the value after flag (for example --after or --offset) in
-// the next-page hint on stderr, or "" when there is no hint.
-func token(stderr, flag string) string {
-	m := regexp.MustCompile(regexp.QuoteMeta(flag) + `\s+(\S+)`).FindStringSubmatch(stderr)
-	if m == nil {
-		return ""
-	}
-	return m[1]
-}

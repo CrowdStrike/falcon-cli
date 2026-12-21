@@ -22,6 +22,8 @@ package hosts_test
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -55,20 +57,110 @@ func TestList(t *testing.T) {
 		})
 	}))
 
-	got, err := hosts.List(t.Context(), c, hosts.ListParams{Filter: "platform_name:'Linux'", Sort: "hostname.asc", Limit: 2, Offset: "tok1", Fields: "device_id,hostname"})
+	got, err := hosts.List(t.Context(), c, hosts.ListParams{Filter: "platform_name:'Linux'", Sort: "hostname.asc", Limit: 2, Fields: "device_id,hostname"}, nil)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
 	if len(got.Devices) != 2 || *got.Devices[0].DeviceID != "a" || *got.Devices[1].DeviceID != "b" {
 		t.Errorf("List().Devices = %v, want devices a, b", got.Devices)
 	}
-	if got.Next != "tok2" || got.Total != 7 {
-		t.Errorf("List() Next, Total = %q, %d, want tok2, 7", got.Next, got.Total)
+	if got.Total != 7 {
+		t.Errorf("List().Total = %d, want 7", got.Total)
 	}
-	for _, want := range []string{"limit=2", "offset=tok1", "filter=platform_name", "sort=hostname.asc", "fields=device_id%2Chostname"} {
+	for _, want := range []string{"limit=2", "filter=platform_name", "sort=hostname.asc", "fields=device_id%2Chostname"} {
 		if !strings.Contains(gotQuery, want) {
 			t.Errorf("query %q missing %q", gotQuery, want)
 		}
+	}
+	if strings.Contains(gotQuery, "offset=") {
+		t.Errorf("query %q sends an offset on the first page", gotQuery)
+	}
+}
+
+func TestList_LimitPagesForTheCaller(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		params      hosts.ListParams
+		total       int
+		wantDevices int
+		wantLimits  []string
+	}{
+		{name: "small limit is one small request", params: hosts.ListParams{Limit: 5}, total: 50000, wantDevices: 5, wantLimits: []string{"5"}},
+		{name: "limit over one page asks only for the rest", params: hosts.ListParams{Limit: 12000}, total: 50000, wantDevices: 12000, wantLimits: []string{"10000", "2000"}},
+		{name: "limit over the total stops at the last page", params: hosts.ListParams{Limit: 50}, total: 7, wantDevices: 7, wantLimits: []string{"50"}},
+		{name: "all walks every page", params: hosts.ListParams{All: true}, total: 25000, wantDevices: 25000, wantLimits: []string{"10000", "10000", "10000"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var limits, offsets []string
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				limits = append(limits, q.Get("limit"))
+				offsets = append(offsets, q.Get("offset"))
+				start := 0
+				if q.Has("offset") {
+					_, _ = fmt.Sscanf(q.Get("offset"), "at-%d", &start)
+				}
+				var limit int
+				_, _ = fmt.Sscanf(q.Get("limit"), "%d", &limit)
+				n := min(limit, tt.total-start)
+				devices := make([]map[string]any, n)
+				for i := range devices {
+					devices[i] = map[string]any{"device_id": fmt.Sprintf("d%d", start+i)}
+				}
+				next := ""
+				if start+n < tt.total {
+					next = fmt.Sprintf("at-%d", start+n)
+				}
+				falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+					"meta":      map[string]any{"pagination": map[string]any{"next": next, "total": tt.total}},
+					"resources": devices,
+				})
+			}))
+
+			var lastFetched int64
+			got, err := hosts.List(t.Context(), c, tt.params, func(fetched, _ int64) error { lastFetched = fetched; return nil })
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+			if len(got.Devices) != tt.wantDevices || got.Total != int64(tt.total) || lastFetched != int64(tt.wantDevices) {
+				t.Errorf("List() = %d devices, total %d, progress %d; want %d, %d", len(got.Devices), got.Total, lastFetched, tt.wantDevices, tt.total)
+			}
+			if strings.Join(limits, ",") != strings.Join(tt.wantLimits, ",") {
+				t.Errorf("request limits = %v, want %v", limits, tt.wantLimits)
+			}
+			for i, off := range offsets {
+				if want := ""; i == 0 && off != want {
+					t.Errorf("first request offset = %q, want none", off)
+				}
+				if i > 0 && off == "" {
+					t.Errorf("request %d has no offset token", i)
+				}
+			}
+		})
+	}
+}
+
+func TestList_OnPageErrorStopsTheWalk(t *testing.T) {
+	t.Parallel()
+	requests := 0
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+			"meta":      map[string]any{"pagination": map[string]any{"next": "tok", "total": 50000}},
+			"resources": []map[string]any{{"device_id": "a"}},
+		})
+	}))
+
+	stop := errors.New("stop")
+	_, err := hosts.List(t.Context(), c, hosts.ListParams{All: true}, func(int64, int64) error { return stop })
+	if !errors.Is(err, stop) {
+		t.Fatalf("List() error = %v, want the onPage error unchanged", err)
+	}
+	if requests != 1 {
+		t.Errorf("requests = %d, want 1", requests)
 	}
 }
 
@@ -80,12 +172,12 @@ func TestList_EmptyPage(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": nil})
 	}))
 
-	got, err := hosts.List(t.Context(), c, hosts.ListParams{Limit: 10})
+	got, err := hosts.List(t.Context(), c, hosts.ListParams{Limit: 10}, nil)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	if got.Devices == nil || len(got.Devices) != 0 || got.Next != "" {
-		t.Errorf("List() = %#v, want an empty non-nil page with no next token", got)
+	if got.Devices == nil || len(got.Devices) != 0 {
+		t.Errorf("List() = %#v, want an empty non-nil list", got)
 	}
 	for _, unwanted := range []string{"offset=", "filter=", "sort=", "fields="} {
 		if strings.Contains(gotQuery, unwanted) {
@@ -100,7 +192,7 @@ func TestList_APIError(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusForbidden, forbidden)
 	}))
 
-	_, err := hosts.List(t.Context(), c, hosts.ListParams{Limit: 10})
+	_, err := hosts.List(t.Context(), c, hosts.ListParams{Limit: 10}, nil)
 	if err == nil || !strings.Contains(err.Error(), "Hosts: Read") {
 		t.Errorf("List() error = %v, want the Hosts: Read scope hint", err)
 	}

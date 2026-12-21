@@ -101,8 +101,8 @@ func TestList_SinglePageHidesHiddenAlerts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	if len(res.Alerts) != 2 || res.Total != 42 || res.Next != "next-token" {
-		t.Errorf("List() = %d alerts, total %d, next %q; want 2, 42, next-token", len(res.Alerts), res.Total, res.Next)
+	if len(res.Alerts) != 2 || res.Total != 42 {
+		t.Errorf("List() = %d alerts, total %d; want 2, 42", len(res.Alerts), res.Total)
 	}
 	want := combinedBody{Filter: "product:'epp'+show_in_ui:true", Limit: 2, Sort: "created_timestamp|asc"}
 	if got != want {
@@ -130,76 +130,75 @@ func TestList_IncludeHiddenSendsFilterUnchanged(t *testing.T) {
 	}
 }
 
-func TestList_AllFollowsCursor(t *testing.T) {
-	t.Parallel()
-	pages := map[string]map[string]any{
-		"":   combinedPage("t1", 5, "a", "b"),
-		"t1": combinedPage("t2", 5, "c", "d"),
-		"t2": combinedPage("", 5, "e"),
-	}
-	var seen []string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var b combinedBody
-		_ = json.NewDecoder(r.Body).Decode(&b)
-		seen = append(seen, b.After)
-		falcontest.WriteJSON(t, w, http.StatusOK, pages[b.After])
-	}))
-
-	var progress []alerts.Page
-	res, err := alerts.List(t.Context(), c, alerts.ListParams{All: true, Limit: 2}, func(p alerts.Page) { progress = append(progress, p) })
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-	if len(res.Alerts) != 5 || res.Next != "" {
-		t.Errorf("List() = %d alerts, next %q; want 5 and no next", len(res.Alerts), res.Next)
-	}
-	if strings.Join(seen, ",") != ",t1,t2" {
-		t.Errorf("after tokens sent = %q, want \"\", t1, t2", seen)
-	}
-	if len(progress) != 3 || progress[2].Fetched != 5 || progress[2].Total != 5 {
-		t.Errorf("progress = %+v, want 3 pages ending at 5 of 5", progress)
-	}
+// fullPages serves the combined endpoint with total matches: every page is
+// as large as the request asks for, and has a cursor until total is reached.
+// It records the limit and cursor of each request.
+type fullPages struct {
+	total  int
+	limits []int64
+	afters []string
 }
 
-func TestList_AfterResumes(t *testing.T) {
-	t.Parallel()
-	var got combinedBody
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewDecoder(r.Body).Decode(&got)
-		falcontest.WriteJSON(t, w, http.StatusOK, combinedPage("", 1, "z"))
-	}))
-
-	if _, err := alerts.List(t.Context(), c, alerts.ListParams{After: "resume-here"}, nil); err != nil {
-		t.Fatalf("List() error = %v", err)
+func (f *fullPages) ServeHTTP(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	var b combinedBody
+	_ = json.NewDecoder(r.Body).Decode(&b)
+	f.limits = append(f.limits, b.Limit)
+	f.afters = append(f.afters, b.After)
+	start := 0
+	if b.After != "" {
+		_, _ = fmt.Sscanf(b.After, "at-%d", &start)
 	}
-	if got.After != "resume-here" {
-		t.Errorf("after = %q, want resume-here", got.After)
+	n := min(int(b.Limit), f.total-start)
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("a%d", start+i)
 	}
+	next := ""
+	if start+n < f.total {
+		next = fmt.Sprintf("at-%d", start+n)
+	}
+	falcontest.WriteJSON(t, w, http.StatusOK, combinedPage(next, f.total, ids...))
 }
 
-func TestList_MaxResultsStopsWalk(t *testing.T) {
+func TestList_LimitPagesForTheCaller(t *testing.T) {
 	t.Parallel()
-	var limits []int64
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var b combinedBody
-		_ = json.NewDecoder(r.Body).Decode(&b)
-		limits = append(limits, b.Limit)
-		ids := make([]string, b.Limit)
-		for i := range ids {
-			ids[i] = fmt.Sprintf("%s-%d", b.After, i)
-		}
-		falcontest.WriteJSON(t, w, http.StatusOK, combinedPage("more", 100, ids...))
-	}))
-
-	res, err := alerts.List(t.Context(), c, alerts.ListParams{All: true, Limit: 4, MaxResults: 6}, nil)
-	if !errors.Is(err, alerts.ErrMaxResults) {
-		t.Fatalf("List() error = %v, want ErrMaxResults", err)
+	tests := []struct {
+		name       string
+		params     alerts.ListParams
+		total      int
+		wantAlerts int
+		wantLimits []int64
+	}{
+		{name: "small limit is one small request", params: alerts.ListParams{Limit: 5}, total: 50000, wantAlerts: 5, wantLimits: []int64{5}},
+		{name: "limit of one page", params: alerts.ListParams{Limit: 1000}, total: 50000, wantAlerts: 1000, wantLimits: []int64{1000}},
+		{name: "limit over one page asks only for the rest", params: alerts.ListParams{Limit: 2500}, total: 50000, wantAlerts: 2500, wantLimits: []int64{1000, 1000, 500}},
+		{name: "limit over the total stops at the last page", params: alerts.ListParams{Limit: 5000}, total: 1200, wantAlerts: 1200, wantLimits: []int64{1000, 1000}},
+		{name: "all walks every page", params: alerts.ListParams{All: true}, total: 2100, wantAlerts: 2100, wantLimits: []int64{1000, 1000, 1000}},
+		{name: "all overrides limit", params: alerts.ListParams{All: true, Limit: 5}, total: 1500, wantAlerts: 1500, wantLimits: []int64{1000, 1000}},
 	}
-	if len(res.Alerts) != 6 {
-		t.Errorf("List() = %d alerts, want 6", len(res.Alerts))
-	}
-	if len(limits) != 2 || limits[0] != 4 || limits[1] != 2 {
-		t.Errorf("page limits = %v, want [4 2]", limits)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			api := &fullPages{total: tt.total}
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { api.ServeHTTP(t, w, r) }))
+			var lastFetched, lastTotal int64
+			res, err := alerts.List(t.Context(), c, tt.params, func(fetched, total int64) error { lastFetched, lastTotal = fetched, total; return nil })
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+			if len(res.Alerts) != tt.wantAlerts || res.Total != int64(tt.total) {
+				t.Errorf("List() = %d alerts, total %d; want %d, %d", len(res.Alerts), res.Total, tt.wantAlerts, tt.total)
+			}
+			if fmt.Sprint(api.limits) != fmt.Sprint(tt.wantLimits) {
+				t.Errorf("request limits = %v, want %v", api.limits, tt.wantLimits)
+			}
+			if api.afters[0] != "" {
+				t.Errorf("first request after = %q, want none", api.afters[0])
+			}
+			if lastFetched != int64(tt.wantAlerts) || lastTotal != int64(tt.total) {
+				t.Errorf("last progress = %d of %d, want %d of %d", lastFetched, lastTotal, tt.wantAlerts, tt.total)
+			}
+		})
 	}
 }
 
@@ -244,34 +243,95 @@ func TestList_QueryUsesOffsetEndpoint(t *testing.T) {
 	}
 }
 
-func TestList_QueryAllStopsAtWindow(t *testing.T) {
+func TestList_QueryStopsAtLimitOrWindow(t *testing.T) {
 	t.Parallel()
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case queryPath:
-			ids := make([]string, 1000)
-			for i := range ids {
-				ids[i] = fmt.Sprintf("%s-%d", r.URL.Query().Get("offset"), i)
-			}
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
-				"meta":      map[string]any{"pagination": map[string]any{"total": 50000}},
-				"resources": ids,
-			})
-		case entitiesPath:
-			var b struct {
-				CompositeIDs []string `json:"composite_ids"`
-			}
-			_ = json.NewDecoder(r.Body).Decode(&b)
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": alertsJSON(b.CompositeIDs...)})
-		}
-	}))
-
-	res, err := alerts.List(t.Context(), c, alerts.ListParams{Query: "x", All: true}, nil)
-	if !errors.Is(err, falcon.ErrMaxOffset) {
-		t.Fatalf("List() error = %v, want ErrMaxOffset", err)
+	tests := []struct {
+		name        string
+		params      alerts.ListParams
+		wantAlerts  int64
+		wantWindow  bool
+		wantQueries int
+	}{
+		{name: "limit under the window", params: alerts.ListParams{Query: "x", Limit: 2500}, wantAlerts: 2500, wantQueries: 3},
+		{name: "limit at the window", params: alerts.ListParams{Query: "x", Limit: 10000}, wantAlerts: 10000, wantQueries: 10},
+		{name: "limit over the window", params: alerts.ListParams{Query: "x", Limit: 20000}, wantAlerts: 10000, wantWindow: true, wantQueries: 10},
+		{name: "all", params: alerts.ListParams{Query: "x", All: true}, wantAlerts: 10000, wantWindow: true, wantQueries: 10},
 	}
-	if int64(len(res.Alerts)) != alerts.MaxQueryWindow {
-		t.Errorf("List() = %d alerts, want %d", len(res.Alerts), alerts.MaxQueryWindow)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			queries := 0
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case queryPath:
+					mu.Lock()
+					queries++
+					mu.Unlock()
+					var limit int
+					_, _ = fmt.Sscanf(r.URL.Query().Get("limit"), "%d", &limit)
+					ids := make([]string, limit)
+					for i := range ids {
+						ids[i] = fmt.Sprintf("%s-%d", r.URL.Query().Get("offset"), i)
+					}
+					falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+						"meta":      map[string]any{"pagination": map[string]any{"total": 50000}},
+						"resources": ids,
+					})
+				case entitiesPath:
+					var b struct {
+						CompositeIDs []string `json:"composite_ids"`
+					}
+					_ = json.NewDecoder(r.Body).Decode(&b)
+					falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": alertsJSON(b.CompositeIDs...)})
+				}
+			}))
+
+			res, err := alerts.List(t.Context(), c, tt.params, nil)
+			if got := errors.Is(err, falcon.ErrMaxOffset); got != tt.wantWindow || (err != nil && !got) {
+				t.Fatalf("List() error = %v, want ErrMaxOffset: %v", err, tt.wantWindow)
+			}
+			if int64(len(res.Alerts)) != tt.wantAlerts || res.Total != 50000 {
+				t.Errorf("List() = %d alerts, total %d; want %d, 50000", len(res.Alerts), res.Total, tt.wantAlerts)
+			}
+			if queries != tt.wantQueries {
+				t.Errorf("query requests = %d, want %d", queries, tt.wantQueries)
+			}
+		})
+	}
+}
+
+func TestList_OnPageErrorStopsTheWalk(t *testing.T) {
+	t.Parallel()
+	stop := errors.New("stop")
+	for _, query := range []string{"", "x"} {
+		t.Run("query="+query, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			paths := []string{}
+			api := &fullPages{total: 50000}
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				paths = append(paths, r.URL.Path)
+				mu.Unlock()
+				if r.URL.Path == queryPath {
+					falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+						"meta":      map[string]any{"pagination": map[string]any{"total": 50000}},
+						"resources": []string{"a", "b"},
+					})
+					return
+				}
+				api.ServeHTTP(t, w, r)
+			}))
+
+			res, err := alerts.List(t.Context(), c, alerts.ListParams{Query: query, All: true}, func(int64, int64) error { return stop })
+			if !errors.Is(err, stop) || res != nil {
+				t.Fatalf("List() = %v, %v; want nil and the onPage error unchanged", res, err)
+			}
+			if len(paths) != 1 {
+				t.Errorf("requests = %v, want only the first page: no more pages and no alert details", paths)
+			}
+		})
 	}
 }
 

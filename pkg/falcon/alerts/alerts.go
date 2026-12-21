@@ -47,11 +47,6 @@ const (
 	MaxIDsPerRequest = 1000
 )
 
-// ErrMaxResults reports that List stopped at ListParams.MaxResults while the
-// API still had more results. List returns it with the results so far. It is
-// falcon.ErrMaxResults, the error every --max-results walk stops with.
-var ErrMaxResults = falcon.ErrMaxResults
-
 // ListParams selects the alerts List returns.
 type ListParams struct {
 	// Filter is an FQL expression. Callers join any shortcut flags into it.
@@ -61,61 +56,55 @@ type ListParams struct {
 	Query string
 	// Sort is an FQL sort expression such as "created_timestamp|desc".
 	Sort string
-	// Limit is the page size. 0 means MaxPageSize.
+	// Limit is the number of alerts to return. List fetches as many pages
+	// as that takes, and asks each page for no more than it still needs.
+	// Values below 1 mean MaxPageSize. All overrides it.
 	Limit int64
-	// After resumes a cursor walk from a token a previous page returned.
-	After string
-	// All fetches every page instead of one.
+	// All returns every matching alert.
 	All bool
-	// MaxResults, when positive, stops an All walk once this many alerts
-	// were fetched and returns ErrMaxResults.
-	MaxResults int64
 	// IncludeHidden returns alerts hidden from the console (show_in_ui
 	// false). The API includes them by default; List does not.
 	IncludeHidden bool
 }
 
-// Page reports the progress of a List walk after each page.
-type Page struct {
-	// Fetched is the number of alerts fetched so far.
-	Fetched int64
-	// Total is the number of matches the API reported on this page. It can
-	// move while paging, as alerts are created or expire.
-	Total int64
-	// Next is the cursor for the next page, empty on the last page or for
-	// offset-paged walks.
-	Next string
-}
-
 // ListResult is the outcome of a List call.
 type ListResult struct {
 	Alerts []*models.DetectsAlert
-	// Total is the number of matches the API reported on the last page.
+	// Total is the number of matches the API reported on the last page. It
+	// can move while paging, as alerts are created or expire.
 	Total int64
-	// Next is the cursor to pass as ListParams.After to continue, empty
-	// when there are no more pages.
-	Next string
 }
 
 // List returns the alerts that match p. It uses the combined endpoint, which
 // pages with a cursor and has no depth limit, unless p.Query is set: only the
 // offset-paged query endpoint supports free-text search. onPage, when not nil,
-// is called after every page. On success Alerts is never nil.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(Page)) (*ListResult, error) {
+// is called after every page with the alerts fetched so far and the total;
+// an error from it stops the walk and List returns it unchanged. On success
+// Alerts is never nil.
+//
+// With p.Query, a walk that needs more than MaxQueryWindow alerts stops there
+// and returns the alerts so far with an error wrapping falcon.ErrMaxOffset.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) (*ListResult, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxPageSize
+	}
+	if p.All {
+		want = 0
+	}
 	if p.Query != "" {
-		return listByQuery(ctx, c, p, onPage)
+		return listByQuery(ctx, c, p, want, onPage)
 	}
 
-	limit := falcon.ClampLimit(p.Limit, MaxPageSize)
 	filter := visibleFilter(p.Filter, p.IncludeHidden)
 	res := &ListResult{Alerts: []*models.DetectsAlert{}}
-	for after := p.After; ; {
+	for after := ""; ; {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		pageLimit := limit
-		if p.MaxResults > 0 {
-			pageLimit = min(limit, p.MaxResults-int64(len(res.Alerts)))
+		pageLimit := MaxPageSize
+		if want > 0 {
+			pageLimit = min(pageLimit, want-int64(len(res.Alerts)))
 		}
 		params := alerts.NewPostCombinedAlertsV1Params().WithContext(ctx).WithBody(&models.DetectsapiPostCombinedAlertsV1RequestSwagger{
 			Filter: filter,
@@ -131,27 +120,26 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 			return res, nil
 		}
 		res.Alerts = append(res.Alerts, resp.Payload.Resources...)
-		res.Next = ""
+		after = ""
 		if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
-			res.Next = m.Pagination.After
+			after = m.Pagination.After
 			res.Total = int64(falcon.Deref(m.Pagination.Total))
 		}
 		if onPage != nil {
-			onPage(Page{Fetched: int64(len(res.Alerts)), Total: res.Total, Next: res.Next})
+			if err := onPage(int64(len(res.Alerts)), res.Total); err != nil {
+				return nil, err
+			}
 		}
-		if !p.All || res.Next == "" || len(resp.Payload.Resources) == 0 {
+		if after == "" || len(resp.Payload.Resources) == 0 || (want > 0 && int64(len(res.Alerts)) >= want) {
 			return res, nil
 		}
-		if p.MaxResults > 0 && int64(len(res.Alerts)) >= p.MaxResults {
-			return res, fmt.Errorf("%w (%d of about %d)", ErrMaxResults, len(res.Alerts), res.Total)
-		}
-		after = res.Next
 	}
 }
 
 // listByQuery serves free-text search: it pages IDs from the query endpoint
-// by offset, then fetches the alerts in batches.
-func listByQuery(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(Page)) (*ListResult, error) {
+// by offset, then fetches the alerts in batches. want is the number of alerts
+// to return, or 0 for every match.
+func listByQuery(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, want int64, onPage func(fetched, total int64) error) (*ListResult, error) {
 	var total int64
 	queryPage := func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		params := alerts.NewQueryV2Params().WithContext(ctx).
@@ -167,23 +155,26 @@ func listByQuery(ctx context.Context, c *client.CrowdStrikeAPISpecification, p L
 		}
 		total = falcon.MetaTotal(resp.Payload.Meta)
 		if onPage != nil {
-			onPage(Page{Fetched: offset + int64(len(resp.Payload.Resources)), Total: total})
+			if err := onPage(offset+int64(len(resp.Payload.Resources)), total); err != nil {
+				return nil, 0, &stopError{err}
+			}
 		}
 		return resp.Payload.Resources, total, nil
 	}
 
-	maxWindow := MaxQueryWindow
-	if p.MaxResults > 0 && p.MaxResults < maxWindow {
-		maxWindow = p.MaxResults
-	}
 	req := falcon.PageRequest{
-		Limit:     falcon.ClampLimit(p.Limit, MaxPageSize),
-		MaxLimit:  MaxPageSize,
-		All:       p.All,
-		MaxOffset: maxWindow,
+		Limit:      MaxPageSize,
+		MaxLimit:   MaxPageSize,
+		All:        true,
+		MaxOffset:  MaxQueryWindow,
+		MaxResults: want,
 	}
 	ids, pageErr := falcon.PageOffset(ctx, req, queryPage)
-	if pageErr != nil && !errors.Is(pageErr, falcon.ErrMaxOffset) {
+	var stop *stopError
+	if errors.As(pageErr, &stop) {
+		return nil, stop.err
+	}
+	if pageErr != nil && !errors.Is(pageErr, falcon.ErrMaxOffset) && !errors.Is(pageErr, falcon.ErrMaxResults) {
 		return nil, falcon.HandleAPIError(pageErr, "QueryV2")
 	}
 	found, err := Get(ctx, c, ids, p.IncludeHidden)
@@ -192,13 +183,16 @@ func listByQuery(ctx context.Context, c *client.CrowdStrikeAPISpecification, p L
 	}
 	res := &ListResult{Alerts: found, Total: total}
 	if errors.Is(pageErr, falcon.ErrMaxOffset) {
-		if p.MaxResults > 0 && p.MaxResults < MaxQueryWindow {
-			return res, fmt.Errorf("%w (%d of about %d)", ErrMaxResults, len(found), total)
-		}
 		return res, pageErr
 	}
 	return res, nil
 }
+
+// stopError carries an error from List's onPage out of falcon.PageOffset,
+// so it is returned unchanged instead of as an API error.
+type stopError struct{ err error }
+
+func (e *stopError) Error() string { return e.err.Error() }
 
 // visibleFilter joins show_in_ui:true to filter unless includeHidden is set.
 func visibleFilter(filter string, includeHidden bool) string {

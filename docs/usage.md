@@ -75,8 +75,8 @@ These commands were under `falcon fcs` before; that group has been removed. Drop
 ```
       --filter string   FQL filter (e.g. "platform_name:'Windows'+status:'normal'")
       --sort string     Server-side sort (e.g. "hostname.asc", "last_seen.desc")
-      --limit int       Hosts per page, 1-10000 (default 100)
-      --offset string   Page token from a previous call
+      --limit int       Number of hosts to return (default: page_size, or 30)
+      --all             Return every host
 ```
 
 Both subcommands also accept `--output table|json|jsonl|toon|csv`, the table
@@ -86,16 +86,22 @@ columns are `device_id`, `hostname`, `platform`, `os_version`, `status`,
 `last_seen`, `agent_version`, `local_ip`, `tags` (count) and `groups` (count).
 JSON output contains the full device records.
 
-**Paging.** `hosts list` pages with an opaque token, not a numeric offset. When
-more results exist, the token for the next page is printed to **stderr**, so
-stdout stays valid JSON. Pass it back with `--offset` and keep `--filter` and
-`--sort` unchanged. Tokens expire after about two minutes.
+**Paging.** `hosts list` and `alerts list` page for you. `--limit N` returns
+`N` results and `--all` returns every result; the CLI fetches as many API
+pages as that takes and asks each page for no more than it still needs, so
+`--limit 5` is one small request. There is no page token to pass between
+calls. When more results match than were returned and stdout is a terminal,
+a note on stderr says so; a pipe or a file gets none.
+
+`--all` needs no confirmation: a list only reads. When a walk will fetch more
+than 10,000 results, the CLI prints a warning on stderr after the first page
+and goes on, for example `warning: fetching about 1624640 alerts; press Ctrl-C
+to stop, or narrow the filter`. Narrow the filter first when you can.
 
 ```bash
 falcon hosts list --filter "platform_name:'Linux'" --limit 500
-# stderr: Fetched 500 of 1342 matching hosts. Next page token (expires after 2 minutes):
-#           --offset <token>
-falcon hosts list --filter "platform_name:'Linux'" --limit 500 --offset <token>
+# stderr: Showing 500 of about 1342 hosts. Use --limit for more, or --all for every one.
+falcon hosts list --filter "platform_name:'Linux'" --all --output jsonl > linux-hosts.jsonl
 ```
 
 `hosts get` prints the hosts it found. If any device ID matched no host, it then
@@ -353,8 +359,17 @@ With `--all`:
 - `--offset` is not allowed.
 - The CLI fetches the full details for the matching IDs in batches of 100, with up to 4 requests at a time.
 - Client-side `--grep` and `--sort-by` apply to the combined results of every page.
-- The container security endpoints (`kubernetes clusters`, `kubernetes containers`, `kubernetes images`, `kubernetes detections`, `container-vulnerabilities list`) and `alerts list --query` cannot page past 10,000 results. If more results match, the CLI prints the first 10,000, then fails (exit status `1`) with an error that says the results are incomplete. Narrow `--filter` to see the rest.
-- `--max-results N` stops after `N` results and exits `0`, even when more match. Use it when you want only the first results, for example `--all --max-results 10000` for the first 10,000. It needs `--all`. It is available on the commands that stop at 10,000 and on `alerts list`.
+- The container security endpoints (`kubernetes clusters`, `kubernetes containers`, `kubernetes images`, `kubernetes detections`, `container-vulnerabilities list`) cannot page past 10,000 results. If more results match, the CLI prints the first 10,000, then fails (exit status `1`) with an error that says the results are incomplete. Narrow `--filter` to see the rest.
+- `--max-results N` stops after `N` results and exits `0`, even when more match. Use it when you want only the first results, for example `--all --max-results 10000` for the first 10,000. It needs `--all`. It is available on the commands that stop at 10,000.
+
+`alerts list` and `hosts list` page differently: `--limit N` is the number of results to return, not the page size, and `--all` returns every result. They have no `--offset`, `--after` or `--max-results`. A walk of more than 10,000 results prints a warning on stderr and goes on (see the hosts paging section). They print "Showing N of about M" to stderr only when stdout is a terminal, so a pipe such as `falcon alerts list --columns id --no-headers | falcon alerts get -` stays quiet. `alerts list --query` can't page past 10,000 results either. When more match than that and `--all` or a `--limit` above 10,000 asks for them, it fails (exit status `1`) after the first page, before it fetches any alert, and the error says how many match. `--limit 10000` or less returns the first results and exits `0`.
+
+`alerts list --query` is free-text search. It finds the words in any field of the alert, in any case, including the triage explanation, parent and grandparent command lines, comments and IOC descriptions. `--filter` matches only the fields you name, and its `*` wildcards are case-sensitive (`name:*'*mimikatz*'` does not match `Mimikatz`), so use `--query` for a tool name, hash or user when you don't know the field. Use `--filter` and the shortcut flags for exact field matches and for result sets larger than 10,000. To narrow a broad search, add `--since`, `--product` or `--filter`:
+
+```bash
+falcon alerts list --query mimikatz --since 7d
+falcon alerts list --query powershell --product epp --since 24h --all
+```
 
 `--all` is available on these commands:
 
@@ -536,6 +551,7 @@ A failing command prints one `Error: ...` message to stderr. A usage error also 
 When a command prints some of what you asked for but not all of it, it exits with `1` after printing what it has, and the error says what is missing:
 
 - `--all` stopped at an API's 10,000-result limit. `--max-results` stops early on purpose and exits `0`.
+- `alerts list --query` was asked for more than 10,000 results while more match. It fails before it prints anything.
 - A `get` command was given IDs that match nothing (`hosts get`, `alerts get`, `rtr scripts get`, `rtr put-files get`).
 - `alerts update` was given IDs that match no alert. It updates the alerts it found and reports the rest as `not found`.
 - `rtr run` did not complete on every host, or `hosts contain` / `uncontain` did not change every host.

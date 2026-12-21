@@ -324,7 +324,7 @@ func resolveTargets(ctx context.Context, falconClient *client.CrowdStrikeAPISpec
 		Filter: filter,
 		Limit:  int64(maxBatchHosts),
 		Fields: "device_id,hostname",
-	})
+	}, nil)
 	if err != nil {
 		return nil, err
 	}
