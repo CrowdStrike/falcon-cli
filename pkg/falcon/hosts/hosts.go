@@ -35,8 +35,8 @@ import (
 )
 
 const (
-	// MaxListLimit is the largest Limit List accepts, the per-request ceiling
-	// documented for GET /devices/combined/devices/v1.
+	// MaxListLimit is the largest page GET /devices/combined/devices/v1
+	// returns in one request.
 	MaxListLimit = int64(10000)
 	// maxDetailIDs is the per-request ID ceiling for
 	// POST /devices/entities/devices/v2.
@@ -58,53 +58,78 @@ type ListParams struct {
 	Filter string
 	// Sort is an FQL sort expression (e.g. "hostname.asc").
 	Sort string
-	// Limit is the page size.
+	// Limit is the number of hosts to return. List fetches as many pages as
+	// that takes, and asks each page for no more than it still needs. Values
+	// below 1 mean MaxListLimit. All overrides it.
 	Limit int64
-	// Offset is the opaque page token from a previous ListResult.Next. It is
-	// not sent when empty.
-	Offset string
+	// All returns every matching host.
+	All bool
 	// Fields is a comma-separated list of device fields to return (e.g.
 	// "device_id,hostname"). When empty, full device records are returned.
 	Fields string
 }
 
-// ListResult is one page of hosts.
+// ListResult is the outcome of a List call.
 type ListResult struct {
-	// Devices is the page of device records. It is never nil.
+	// Devices is the device records. It is never nil.
 	Devices []*models.DeviceapiDeviceSwagger
-	// Next is the token for the next page, or empty on the last page.
-	Next string
 	// Total is the number of hosts that match the filter.
 	Total int64
 }
 
-// List returns one page of the hosts matching p. The endpoint returns full
-// device records, so no separate entities request is made.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) (ListResult, error) {
-	params := hostsapi.NewCombinedDevicesByFilterParams().WithContext(ctx)
-	params.Limit = &p.Limit
-	params.Filter = falcon.StringPtr(p.Filter)
-	params.Sort = falcon.StringPtr(p.Sort)
-	params.Offset = falcon.StringPtr(p.Offset)
-	params.Fields = falcon.StringPtr(p.Fields)
-
-	resp, err := c.Hosts.CombinedDevicesByFilter(params)
-	if err != nil {
-		return ListResult{}, falcon.HandleAPIError(err, "CombinedDevicesByFilter")
+// List returns the hosts matching p. The endpoint returns full device
+// records, so no separate entities request is made. It follows the API's
+// page token itself, at once, so the token's two-minute expiry does not
+// matter. onPage, when not nil, is called after every page with the hosts
+// fetched so far and the total; an error from it stops the walk and List
+// returns it unchanged.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) (ListResult, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxListLimit
+	}
+	if p.All {
+		want = 0
 	}
 
 	res := ListResult{Devices: []*models.DeviceapiDeviceSwagger{}}
-	if resp.Payload == nil {
-		return res, nil
+	for offset := ""; ; {
+		if err := ctx.Err(); err != nil {
+			return ListResult{}, err
+		}
+		pageLimit := MaxListLimit
+		if want > 0 {
+			pageLimit = min(pageLimit, want-int64(len(res.Devices)))
+		}
+		params := hostsapi.NewCombinedDevicesByFilterParams().WithContext(ctx)
+		params.Limit = &pageLimit
+		params.Filter = falcon.StringPtr(p.Filter)
+		params.Sort = falcon.StringPtr(p.Sort)
+		params.Offset = falcon.StringPtr(offset)
+		params.Fields = falcon.StringPtr(p.Fields)
+
+		resp, err := c.Hosts.CombinedDevicesByFilter(params)
+		if err != nil {
+			return ListResult{}, falcon.HandleAPIError(err, "CombinedDevicesByFilter")
+		}
+		if resp.Payload == nil {
+			return res, nil
+		}
+		res.Devices = append(res.Devices, resp.Payload.Resources...)
+		offset = ""
+		if meta := resp.Payload.Meta; meta != nil && meta.Pagination != nil {
+			offset = meta.Pagination.Next
+			res.Total = falcon.Deref(meta.Pagination.Total)
+		}
+		if onPage != nil {
+			if err := onPage(int64(len(res.Devices)), res.Total); err != nil {
+				return ListResult{}, err
+			}
+		}
+		if offset == "" || len(resp.Payload.Resources) == 0 || (want > 0 && int64(len(res.Devices)) >= want) {
+			return res, nil
+		}
 	}
-	if resp.Payload.Resources != nil {
-		res.Devices = resp.Payload.Resources
-	}
-	if meta := resp.Payload.Meta; meta != nil && meta.Pagination != nil {
-		res.Next = meta.Pagination.Next
-		res.Total = falcon.Deref(meta.Pagination.Total)
-	}
-	return res, nil
 }
 
 // QueryIDs returns the first page of device IDs that match filter, at most

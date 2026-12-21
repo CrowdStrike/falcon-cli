@@ -31,28 +31,43 @@ func TestList(t *testing.T) {
 
 	tests := []struct {
 		name       string
+		tty        bool
 		args       []string
 		wantOut    []string
 		notOut     []string
-		wantErrOut []string
+		wantErrOut []string // empty means stderr must be empty
 	}{
 		{
-			name:       "table on stdout, next page hint on stderr",
+			name:       "terminal: table on stdout, hint on stderr",
+			tty:        true,
 			args:       []string{"--limit", "2"},
 			wantOut:    []string{"DEVICE_ID", "web-01", "WIN-07", "contained"},
-			notOut:     []string{nextCursor},
-			wantErrOut: []string{"Fetched 2 of 5 matching hosts", "--offset " + nextCursor},
+			notOut:     []string{nextCursor, "Showing"},
+			wantErrOut: []string{"Showing 2 of about 5 hosts. Use --limit for more, or --all for every one."},
 		},
 		{
-			name:       "csv keeps the token off stdout",
-			args:       []string{"--output", "csv", "--columns", "hostname,status"},
+			name:       "terminal: no token anywhere",
+			tty:        true,
+			args:       []string{"--output", "csv", "--columns", "hostname,status", "--limit", "2"},
 			wantOut:    []string{"HOSTNAME,STATUS\n", "WIN-07,contained\n"},
 			notOut:     []string{nextCursor},
-			wantErrOut: []string{nextCursor},
+			wantErrOut: []string{"Showing 2 of about 5 hosts"},
+		},
+		{
+			name:    "pipe: no hint",
+			args:    []string{"--limit", "2"},
+			wantOut: []string{"DEVICE_ID", "web-01", "WIN-07"},
+			notOut:  []string{nextCursor, "Showing"},
+		},
+		{
+			name:    "pipe: json has no hint",
+			args:    []string{"--output", "json", "--limit", "2"},
+			wantOut: []string{`"hostname": "web-01"`},
+			notOut:  []string{nextCursor, "Showing"},
 		},
 		{
 			name:    "client-side grep",
-			args:    []string{"--grep", "contained", "--columns", "hostname"},
+			args:    []string{"--grep", "contained", "--columns", "hostname", "--limit", "2"},
 			wantOut: []string{"WIN-07"},
 			notOut:  []string{"web-01"},
 		},
@@ -62,6 +77,7 @@ func TestList(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			env, _ := newHostsEnv(t)
+			env.Factory.IOStreams.SetStdoutTTY(tt.tty)
 
 			out, errOut, err := env.Run(NewHostsCmd(env.Factory), append([]string{"list"}, tt.args...)...)
 			if err != nil {
@@ -77,6 +93,9 @@ func TestList(t *testing.T) {
 					t.Errorf("stdout contains %q:\n%s", s, out)
 				}
 			}
+			if len(tt.wantErrOut) == 0 && errOut != "" {
+				t.Errorf("stderr = %q, want empty", errOut)
+			}
 			for _, s := range tt.wantErrOut {
 				if !strings.Contains(errOut, s) {
 					t.Errorf("stderr missing %q:\n%s", s, errOut)
@@ -90,7 +109,7 @@ func TestList_JSONIsTheFullRecord(t *testing.T) {
 	t.Parallel()
 	env, _ := newHostsEnv(t)
 
-	out, _, err := env.Run(NewHostsCmd(env.Factory), "list", "--output", "json")
+	out, _, err := env.Run(NewHostsCmd(env.Factory), "list", "--output", "json", "--limit", "2")
 	if err != nil {
 		t.Fatalf("list error = %v", err)
 	}
@@ -103,33 +122,78 @@ func TestList_JSONIsTheFullRecord(t *testing.T) {
 	}
 }
 
-func TestList_LastPagePrintsNoHint(t *testing.T) {
+// TestList_FollowsTheTokenItself checks that a --limit or --all larger than
+// one page makes the command fetch the next page with the API's token. The
+// fake reports 5 matches but serves 4, so only --limit gets a hint: --all
+// returned everything there was.
+func TestList_FollowsTheTokenItself(t *testing.T) {
 	t.Parallel()
-	env, rec := newHostsEnv(t)
+	tests := []struct {
+		args       []string
+		wantErrOut string
+	}{
+		{[]string{"--limit", "4"}, "Showing 4 of about 5 hosts."},
+		{[]string{"--all"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			t.Parallel()
+			env, rec := newHostsEnv(t)
+			env.Factory.IOStreams.SetStdoutTTY(true)
 
-	_, errOut, err := env.Run(NewHostsCmd(env.Factory), "list", "--offset", nextCursor)
-	if err != nil {
-		t.Fatalf("list error = %v", err)
-	}
-	if errOut != "" {
-		t.Errorf("stderr = %q, want empty on the last page", errOut)
-	}
-	if got := rec.Requests(combinedPath)[0].Query.Get("offset"); got != nextCursor {
-		t.Errorf("offset sent = %q, want %q", got, nextCursor)
+			out, errOut, err := env.Run(NewHostsCmd(env.Factory), append([]string{"list", "--output", "jsonl"}, tt.args...)...)
+			if err != nil {
+				t.Fatalf("list error = %v", err)
+			}
+			if n := strings.Count(out, "\n"); n != 4 {
+				t.Errorf("stdout has %d records, want 4 from two pages", n)
+			}
+			reqs := rec.Requests(combinedPath)
+			if len(reqs) != 2 || reqs[0].Query.Has("offset") || reqs[1].Query.Get("offset") != nextCursor {
+				t.Errorf("requests = %+v, want a first page and then one with --offset %s", reqs, nextCursor)
+			}
+			if tt.wantErrOut == "" && errOut != "" {
+				t.Errorf("stderr = %q, want empty", errOut)
+			}
+			if !strings.Contains(errOut, tt.wantErrOut) {
+				t.Errorf("stderr = %q, want %q", errOut, tt.wantErrOut)
+			}
+		})
 	}
 }
 
-func TestList_InvalidLimitSkipsAPI(t *testing.T) {
+func TestList_DefaultLimitIsThePageSize(t *testing.T) {
+	t.Setenv("FALCON_PAGE_SIZE", "7")
+	env, rec := newHostsEnv(t)
+
+	if _, _, err := env.Run(NewHostsCmd(env.Factory), "list"); err != nil {
+		t.Fatalf("list error = %v", err)
+	}
+	if got := rec.Requests(combinedPath)[0].Query.Get("limit"); got != "7" {
+		t.Errorf("limit sent = %q, want 7 from FALCON_PAGE_SIZE", got)
+	}
+}
+
+func TestList_InvalidPagingSkipsAPI(t *testing.T) {
 	t.Parallel()
 
-	for _, limit := range []string{"0", "10001"} {
-		t.Run(limit, func(t *testing.T) {
+	tests := []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"--limit", "0"}, "--limit must be a positive number"},
+		{[]string{"--limit", "-5"}, "--limit must be a positive number"},
+		{[]string{"--all", "--limit", "5"}, "--all and --limit can't be used together"},
+		{[]string{"--offset", nextCursor}, "unknown flag: --offset"},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			t.Parallel()
 			env, rec := newHostsEnv(t)
 
-			_, _, err := env.Run(NewHostsCmd(env.Factory), "list", "--limit", limit)
-			if err == nil || !strings.Contains(err.Error(), "between 1 and 10000") {
-				t.Fatalf("list error = %v, want a range error", err)
+			_, _, err := env.Run(NewHostsCmd(env.Factory), append([]string{"list"}, tt.args...)...)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("list error = %v, want %q", err, tt.wantErr)
 			}
 			if n := len(rec.Requests("")); n != 0 {
 				t.Errorf("sent %d requests, want none", n)

@@ -99,21 +99,36 @@ func (s *IOStreams) SetNeverPrompt(neverPrompt bool) {
 	s.neverPrompt = neverPrompt
 }
 
+// IsStderrTTY reports whether stderr is a terminal. SetStderrTTY(true) makes
+// it report true for any writer, so tests can act as a terminal.
 func (s *IOStreams) IsStderrTTY() bool {
+	if s.stderrIsTTY {
+		return true
+	}
 	if stderr, ok := s.ErrOut.(*os.File); ok {
 		return isTerminal(stderr)
 	}
 	return false
 }
 
+// IsStdoutTTY reports whether stdout is a terminal. SetStdoutTTY(true) makes
+// it report true for any writer, so tests can act as a terminal.
 func (s *IOStreams) IsStdoutTTY() bool {
+	if s.stdoutIsTTY {
+		return true
+	}
 	if stdout, ok := s.Out.(*os.File); ok {
 		return isTerminal(stdout)
 	}
 	return false
 }
 
+// IsStdinTTY reports whether stdin is a terminal. SetStdinTTY(true) makes it
+// report true for any reader, so tests can act as a terminal.
 func (s *IOStreams) IsStdinTTY() bool {
+	if s.stdinIsTTY {
+		return true
+	}
 	if stdin, ok := s.In.(*os.File); ok {
 		return isTerminal(stdin)
 	}

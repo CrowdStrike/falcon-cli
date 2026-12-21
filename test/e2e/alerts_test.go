@@ -62,26 +62,32 @@ var _ = Describe("alerts", Label("alerts"), func() {
 		Expect(slices.IsSorted(times)).To(BeTrue(), "alerts are not in ascending created_timestamp order")
 	})
 
-	It("stops --all at --max-results and resumes from the --after token without overlap", Label("pagination"), func(ctx SpecContext) {
-		cmd := falcon("alerts", "list", "--all", "--limit", "2", "--max-results", "4", "--output", "json")
-		res := cmd.ok(ctx)
-		first := mustRecords(res)
-		needData(len(first), 4, "visible alerts")
-		Expect(first).To(HaveLen(4))
-		Expect(res.Stderr).To(ContainSubstring("Stopped at --max-results"))
-
-		after := token(res.Stderr, "--after")
-		Expect(after).NotTo(BeEmpty(), "no --after token on stderr:\n%s", res.Stderr)
-		next := falcon("alerts", "list", "--after", after, "--limit", "4").records(ctx)
-		Expect(next).NotTo(BeEmpty())
-		seen := field(first, "composite_id")
-		for _, id := range field(next, "composite_id") {
-			Expect(seen).NotTo(ContainElement(id), "the next page repeats an alert")
-		}
+	It("returns exactly --limit alerts across cursor pages, with no repeats and no hint when piped", Label("pagination"), func(ctx SpecContext) {
+		// One page holds at most 1000 alerts, so 1001 takes a second page.
+		list := falcon("alerts", "list", "--since", "30d", "--limit", "1001", "--columns", "id", "--no-headers")
+		res := list.ok(ctx)
+		ids := strings.Fields(string(res.Stdout))
+		needData(len(ids), 1001, "alerts in the last 30 days")
+		Expect(ids).To(HaveLen(1001))
+		Expect(slices.Compact(slices.Sorted(slices.Values(ids)))).To(HaveLen(1001), "the cursor walk repeats an alert")
+		Expect(res.Stderr).To(BeEmpty(), "stdout is not a terminal, so no hint")
 	})
 
-	It("rejects --max-results without --all before it calls the API", func(ctx SpecContext) {
-		falcon("alerts", "list", "--max-results", "5").fails(ctx, "--max-results")
+	It("refuses a walk of more than 10,000 alerts without --yes, before it prints anything", Label("pagination"), func(ctx SpecContext) {
+		res := falcon("alerts", "list", "--limit", "10001", "--include-hidden", "--columns", "id", "--no-headers").run(ctx)
+		if res.Code == 0 {
+			// Every alert came back, so the tenant has no more than 10,000.
+			needData(strings.Count(string(res.Stdout), "\n"), 10001, "alerts")
+		}
+		Expect(res.Code).To(Equal(1), "falcon alerts list --limit 10001 exit status:\n%s", res.Stderr)
+		Expect(res.Stderr).To(ContainSubstring("add --yes"))
+		Expect(res.Stdout).To(BeEmpty())
+	})
+
+	It("rejects --all with --limit, and the removed paging flags, before it calls the API", func(ctx SpecContext) {
+		falcon("alerts", "list", "--all", "--limit", "5").fails(ctx, "--all and --limit can't be used together")
+		falcon("alerts", "list", "--after", "x").fails(ctx, "unknown flag: --after")
+		falcon("alerts", "list", "--all", "--max-results", "5").fails(ctx, "unknown flag: --max-results")
 	})
 
 	It("rejects an unknown --status before it calls the API", func(ctx SpecContext) {
