@@ -113,9 +113,38 @@ pkg/
   cmdutil/           Shared command utilities
   config/            Configuration management (viper)
   factory/           Dependency injection
+  falcon/            API calls (gofalcon), one package per API area, and the shared pager
   iostreams/         IO streams abstraction
   output/            Output formatting
   utils/             Shared helpers
   version/           Version metadata
 test/e2e/            Live e2e tests against a tenant (Ginkgo)
 ```
+
+## Paging in list commands
+
+A list command pages for the user: `--limit` is the number of results and
+`--all` returns every result. The user never passes an offset or a page token.
+`cmdutil.AddListPagingFlags` adds the two flags.
+
+The API function writes only a function that fetches one page. The walk is
+`falcon.WalkOffset` or `falcon.WalkToken` in `pkg/falcon/pager.go`, and it
+owns the rules: each request asks only for the results it still needs, and the
+walk stops at `--limit`, on the last page or on an empty page. Set
+`WalkRequest.Want` to the limit (0 with `--all`) and `MaxPage` to the largest
+page the endpoint accepts. Call `falcon.HandleAPIError` inside the fetch
+function, so that the walk returns the error for the user unchanged.
+`alerts.List` and `hosts.List` are the examples.
+
+In the command, pass `cmdutil.NewWalk(...).Page` as `WalkRequest.OnPage`. It
+warns on stderr before a walk of more than 10,000 results and draws the
+progress line. When the endpoint has a depth window (an offset plus limit that
+it can't go past), set it as both `WalkRequest.MaxDepth` and
+`Walk.MaxResults`, so that a walk past it fails after the first request.
+
+Check each endpoint live before you trust the spec: the largest page, the
+depth window, and where the next token and the total come back. Some differ
+from the spec.
+
+`falcon.PageOffset` and `falcon.PageToken` serve the commands that still take
+`--offset` and `--max-results`. Don't use them for a new command.
