@@ -96,12 +96,12 @@ func TestList(t *testing.T) {
 		wantLimits string // "" means not checked
 		wantHint   string // "" means stderr must be empty
 	}{
-		{name: "default is 30", total: 500, wantN: 30, wantLimits: "30"},
-		{name: "limit above one page", total: 5000, args: []string{"--limit", "250"}, wantN: 250, wantLimits: "100,100,50"},
+		{name: "default is 30", total: 500, wantN: 30, wantLimits: "30", wantHint: "Showing 30 of about 500 vulnerabilities."},
+		{name: "limit above one page", total: 5000, args: []string{"--limit", "250"}, wantN: 250, wantLimits: "100,100,50", wantHint: "Showing 250 of about 5000 vulnerabilities."},
 		{name: "all", total: 230, args: []string{"--all"}, wantN: 230, wantLimits: "100,100,100"},
 		{name: "terminal hint", total: 500, tty: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 500 vulnerabilities. Use --limit for more, or --all for every one."},
 		{name: "terminal hint past the window offers no --all", total: 22724, tty: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 22724 vulnerabilities. Use --limit (up to 10000) for more, or narrow the filter."},
-		{name: "pipe has no hint", total: 22724, args: []string{"--limit", "5"}, wantN: 5},
+		{name: "pipe gets the hint on stderr", total: 22724, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 22724 vulnerabilities. Use --limit (up to 10000) for more, or narrow the filter."},
 		{name: "terminal, every match returned", total: 3, tty: true, args: []string{"--limit", "5"}, wantN: 3},
 		{name: "terminal, all has no hint", total: 50, tty: true, args: []string{"--all"}, wantN: 50},
 	}

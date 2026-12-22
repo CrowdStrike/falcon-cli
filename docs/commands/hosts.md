@@ -120,7 +120,7 @@ falcon hosts get <device-id> <device-id> --output json
 
 List hosts (devices) running the Falcon sensor.
 
---limit is the number of hosts to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no page token to pass between calls. When more hosts match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of hosts to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no page token to pass between calls. When more hosts match, a note on stderr says how many.
 
 A walk of more than 10,000 hosts prints a warning on stderr and goes on; press Ctrl-C to stop it.
 

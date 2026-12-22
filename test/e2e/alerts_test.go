@@ -62,7 +62,7 @@ var _ = Describe("alerts", Label("alerts"), func() {
 		Expect(slices.IsSorted(times)).To(BeTrue(), "alerts are not in ascending created_timestamp order")
 	})
 
-	It("returns exactly --limit alerts across cursor pages, with no repeats and no hint when piped", Label("pagination"), func(ctx SpecContext) {
+	It("returns exactly --limit alerts across cursor pages, with no repeats and the hint only on stderr", Label("pagination"), func(ctx SpecContext) {
 		// One page holds at most 1000 alerts, so 1001 takes a second page.
 		list := falcon("alerts", "list", "--since", "30d", "--limit", "1001", "--columns", "id", "--no-headers")
 		res := list.ok(ctx)
@@ -70,7 +70,10 @@ var _ = Describe("alerts", Label("alerts"), func() {
 		needData(len(ids), 1001, "alerts in the last 30 days")
 		Expect(ids).To(HaveLen(1001))
 		Expect(slices.Compact(slices.Sorted(slices.Values(ids)))).To(HaveLen(1001), "the cursor walk repeats an alert")
-		Expect(res.Stderr).To(BeEmpty(), "stdout is not a terminal, so no hint")
+		Expect(res.Stderr).NotTo(ContainSubstring("Error"))
+		if strings.Contains(res.Stderr, "Showing") {
+			Expect(res.Stderr).To(HavePrefix("Showing 1001 of about "), "the only thing on stderr is the hint")
+		}
 	})
 
 	It("warns before a walk of more than 10,000 alerts and returns them, with no --yes", Label("pagination"), func(ctx SpecContext) {

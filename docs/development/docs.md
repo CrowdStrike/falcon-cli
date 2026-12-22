@@ -7,6 +7,7 @@ The docs are markdown files in this repository, read on GitHub.
 | `README.md` | What the CLI is, a short install, links | Edit it |
 | `docs/install.md`, `docs/getting-started.md` | Installing and first steps | Edit them |
 | `docs/guides/` | Behavior that many commands share: configuration, output, paging, write rules, exit codes | Edit them |
+| `docs/guides/agents.md` | Rules for AI agents and scripts | Edit it; the binary embeds it (see below) |
 | `docs/commands/` | One page per top-level command, and an index | Partly generated, see below |
 | `docs/development/` | Building, testing and these notes | Edit them |
 
@@ -55,6 +56,13 @@ deletes its page, or fails if the page has hand-written text, so that you can mo
 - Markdown tables, backticks and `**bold**` don't survive `LongDesc`; put them in the hand-written part of the page.
 - Avoid `<placeholder>` inside `LongDesc` prose: its renderer reads it as HTML and moves the following space. It is
   fine in `Use` and `Example`.
+
+## The agents guide
+
+`docs/guides/agents.md` is both a page on GitHub and the text of `falcon help agents`: `docs/embed.go` embeds it in
+the binary, which prints it as it is, without the `LongDesc` reflow. Keep it short, since agents read all of it, and
+keep it markdown. Tests in `pkg/cmd/root/agents_test.go` check that the command prints the file, and that every
+`--flag` the page names exists on some command, so rename a flag there when you rename it in a command.
 
 ## API scopes
 

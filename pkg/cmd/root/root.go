@@ -56,6 +56,9 @@ var (
 	longDesc = templates.LongDesc(
 		`The CrowdStrike Falcon CLI allows you to work effortlessly
         with the CrowdStrike Falcon platform.
+
+        AI agents and scripts: run 'falcon help agents' for how to read
+        output, page, and change state safely.
     `)
 )
 
@@ -112,6 +115,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 
 	cmd.AddCommand(versionCmd.NewCmdVersion(f))
 	cmd.AddCommand(auth.NewAuthCmd(f))
+	cmd.AddCommand(newAgentsTopic())
 
 	addGrouped(cmd, groupCloudSecurity,
 		cloudassets.NewAssetsCmd(f),
