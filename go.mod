@@ -13,7 +13,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.33.20
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.0
 	github.com/aws/smithy-go v1.28.9
-	github.com/crowdstrike/gofalcon v0.25.1-0.20261119154704-7850f8b8dbfe
+	github.com/crowdstrike/gofalcon v0.26.0
 	github.com/go-openapi/runtime v0.33.5
 	github.com/go-openapi/strfmt v0.27.4
 	github.com/go-viper/encoding/ini v0.1.1
