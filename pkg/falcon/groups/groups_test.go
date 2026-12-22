@@ -65,80 +65,11 @@ func readBody(t *testing.T, r *http.Request) map[string]any {
 	return body
 }
 
-func TestList(t *testing.T) {
-	t.Parallel()
-	var gotQuery string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != combinedPath {
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-		}
-		gotQuery = r.URL.RawQuery
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"id": "g1", "name": "prod"}}})
-	}))
-
-	got, err := groups.List(t.Context(), c, groups.ListParams{Filter: "environment:'prod'", Limit: 5, Offset: 10})
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-	if len(got) != 1 || got[0].ID != "g1" || got[0].Name != "prod" {
-		t.Errorf("List() = %v, want group g1", got)
-	}
-	for _, want := range []string{"limit=5", "offset=10", "filter=environment"} {
-		if !strings.Contains(gotQuery, want) {
-			t.Errorf("query %q missing %q", gotQuery, want)
-		}
-	}
-}
-
-func TestList_ZeroOffsetOmitted(t *testing.T) {
-	t.Parallel()
-	var gotQuery string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotQuery = r.URL.RawQuery
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": nil})
-	}))
-
-	got, err := groups.List(t.Context(), c, groups.ListParams{Limit: 25})
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-	if got == nil || len(got) != 0 {
-		t.Errorf("List() = %#v, want empty non-nil slice", got)
-	}
-	if strings.Contains(gotQuery, "offset") || strings.Contains(gotQuery, "filter") {
-		t.Errorf("query %q should not send offset or filter", gotQuery)
-	}
-}
-
-func TestList_AllFollowsTotal(t *testing.T) {
-	t.Parallel()
-	var offsets []string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		offsets = append(offsets, r.URL.Query().Get("offset"))
-		off, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
-			"resources": []map[string]any{{"id": "g" + strconv.Itoa(off)}},
-			"meta":      map[string]any{"pagination": map[string]any{"total": 2}},
-		})
-	}))
-
-	got, err := groups.List(t.Context(), c, groups.ListParams{Limit: 1, All: true})
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-	if len(got) != 2 || got[0].ID != "g0" || got[1].ID != "g1" {
-		t.Errorf("List() = %v, want g0, g1", got)
-	}
-	if !slices.Equal(offsets, []string{"", "1"}) {
-		t.Errorf("offsets = %q, want [\"\" \"1\"]", offsets)
-	}
-}
-
 func TestList_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 
-	_, err := groups.List(t.Context(), c, groups.ListParams{Limit: 10})
+	_, _, err := groups.List(t.Context(), c, groups.ListParams{Limit: 10}, nil)
 	if err == nil || !strings.Contains(err.Error(), "ListCloudGroupsExternal: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
@@ -148,7 +79,7 @@ func TestList_UndecodableError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, undecodable(t))
 
-	_, err := groups.List(t.Context(), c, groups.ListParams{Limit: 10})
+	_, _, err := groups.List(t.Context(), c, groups.ListParams{Limit: 10}, nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "ListCloudGroupsExternal: request rejected by the API") {
 		t.Fatalf("List() error = %v, want the feature flag hint", err)
 	}

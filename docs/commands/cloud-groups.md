@@ -127,6 +127,8 @@ falcon cloud-groups get --ids <id>
 
 List Falcon Cloud Security asset groups.
 
+--limit is the number of groups to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more groups match and stdout is a terminal, a note on stderr says how many.
+
 ```
 falcon cloud-groups list [flags]
 ```
@@ -138,7 +140,7 @@ falcon cloud-groups list [flags]
 **Examples**
 
 ```bash
-# List all cloud groups
+# The first cloud groups (30 by default; set page_size in the config to change it)
 falcon cloud-groups list
 
 # Filter by environment (use 'falcon cloud-groups values --field environment' to discover values)
@@ -150,7 +152,7 @@ falcon cloud-groups list --filter "environment:'production'+business_unit:'payme
 # Output as JSON
 falcon cloud-groups list --output json
 
-# Fetch every group
+# Every group
 falcon cloud-groups list --all
 ```
 
@@ -158,10 +160,9 @@ falcon cloud-groups list --all
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
-| `--limit` | int64 | `25` | Maximum number of results to return |
-| `--offset` | int64 |  | Starting offset for results |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-groups update

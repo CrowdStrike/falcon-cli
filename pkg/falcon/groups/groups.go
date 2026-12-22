@@ -36,9 +36,10 @@ import (
 )
 
 const (
-	// maxListLimit is the page size List uses with All when Limit is not
-	// positive or exceeds it. The API documents no maximum page size.
-	maxListLimit = int64(100)
+	// MaxPage is the largest page the combined cloud groups endpoint
+	// returns. The docs give 1-100; live, it lowers a larger limit to 100
+	// without an error.
+	MaxPage = int64(100)
 	// valuesPageLimit is the page size DistinctValues requests.
 	valuesPageLimit = 200
 )
@@ -51,21 +52,29 @@ var ValueFields = []string{"environment", "business_unit", "business_impact", "o
 type ListParams struct {
 	// Filter is an FQL expression.
 	Filter string
-	// Limit is the page size. With All, 0 means the default maximum.
+	// Limit is the number of groups to return. List fetches as many pages as
+	// that takes. Values below 1 mean one full page. All overrides it.
 	Limit int64
-	// Offset is the first result to fetch. It is not sent when 0.
-	Offset int64
-	// All fetches every page from Offset onwards instead of a single page.
+	// All returns every match.
 	All bool
 }
 
-// List returns the cloud groups matching p, in API order. It never returns a
-// nil slice on success.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.AssetgroupmanagerV1CloudGroup, error) {
-	// PageOffset follows the reported total, so a smaller server-side cap
-	// than maxListLimit is still paged.
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxListLimit, All: p.All}
-	groups, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.AssetgroupmanagerV1CloudGroup, int64, error) {
+// List returns the cloud groups matching p, in API order, and the number of
+// matches. onPage, when not nil, is called after every page with the results
+// fetched so far and the total; an error from it stops the walk and List
+// returns it unchanged. On success the result is never nil.
+//
+// The endpoint has no known depth window: live, it accepts any offset.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.AssetgroupmanagerV1CloudGroup, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxPage
+	}
+	if p.All {
+		want = 0
+	}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	return falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.AssetgroupmanagerV1CloudGroup, int64, error) {
 		q := cloud_security.NewListCloudGroupsExternalParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)
 		q.Limit = falcon.StringPtr(strconv.FormatInt(limit, 10))
@@ -73,8 +82,11 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 			q.Offset = falcon.StringPtr(strconv.FormatInt(offset, 10))
 		}
 		resp, err := c.CloudSecurity.ListCloudGroupsExternal(q)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
+		if err != nil {
+			return nil, 0, listError(err)
+		}
+		if resp.Payload == nil {
+			return nil, 0, nil
 		}
 		var total int64
 		if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
@@ -82,19 +94,17 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		}
 		return resp.Payload.Resources, total, nil
 	})
-	if err != nil {
-		if isUnmarshalError(err) {
-			return nil, errors.New("ListCloudGroupsExternal: request rejected by the API\n" +
-				"  Feature flag fcs-fga-cloud-groups-external-endpoints may be disabled for this CID,\n" +
-				"  or the filter expression may be invalid.\n" +
-				"  Also ensure your API client has the '" + string(falcon.ScopeCloudGroupsRead) + "' scope")
-		}
-		return nil, falcon.HandleAPIError(err, "ListCloudGroupsExternal")
+}
+
+// listError is the error for the user from ListCloudGroupsExternal.
+func listError(err error) error {
+	if isUnmarshalError(err) {
+		return errors.New("ListCloudGroupsExternal: request rejected by the API\n" +
+			"  Feature flag fcs-fga-cloud-groups-external-endpoints may be disabled for this CID,\n" +
+			"  or the filter expression may be invalid.\n" +
+			"  Also ensure your API client has the '" + string(falcon.ScopeCloudGroupsRead) + "' scope")
 	}
-	if groups == nil {
-		return []*models.AssetgroupmanagerV1CloudGroup{}, nil
-	}
-	return groups, nil
+	return falcon.HandleAPIError(err, "ListCloudGroupsExternal")
 }
 
 // Get returns the cloud groups with the given IDs.
