@@ -40,7 +40,7 @@ func NewIACCmd(f *factory.Factory) *cobra.Command {
             falcon iac list
 
             # Filter by severity
-            falcon iac list --filter "severity:'high'"
+            falcon iac list --filter "severity:'High'"
         `),
 	}
 
