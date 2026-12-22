@@ -58,6 +58,33 @@ func TestList(t *testing.T) {
 	}
 }
 
+// The API returns remediation_plan as an object. gofalcon before v0.26.0
+// modeled it as a string, and every List call failed to decode.
+func TestList_RemediationPlanObject(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{
+			"id": "r1",
+			"remediation_plan": map[string]any{
+				"summary": "Restrict the bucket policy",
+				"steps":   []map[string]any{{"title": "Remove public access", "severity": "High"}},
+			},
+		}}})
+	}))
+
+	got, err := risks.List(t.Context(), c, risks.ListParams{Limit: 1})
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(got) != 1 || got[0].RemediationPlan == nil {
+		t.Fatalf("List() = %v, want one risk with a remediation plan", got)
+	}
+	plan := got[0].RemediationPlan
+	if plan.Summary != "Restrict the bucket policy" || len(plan.Steps) != 1 || plan.Steps[0].Title != "Remove public access" {
+		t.Errorf("RemediationPlan = %+v, want the summary and one step", plan)
+	}
+}
+
 func TestList_AllFollowsTotal(t *testing.T) {
 	t.Parallel()
 	var offsets, limits []string
