@@ -66,7 +66,7 @@ func FrameworkPostures(ctx context.Context, c *client.CrowdStrikeAPISpecificatio
 	params := cloud_security_compliance.NewCloudComplianceFrameworkPostureSummariesParams().WithContext(ctx)
 	params.Filter = falcon.StringPtr(p.Filter)
 	params.Ids = ids
-	res, err := c.CloudSecurityCompliance.CloudComplianceFrameworkPostureSummaries(params)
+	res, err := c.CloudSecurityCompliance.CloudComplianceFrameworkPostureSummaries(params, repeatedIDs(ids))
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "get compliance framework posture summaries")
 	}
@@ -113,7 +113,7 @@ func RulePostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p 
 	params := cloud_security_compliance.NewCloudComplianceRulePostureSummariesParams().WithContext(ctx)
 	params.Filter = falcon.StringPtr(p.Filter)
 	params.Ids = ids
-	res, err := c.CloudSecurityCompliance.CloudComplianceRulePostureSummaries(params)
+	res, err := c.CloudSecurityCompliance.CloudComplianceRulePostureSummaries(params, repeatedIDs(ids))
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "get compliance rule posture summaries")
 	}

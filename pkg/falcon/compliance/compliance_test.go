@@ -61,7 +61,7 @@ func TestFrameworkPostures_DiscoversIDs(t *testing.T) {
 			gotQuery = r.URL.RawQuery
 			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"cis-aws", "nist"}})
 		case frameworkPosturesPath:
-			gotFilter, gotIDs = r.URL.Query().Get("filter"), r.URL.Query().Get("ids")
+			gotFilter, gotIDs = r.URL.Query().Get("filter"), strings.Join(r.URL.Query()["ids"], " ")
 			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"name": "CIS AWS"}, {"name": "NIST"}}})
 		default:
 			http.NotFound(w, r)
@@ -78,9 +78,10 @@ func TestFrameworkPostures_DiscoversIDs(t *testing.T) {
 	if !strings.Contains(gotQuery, "filter=cloud_provider") {
 		t.Errorf("query %q missing filter", gotQuery)
 	}
-	// The posture summaries endpoint takes ids as one comma-separated value.
-	if gotIDs != "cis-aws,nist" || gotFilter != "cloud_provider:'aws'" {
-		t.Errorf("summaries ids, filter = %q, %q; want cis-aws,nist and the filter", gotIDs, gotFilter)
+	// The posture summaries endpoint needs one ids= for each ID: live, it
+	// answers ids=a,b with HTTP 404.
+	if gotIDs != "cis-aws nist" || gotFilter != "cloud_provider:'aws'" {
+		t.Errorf("summaries ids, filter = %q, %q; want ids=cis-aws&ids=nist and the filter", gotIDs, gotFilter)
 	}
 }
 
@@ -142,7 +143,7 @@ func TestRulePostures_DiscoversIDs(t *testing.T) {
 			gotQuery = r.URL.RawQuery
 			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"r1", "r2"}})
 		case rulePosturesPath:
-			gotFilter, gotIDs = r.URL.Query().Get("filter"), r.URL.Query().Get("ids")
+			gotFilter, gotIDs = r.URL.Query().Get("filter"), strings.Join(r.URL.Query()["ids"], " ")
 			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"id": "r1"}, {"id": "r2"}}})
 		default:
 			http.NotFound(w, r)
@@ -161,8 +162,8 @@ func TestRulePostures_DiscoversIDs(t *testing.T) {
 			t.Errorf("query %q missing %q", gotQuery, want)
 		}
 	}
-	if gotIDs != "r1,r2" || gotFilter != "cloud_provider:'azure'" {
-		t.Errorf("summaries ids, filter = %q, %q; want r1,r2 and the filter", gotIDs, gotFilter)
+	if gotIDs != "r1 r2" || gotFilter != "cloud_provider:'azure'" {
+		t.Errorf("summaries ids, filter = %q, %q; want ids=r1&ids=r2 and the filter", gotIDs, gotFilter)
 	}
 }
 
