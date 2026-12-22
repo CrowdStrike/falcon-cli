@@ -55,7 +55,8 @@ func NewCmdAWSList(f *factory.Factory) *cobra.Command {
 			--limit is the number of accounts to return (30 by default; set
 			page_size in the config to change it), and --all returns every
 			account. The CLI fetches the pages itself. When more accounts are registered and
-			stdout is a terminal, a note on stderr says how many.`),
+			stdout is a terminal or AI_AGENT is set, a note on stderr says
+			how many.`),
 		Example: templates.Examples(`
             # The first accounts (30 by default; set page_size in the config to change it)
             falcon cloud-registration aws list
@@ -102,8 +103,9 @@ func runAWSList(cmd *cobra.Command, opts *awsListOptions) error {
 	if err != nil {
 		return err
 	}
-	// The hint is for a person at a terminal, so a pipe or a file gets none.
-	if ios.IsStdoutTTY() && !opts.Paging.All {
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
 		cmdutil.PrintMoreHint(ios.ErrOut, len(resources), total, 0, "accounts")
 	}
 	return nil

@@ -57,7 +57,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
             page_size in the config to change it), and --all returns every
             match. The CLI fetches the pages itself and stops as soon as it has
             enough, so there is no page token to pass between calls. When more
-            hosts match, a note on stderr says how many.
+            hosts match and stdout is a terminal or AI_AGENT is set, a note
+            on stderr says how many.
 
             A walk of more than 10,000 hosts prints a warning on stderr and
             goes on; press Ctrl-C to stop it.`),
@@ -110,8 +111,9 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		return err
 	}
 
-	// The hint goes to stderr, so a pipe or a file still gets only the results.
-	if !opts.Paging.All {
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
 		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Devices), res.Total, 0, "hosts")
 	}
 	return nil

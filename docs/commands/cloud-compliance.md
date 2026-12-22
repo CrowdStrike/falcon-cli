@@ -121,7 +121,7 @@ falcon cloud-compliance controls get [flags]
 
 List compliance controls with optional FQL filtering.
 
---limit is the number of controls to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more controls match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of controls to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more controls match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon cloud-compliance controls list [flags]

@@ -43,7 +43,8 @@ var (
 			--limit is the number of rules to return (30 by default; set
 			page_size in the config to change it), and --all returns every
 			match. The CLI fetches the pages itself. When more rules match and
-			stdout is a terminal, a note on stderr says how many.`)
+			stdout is a terminal or AI_AGENT is set, a note on stderr says
+			how many.`)
 	listExamples = templates.Examples(`
         # The first suppression rules (30 by default; set page_size in the config to change it)
         falcon suppression list
@@ -121,8 +122,9 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	if err != nil {
 		return err
 	}
-	// The hint is for a person at a terminal, so a pipe or a file gets none.
-	if ios.IsStdoutTTY() && !opts.Paging.All {
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
 		cmdutil.PrintMoreHint(ios.ErrOut, len(rules), total, 0, "rules")
 	}
 	return nil

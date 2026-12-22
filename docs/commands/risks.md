@@ -29,7 +29,7 @@ All commands also take the [global flags](README.md#global-flags).
 
 List cloud security risks across your cloud accounts.
 
---limit is the number of risks to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more risks match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of risks to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more risks match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon risks list [flags]

@@ -51,11 +51,11 @@ var _ = Describe("hosts", Label("hosts"), func() {
 		Expect(field(mustRecords(res), "device_id")).To(Equal([]string{id}))
 	})
 
-	It("returns exactly --limit hosts, with the hint on stderr", Label("pagination"), func(ctx SpecContext) {
+	It("returns exactly --limit hosts, with no hint when piped", Label("pagination"), func(ctx SpecContext) {
 		needData(len(falcon("hosts", "list", "--limit", "2").records(ctx)), 2, "hosts")
 		res := falcon("hosts", "list", "--limit", "1", "--output", "json").ok(ctx)
 		Expect(mustRecords(res)).To(HaveLen(1))
-		Expect(res.Stderr).To(HavePrefix("Showing 1 of about "), "2 or more hosts match, so stderr has the hint and nothing else")
+		Expect(res.Stderr).To(BeEmpty(), "stdout is not a terminal, so no hint")
 	})
 
 	It("rejects --all with --limit, and the removed --offset, before it calls the API", func(ctx SpecContext) {

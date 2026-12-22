@@ -22,6 +22,7 @@ package factory
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -132,5 +133,34 @@ func TestConfigFuncReadsKeychainOnce(t *testing.T) {
 	keyring.MockInitWithError(errors.New("keychain is locked"))
 	if cfg, err := cfgFn(); err != nil || cfg.ClientSecret != "secret" {
 		t.Fatalf("second Config() = %q, %v; want the remembered secret", cfg.ClientSecret, err)
+	}
+}
+
+// TestIOStreamsAgent checks that a set AI_AGENT, whatever its value, makes
+// the streams show hints on a pipe, and that an unset or empty one doesn't.
+func TestIOStreamsAgent(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		set   bool
+		want  bool
+	}{
+		{name: "unset"},
+		{name: "empty", set: true},
+		{name: "claude code", value: "claude-code_2-1-323_agent", set: true, want: true},
+		{name: "any value", value: "x", set: true, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("AI_AGENT", tt.value)
+			if !tt.set {
+				os.Unsetenv("AI_AGENT") //nolint:errcheck // t.Setenv restores it.
+			}
+			ios := ioStreams()
+			ios.Out = &strings.Builder{} // a pipe, whatever the test's stdout is
+			if got := ios.ShowHints(); got != tt.want {
+				t.Errorf("ShowHints() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

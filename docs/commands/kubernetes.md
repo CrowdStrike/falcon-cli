@@ -32,7 +32,7 @@ All commands also take the [global flags](README.md#global-flags).
 
 List Kubernetes clusters monitored by Falcon.
 
---limit is the number of clusters to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more clusters match, a note on stderr says how many.
+--limit is the number of clusters to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more clusters match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
 
@@ -76,7 +76,7 @@ falcon kubernetes clusters --all
 
 List Kubernetes containers monitored by Falcon.
 
---limit is the number of containers to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more containers match, a note on stderr says how many.
+--limit is the number of containers to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more containers match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
 
@@ -166,7 +166,7 @@ falcon kubernetes detections --all --filter "severity:'critical'"
 
 List container images assessed by Falcon.
 
---limit is the number of images to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more images match, a note on stderr says how many.
+--limit is the number of images to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more images match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
 

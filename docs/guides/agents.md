@@ -25,7 +25,8 @@ falcon hosts contain --filter "hostname:'web-01'" --dry-run
 ## Paging and filters
 
 - A list returns at most `--limit` results; the default depends on the command. If a list returns exactly `--limit`
-  results, more may match: raise `--limit`, or pass `--all`. Some lists also say "Showing N of about M" on stderr.
+  results, more may match: raise `--limit`, or pass `--all`. When `AI_AGENT` is set, lists that know how many match
+  also say "Showing N of about M" on stderr.
 - Narrow the results on the API with `--filter` before you use `--all`. `--grep` and `--sort-by` only filter and sort
   what the CLI already fetched.
 - `--filter` takes FQL: `+` is AND, `,` is OR, and values are in single quotes, as in

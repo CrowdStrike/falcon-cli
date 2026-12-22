@@ -29,7 +29,7 @@ All commands also take the [global flags](README.md#global-flags).
 
 List Infrastructure-as-Code security detections.
 
---limit is the number of detections to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more detections match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of detections to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more detections match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
 

@@ -127,7 +127,7 @@ falcon cloud-groups get --ids <id>
 
 List Falcon Cloud Security asset groups.
 
---limit is the number of groups to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more groups match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of groups to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more groups match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon cloud-groups list [flags]
