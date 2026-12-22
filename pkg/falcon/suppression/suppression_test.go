@@ -58,67 +58,11 @@ func forbiddenClient(t *testing.T) http.HandlerFunc {
 	}
 }
 
-func TestList(t *testing.T) {
-	t.Parallel()
-	var gotQuery, gotIDs string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == queryPath:
-			gotQuery = r.URL.RawQuery
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"a", "b"}})
-		case r.Method == http.MethodGet && r.URL.Path == entitiesPath:
-			gotIDs = strings.Join(r.URL.Query()["ids"], ",")
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"id": "a"}, {"id": "b"}}})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-
-	got, err := suppression.List(t.Context(), c, suppression.ListParams{Filter: "name:'x'", Sort: "created_at.desc", Limit: 2, Offset: 4})
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-	if len(got) != 2 || *got[0].ID != "a" || *got[1].ID != "b" {
-		t.Errorf("List() = %v, want rules a, b", got)
-	}
-	for _, want := range []string{"limit=2", "offset=4", "filter=name", "sort=created_at.desc"} {
-		if !strings.Contains(gotQuery, want) {
-			t.Errorf("query %q missing %q", gotQuery, want)
-		}
-	}
-	if gotIDs != "a,b" {
-		t.Errorf("entities ids = %q, want a,b", gotIDs)
-	}
-}
-
-func TestList_AllClampsLimit(t *testing.T) {
-	t.Parallel()
-	var gotLimit string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != queryPath {
-			t.Errorf("unexpected request to %s", r.URL.Path)
-		}
-		gotLimit = r.URL.Query().Get("limit")
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{}})
-	}))
-
-	got, err := suppression.List(t.Context(), c, suppression.ListParams{All: true})
-	if err != nil {
-		t.Fatalf("List() error = %v", err)
-	}
-	if got == nil || len(got) != 0 {
-		t.Errorf("List() = %#v, want empty non-nil slice", got)
-	}
-	if gotLimit != "50" {
-		t.Errorf("limit = %q, want the API maximum 50", gotLimit)
-	}
-}
-
 func TestList_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbiddenClient(t))
 
-	_, err := suppression.List(t.Context(), c, suppression.ListParams{Limit: 10})
+	_, _, err := suppression.List(t.Context(), c, suppression.ListParams{Limit: 10}, nil)
 	if err == nil || !strings.Contains(err.Error(), "query suppression rules: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}

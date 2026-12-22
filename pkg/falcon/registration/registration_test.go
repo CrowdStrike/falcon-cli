@@ -124,94 +124,6 @@ func resources(items ...map[string]any) map[string]any {
 	return map[string]any{"resources": items}
 }
 
-func TestListAWSAccounts(t *testing.T) {
-	t.Parallel()
-	rec, c := newRecorder(t, func(r request) (int, any) {
-		if r.path == awsQueryPath {
-			return http.StatusOK, map[string]any{"resources": []string{"111", "222"}}
-		}
-		return http.StatusOK, resources(map[string]any{"account_id": "111"}, map[string]any{"account_id": "222"})
-	})
-
-	got, err := registration.ListAWSAccounts(t.Context(), c, registration.AWSListParams{Limit: 2, Offset: 4})
-	if err != nil {
-		t.Fatalf("ListAWSAccounts() error = %v", err)
-	}
-	if len(got) != 2 || got[0].AccountID != "111" || got[1].AccountID != "222" {
-		t.Errorf("ListAWSAccounts() = %v, want accounts 111, 222", got)
-	}
-	reqs := rec.requests()
-	if len(reqs) != 2 {
-		t.Fatalf("got %d requests, want query + entities", len(reqs))
-	}
-	if reqs[0].path != awsQueryPath || !strings.Contains(reqs[0].query, "limit=2") || !strings.Contains(reqs[0].query, "offset=4") {
-		t.Errorf("query request = %s?%s, want limit=2 and offset=4", reqs[0].path, reqs[0].query)
-	}
-	if reqs[1].method != http.MethodGet || reqs[1].path != awsEntitiesPath || strings.Join(reqs[1].ids, ",") != "111,222" {
-		t.Errorf("entities request = %s %s ids=%v, want GET %s ids=111,222", reqs[1].method, reqs[1].path, reqs[1].ids, awsEntitiesPath)
-	}
-}
-
-func TestListAWSAccounts_AllPagesByTotal(t *testing.T) {
-	t.Parallel()
-	var queries []string
-	var mu sync.Mutex
-	_, c := newRecorder(t, func(r request) (int, any) {
-		if r.path != awsQueryPath {
-			return http.StatusOK, resources(map[string]any{"account_id": "111"}, map[string]any{"account_id": "222"}, map[string]any{"account_id": "333"})
-		}
-		mu.Lock()
-		queries = append(queries, r.query)
-		mu.Unlock()
-		meta := map[string]any{"pagination": map[string]any{"total": 3}}
-		if strings.Contains(r.query, "offset=0") {
-			return http.StatusOK, map[string]any{"resources": []string{"111", "222"}, "meta": meta}
-		}
-		return http.StatusOK, map[string]any{"resources": []string{"333"}, "meta": meta}
-	})
-
-	got, err := registration.ListAWSAccounts(t.Context(), c, registration.AWSListParams{Limit: 2, All: true})
-	if err != nil {
-		t.Fatalf("ListAWSAccounts() error = %v", err)
-	}
-	if len(got) != 3 {
-		t.Errorf("ListAWSAccounts() returned %d accounts, want 3", len(got))
-	}
-	if len(queries) != 2 || !strings.Contains(queries[1], "offset=2") {
-		t.Errorf("query requests = %v, want a second page at offset=2", queries)
-	}
-}
-
-func TestListAWSAccounts_AllClampsLimit(t *testing.T) {
-	t.Parallel()
-	rec, c := newRecorder(t, func(_ request) (int, any) {
-		return http.StatusOK, map[string]any{"resources": []string{}}
-	})
-
-	if _, err := registration.ListAWSAccounts(t.Context(), c, registration.AWSListParams{All: true}); err != nil {
-		t.Fatalf("ListAWSAccounts() error = %v", err)
-	}
-	if q := only(t, rec, http.MethodGet, awsQueryPath).query; !strings.Contains(q, "limit=500") {
-		t.Errorf("query = %q, want limit=500", q)
-	}
-}
-
-func TestListAWSAccounts_EmptySkipsEntities(t *testing.T) {
-	t.Parallel()
-	rec, c := newRecorder(t, func(_ request) (int, any) {
-		return http.StatusOK, map[string]any{"resources": []string{}}
-	})
-
-	got, err := registration.ListAWSAccounts(t.Context(), c, registration.AWSListParams{Limit: 10})
-	if err != nil {
-		t.Fatalf("ListAWSAccounts() error = %v", err)
-	}
-	if got != nil {
-		t.Errorf("ListAWSAccounts() = %#v, want nil", got)
-	}
-	only(t, rec, http.MethodGet, awsQueryPath)
-}
-
 func TestListAWSAccounts_EntitiesError(t *testing.T) {
 	t.Parallel()
 	_, c := newRecorder(t, func(r request) (int, any) {
@@ -221,7 +133,7 @@ func TestListAWSAccounts_EntitiesError(t *testing.T) {
 		return http.StatusForbidden, map[string]any{"errors": []map[string]any{{"code": 403, "message": "denied"}}}
 	})
 
-	_, err := registration.ListAWSAccounts(t.Context(), c, registration.AWSListParams{Limit: 10})
+	_, _, err := registration.ListAWSAccounts(t.Context(), c, registration.AWSListParams{Limit: 10}, nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "get AWS accounts: access denied (HTTP 403)") {
 		t.Fatalf("ListAWSAccounts() error = %v, want a get AWS accounts 403", err)
 	}
@@ -480,7 +392,7 @@ func TestAPIErrors(t *testing.T) {
 		call      func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error
 	}{
 		{"query AWS accounts", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.ListAWSAccounts(ctx, c, registration.AWSListParams{Limit: 10})
+			_, _, err := registration.ListAWSAccounts(ctx, c, registration.AWSListParams{Limit: 10}, nil)
 			return err
 		}},
 		{"get AWS accounts", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {

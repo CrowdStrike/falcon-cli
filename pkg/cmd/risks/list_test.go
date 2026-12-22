@@ -32,7 +32,9 @@ import (
 const risksPath = "/cloud-security-risks/combined/cloud-risks/v1"
 
 // TestList_AllSortsAcrossPages checks that --grep and --sort-by apply to the
-// combined result of every page, not to each page on its own.
+// combined result of every page, not to each page on its own. The fake API
+// returns pages of two, as if it lowered the limit, so --all takes two
+// requests.
 func TestList_AllSortsAcrossPages(t *testing.T) {
 	t.Parallel()
 	pages := map[string]any{
@@ -58,7 +60,7 @@ func TestList_AllSortsAcrossPages(t *testing.T) {
 	}))
 	env := cmdtest.NewEnv(t, rec)
 
-	out, _, err := env.Run(NewRisksCmd(env.Factory), "list", "--all", "--limit", "2",
+	out, _, err := env.Run(NewRisksCmd(env.Factory), "list", "--all",
 		"--grep", "low", "--sort-by", "-provider", "--output", "csv", "--columns", "id,provider,created")
 	if err != nil {
 		t.Fatalf("list error = %v", err)

@@ -31,41 +31,53 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// maxAWSQueryLimit is the largest page the AWS account queries endpoint
-// returns.
-const maxAWSQueryLimit = int64(500)
+// MaxAWSPage is the largest page the AWS account queries endpoint returns.
+// Live, it lowers a larger limit to this without an error.
+const MaxAWSPage = int64(500)
 
 // AWSListParams selects the AWS accounts ListAWSAccounts returns.
 type AWSListParams struct {
-	// Limit is the page size. With All, 0 means the API maximum.
+	// Limit is the number of accounts to return. ListAWSAccounts fetches as
+	// many pages of IDs as that takes. Values below 1 mean one full page. All
+	// overrides it.
 	Limit int64
-	// Offset is the first result to fetch.
-	Offset int64
-	// All fetches every page from Offset onwards instead of a single one.
+	// All returns every account.
 	All bool
 }
 
 // ListAWSAccounts returns the registered AWS accounts selected by p, in API
-// order. It returns a nil slice when the query matches no account IDs.
-func ListAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AWSListParams) ([]*models.DomainCloudAWSAccountV1, error) {
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxAWSQueryLimit, All: p.All}
-	ids, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+// order, and the number of accounts. It walks the account IDs, then fetches
+// the accounts in batches. onPage, when not nil, is called after every page
+// of IDs with the IDs fetched so far and the total; an error from it stops
+// the walk and ListAWSAccounts returns it unchanged. On success the result is
+// never nil.
+//
+// The endpoint has no known depth window: live, it accepts any offset.
+func ListAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AWSListParams, onPage func(fetched, total int64) error) ([]*models.DomainCloudAWSAccountV1, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxAWSPage
+	}
+	if p.All {
+		want = 0
+	}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxAWSPage, OnPage: onPage}
+	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		q := cloud_aws_registration.NewCloudRegistrationAwsQueryAccountsParams().WithContext(ctx)
 		q.Limit = &limit
 		q.Offset = &offset
 		resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsQueryAccounts(q)
-		if err != nil || resp == nil || resp.Payload == nil {
-			return nil, 0, err
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "query AWS accounts")
+		}
+		if resp == nil || resp.Payload == nil {
+			return nil, 0, nil
 		}
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "query AWS accounts")
+		return nil, 0, err
 	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-
 	resources, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.DomainCloudAWSAccountV1, error) {
 		e := cloud_aws_registration.NewCloudRegistrationAwsGetAccountsParams().WithContext(ctx)
 		e.Ids = batch
@@ -76,9 +88,9 @@ func ListAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification,
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get AWS accounts")
+		return nil, 0, falcon.HandleAPIError(err, "get AWS accounts")
 	}
-	return resources, nil
+	return resources, total, nil
 }
 
 // GetAWSAccounts returns the registered AWS accounts with the given account

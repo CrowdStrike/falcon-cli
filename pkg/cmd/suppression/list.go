@@ -21,9 +21,10 @@
 package suppression
 
 import (
-	"context"
+	"errors"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
@@ -37,38 +38,41 @@ var (
 	listLongDesc  = templates.LongDesc(`
         List Falcon Cloud Security suppression rules.
 
-        Rule IDs are queried first, then resolved to full rule details.`)
+        Rule IDs are queried first, then resolved to full rule details.
+
+			--limit is the number of rules to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself. When more rules match and
+			stdout is a terminal, a note on stderr says how many.`)
 	listExamples = templates.Examples(`
-        # List suppression rules
+        # The first suppression rules (30 by default; set page_size in the config to change it)
         falcon suppression list
 
-        # List the 10 most recently created suppression rules
+        # The 10 most recently created suppression rules
         falcon suppression list --limit 10 --sort created_at.desc
 
         # Filter suppression rules with FQL
         falcon suppression list --filter "name:*'*dev*'"
 
-        # Fetch every suppression rule
+        # Every suppression rule
         falcon suppression list --all
     `)
 )
 
 type listOptions struct {
-	factory *factory.Factory
+	Factory *factory.Factory
 
-	filter string
-	limit  int64
-	offset int64
-	all    bool
-	sort   string
-	output string
+	Filter string
+	Paging cmdutil.ListPaging
+	Sort   string
+	Output string
 	Table  cmdutil.TableFormattingOptions
 	Client cmdutil.ClientFilterOptions
 }
 
 // NewCmdList represents the suppression list command.
 func NewCmdList(f *factory.Factory) *cobra.Command {
-	opts := &listOptions{factory: f}
+	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
 		Use:         "list",
@@ -76,41 +80,50 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
 		Long:        listLongDesc,
 		Example:     listExamples,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runList(cmd.Context(), opts)
+		Args:        cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runList(cmd, opts)
 		},
 	}
 
-	cmdutil.AddFilterFlag(cmd, &opts.filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 100)
-	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
-	cmdutil.AddSortFlag(cmd, &opts.sort)
-	cmdutil.AddOutputFlag(cmd, &opts.output)
+	cmdutil.AddFilterFlag(cmd, &opts.Filter)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
+	cmdutil.AddSortFlag(cmd, &opts.Sort)
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
 
 	return cmd
 }
 
-func runList(ctx context.Context, opts *listOptions) error {
-	client, err := opts.factory.FalconClient()
+func runList(cmd *cobra.Command, opts *listOptions) error {
+	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
-
-	rules, err := suppression.List(ctx, client, suppression.ListParams{
-		Filter: opts.filter,
-		Sort:   opts.sort,
-		Limit:  opts.limit,
-		Offset: opts.offset,
-		All:    opts.all,
-	})
-	if err != nil {
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, suppression.MaxPage, "rules")
+	rules, total, err := suppression.List(cmd.Context(), client, suppression.ListParams{
+		Filter: opts.Filter,
+		Sort:   opts.Sort,
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.output), suppressionTable, tableOpts)
-	resources := output.FilterAndSort(rules, suppressionTable, opts.Client.ToFilterOptions())
-	return printer.Print(opts.factory.IOStreams.Out, resources)
+	shown := output.FilterAndSort(rules, suppressionTable, opts.Client.ToFilterOptions())
+	if err := output.NewPrinter(output.Format(opts.Output), suppressionTable, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown); err != nil {
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal, so a pipe or a file gets none.
+	if ios.IsStdoutTTY() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(rules), total, 0, "rules")
+	}
+	return nil
 }

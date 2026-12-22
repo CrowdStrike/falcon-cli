@@ -162,7 +162,9 @@ falcon cloud-registration aws get --ids 123456789012
 
 ## falcon cloud-registration aws list
 
-List all AWS accounts registered with Falcon Cloud Security.
+List the AWS accounts registered with Falcon Cloud Security.
+
+--limit is the number of accounts to return (30 by default; set page_size in the config to change it), and --all returns every account. The CLI fetches the pages itself. When more accounts are registered and stdout is a terminal, a note on stderr says how many.
 
 ```
 falcon cloud-registration aws list [flags]
@@ -175,13 +177,13 @@ falcon cloud-registration aws list [flags]
 **Examples**
 
 ```bash
-# List all AWS accounts
+# The first accounts (30 by default; set page_size in the config to change it)
 falcon cloud-registration aws list
 
 # Output as JSON
 falcon cloud-registration aws list --output json
 
-# Fetch every registered account
+# Every registered account
 falcon cloud-registration aws list --all
 ```
 
@@ -189,13 +191,12 @@ falcon cloud-registration aws list --all
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
-| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-registration aws update

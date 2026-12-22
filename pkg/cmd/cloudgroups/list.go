@@ -21,7 +21,10 @@
 package cloudgroups
 
 import (
+	"errors"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
@@ -30,22 +33,29 @@ import (
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
+// listOptions are the flags of cloud-groups list.
+type listOptions struct {
+	Filter string
+	Paging cmdutil.ListPaging
+	Output string
+}
+
 func NewCmdList(f *factory.Factory) *cobra.Command {
-	opts := struct {
-		filter string
-		limit  int64
-		offset int64
-		all    bool
-		out    string
-	}{limit: 25}
+	opts := &listOptions{}
 
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List cloud groups",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsRead),
-		Long:        templates.LongDesc(`List Falcon Cloud Security asset groups.`),
+		Long: templates.LongDesc(`
+			List Falcon Cloud Security asset groups.
+
+			--limit is the number of groups to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself. When more groups match and
+			stdout is a terminal, a note on stderr says how many.`),
 		Example: templates.Examples(`
-            # List all cloud groups
+            # The first cloud groups (30 by default; set page_size in the config to change it)
             falcon cloud-groups list
 
             # Filter by environment (use 'falcon cloud-groups values --field environment' to discover values)
@@ -57,33 +67,47 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
             # Output as JSON
             falcon cloud-groups list --output json
 
-            # Fetch every group
+            # Every group
             falcon cloud-groups list --all
         `),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			falconClient, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			resources, err := groups.List(cmd.Context(), falconClient, groups.ListParams{
-				Filter: opts.filter,
-				Limit:  opts.limit,
-				Offset: opts.offset,
-				All:    opts.all,
-			})
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(opts.out), groupTableDef)
-			return printer.Print(f.IOStreams.Out, resources)
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runList(cmd, f, opts)
 		},
 	}
 
-	cmdutil.AddFilterFlag(cmd, &opts.filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
-	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
-	cmdutil.AddOutputFlag(cmd, &opts.out)
+	cmdutil.AddFilterFlag(cmd, &opts.Filter)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	return cmd
+}
+
+func runList(cmd *cobra.Command, f *factory.Factory, opts *listOptions) error {
+	client, err := f.FalconClient()
+	if err != nil {
+		return err
+	}
+	ios := f.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, groups.MaxPage, "groups")
+	resources, total, err := groups.List(cmd.Context(), client, groups.ListParams{
+		Filter: opts.Filter,
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
+		return err
+	}
+
+	if err := output.NewPrinter(output.Format(opts.Output), groupTableDef).Print(ios.Out, resources); err != nil {
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal, so a pipe or a file gets none.
+	if ios.IsStdoutTTY() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(resources), total, 0, "groups")
+	}
+	return nil
 }

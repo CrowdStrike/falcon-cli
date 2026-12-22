@@ -121,6 +121,8 @@ falcon cloud-compliance controls get [flags]
 
 List compliance controls with optional FQL filtering.
 
+--limit is the number of controls to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more controls match and stdout is a terminal, a note on stderr says how many.
+
 ```
 falcon cloud-compliance controls list [flags]
 ```
@@ -132,13 +134,13 @@ falcon cloud-compliance controls list [flags]
 **Examples**
 
 ```bash
-# List all controls
+# The first controls (30 by default; set page_size in the config to change it)
 falcon cloud-compliance controls list
 
 # Filter by authority
 falcon cloud-compliance controls list --filter "compliance_control_authority:'CIS'"
 
-# Fetch every CIS control
+# Every CIS control
 falcon cloud-compliance controls list --all --filter "compliance_control_authority:'CIS'"
 ```
 
@@ -146,14 +148,13 @@ falcon cloud-compliance controls list --all --filter "compliance_control_authori
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
-| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
 

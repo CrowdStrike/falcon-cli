@@ -21,9 +21,10 @@
 package cloudpolicies
 
 import (
-	"context"
+	"errors"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
@@ -36,9 +37,7 @@ type rulesListOptions struct {
 	Factory *factory.Factory
 
 	Filter string
-	Limit  int64
-	Offset int64
-	All    bool
+	Paging cmdutil.ListPaging
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
@@ -53,9 +52,15 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 		Use:         "list",
 		Short:       "List policy rules",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
-		Long:        templates.LongDesc(`List Falcon Cloud Security policy rules with optional FQL filtering.`),
+		Long: templates.LongDesc(`
+			List Falcon Cloud Security policy rules with optional FQL filtering.
+
+			--limit is the number of rules to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself. When more rules match and
+			stdout is a terminal, a note on stderr says how many.`),
 		Example: templates.Examples(`
-            # List all rules
+            # The first rules (30 by default; set page_size in the config to change it)
             falcon cloud-policies rules list
 
             # Filter by provider
@@ -64,20 +69,20 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
             # Filter by severity and origin
             falcon cloud-policies rules list --filter "rule_severity:'Critical'+rule_origin:'Custom'"
 
-            # Sort by name
-            falcon cloud-policies rules list --sort "rule_name.asc" --limit 50
+            # The first 50 by name
+            falcon cloud-policies rules list --sort "rule_name|asc" --limit 50
 
-            # Fetch every AWS rule
+            # Every AWS rule
             falcon cloud-policies rules list --all --filter "rule_provider:'AWS'"
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runRulesList(cmd.Context(), opts)
+			return runRulesList(cmd, opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
-	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -86,33 +91,34 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runRulesList(ctx context.Context, opts *rulesListOptions) error {
+func runRulesList(cmd *cobra.Command, opts *rulesListOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
-
-	resources, err := policies.ListRules(ctx, client, policies.ListRulesParams{
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, policies.MaxPage, "rules")
+	resources, total, err := policies.ListRules(cmd.Context(), client, policies.ListRulesParams{
 		Filter: opts.Filter,
 		Sort:   opts.Sort,
-		Limit:  opts.Limit,
-		Offset: opts.Offset,
-		All:    opts.All,
-	})
-	if err != nil {
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
-	// A nil result means the query matched no IDs; print it without the
-	// client-side filters and table options.
-	if resources == nil {
-		printer := output.NewPrinter(output.Format(opts.Output), ruleTableDef)
-		return printer.Print(opts.Factory.IOStreams.Out, nil)
+	shown := output.FilterAndSort(resources, ruleTableDef, opts.Client.ToFilterOptions())
+	if err := output.NewPrinter(output.Format(opts.Output), ruleTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown); err != nil {
+		return err
 	}
-
-	resources = output.FilterAndSort(resources, ruleTableDef, opts.Client.ToFilterOptions())
-
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.Output), ruleTableDef, tableOpts)
-	return printer.Print(opts.Factory.IOStreams.Out, resources)
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal, so a pipe or a file gets none.
+	if ios.IsStdoutTTY() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(resources), total, 0, "rules")
+	}
+	return nil
 }

@@ -30,8 +30,9 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// maxListLimit is the largest page size List requests with All.
-const maxListLimit = int64(1000)
+// MaxPage is the largest page the combined cloud risks endpoint returns. Live,
+// it lowers a larger limit to this without an error.
+const MaxPage = int64(1000)
 
 // ListParams selects the cloud risks List returns.
 type ListParams struct {
@@ -39,32 +40,41 @@ type ListParams struct {
 	Filter string
 	// Sort is an FQL sort expression.
 	Sort string
-	// Limit is the page size. With All, 0 means the API maximum.
+	// Limit is the number of risks to return. List fetches as many pages as
+	// that takes. Values below 1 mean one full page. All overrides it.
 	Limit int64
-	// Offset is the first result to fetch.
-	Offset int64
-	// All fetches every page from Offset onwards instead of a single page.
+	// All returns every match.
 	All bool
 }
 
-// List returns the cloud risks matching p, in API order. With All the result
-// is never nil on success.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.RisksUnionCloudRisk, error) {
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxListLimit, All: p.All}
-	resources, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.RisksUnionCloudRisk, int64, error) {
+// List returns the cloud risks matching p, in API order, and the number of
+// matches. onPage, when not nil, is called after every page with the results
+// fetched so far and the total; an error from it stops the walk and List
+// returns it unchanged. On success the result is never nil.
+//
+// The endpoint has no known depth window: live, it accepts any offset.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.RisksUnionCloudRisk, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxPage
+	}
+	if p.All {
+		want = 0
+	}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	return falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.RisksUnionCloudRisk, int64, error) {
 		q := cloud_security.NewCombinedCloudRisksParams().WithContext(ctx)
 		q.Limit = &limit
 		q.Offset = &offset
 		q.Filter = falcon.StringPtr(p.Filter)
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.CloudSecurity.CombinedCloudRisks(q)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "list cloud risks")
+		}
+		if resp.Payload == nil {
+			return nil, 0, nil
 		}
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "list cloud risks")
-	}
-	return resources, nil
 }
