@@ -21,19 +21,38 @@
 package kubernetes
 
 import (
+	"context"
+	"errors"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/kubernetes"
+	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
+
+// pagingHelp is the paging part of the long help of every list command in
+// this group. %[1]s is the noun, e.g. "clusters".
+const pagingHelp = `
+			--limit is the number of %[1]s to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself. When more %[1]s match and
+			stdout is a terminal, a note on stderr says how many.
+
+			The API can read only the first 10,000 matches: when more match,
+			--all and a --limit above 10,000 fail before they print anything.
+			Narrow --filter to see the rest.`
 
 // NewKubernetesCmd represents the kubernetes command group.
 func NewKubernetesCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "kubernetes",
-		Short:       "Manage Kubernetes security resources",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
+		Short:       "Manage Kubernetes security resources",
 		Long:        templates.LongDesc(`Query Kubernetes containers, clusters, and images protected by Falcon.`),
 		Example: templates.Examples(`
             # List running containers
@@ -51,6 +70,68 @@ func NewKubernetesCmd(f *factory.Factory) *cobra.Command {
 		NewCmdDetections(f),
 	)
 	return cmd
+}
+
+// listOptions are the flags of the list commands in this group.
+type listOptions struct {
+	Filter string
+	// Sort is used only by detections.
+	Sort   string
+	Paging cmdutil.ListPaging
+	Output string
+	Table  cmdutil.TableFormattingOptions
+	Client cmdutil.ClientFilterOptions
+}
+
+// addListFlags adds the flags in opts to cmd. With clientFilter it also adds
+// --grep and --sort-by.
+func addListFlags(cmd *cobra.Command, opts *listOptions, clientFilter bool) {
+	cmdutil.AddFilterFlag(cmd, &opts.Filter)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
+	if clientFilter {
+		cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	}
+}
+
+// runList fetches the results with list, prints them, and on a terminal
+// prints the hint when more match. list returns the results with the number
+// of matches, or 0 when that is unknown. noun is plural, e.g. "clusters",
+// and maxPage the largest page the endpoint returns.
+func runList[T any](cmd *cobra.Command, f *factory.Factory, opts *listOptions, def *output.TableDefinition, noun string, maxPage int64,
+	list func(ctx context.Context, c *client.CrowdStrikeAPISpecification, p kubernetes.ListParams, onPage kubernetes.OnPage) ([]T, int64, error),
+) error {
+	client, err := f.FalconClient()
+	if err != nil {
+		return err
+	}
+	ios := f.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, maxPage, noun)
+	items, total, err := list(cmd.Context(), client, kubernetes.ListParams{
+		Filter: opts.Filter,
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	// ErrIncomplete means the walk got to the window only after the first
+	// page: print what it got, then fail.
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
+		return err
+	}
+
+	shown := output.FilterAndSort(items, def, opts.Client.ToFilterOptions())
+	if err := output.NewPrinter(output.Format(opts.Output), def, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown); err != nil {
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal, so a pipe or a file gets none.
+	if ios.IsStdoutTTY() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(items), total, noun)
+	}
+	return nil
 }
 
 func strp(p *string) string { return falcon.Deref(p) }

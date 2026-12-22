@@ -24,7 +24,6 @@ package vulnerabilities
 
 import (
 	"context"
-	"errors"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
@@ -33,38 +32,45 @@ import (
 )
 
 const (
-	// maxListLimit is the largest page the combined vulnerabilities endpoint
+	// MaxPage is the largest page the combined vulnerabilities endpoint
 	// returns.
-	maxListLimit = int64(100)
-	// maxListOffset is the largest offset+limit the container security
-	// combined endpoints accept.
-	maxListOffset = int64(10000)
+	MaxPage = int64(100)
+	// maxDepth is the deepest offset+limit the endpoint accepts. Live, it
+	// returns HTTP 500, not 400, past it.
+	maxDepth = int64(10000)
 )
 
 // ListParams selects the container vulnerabilities List returns.
 type ListParams struct {
 	// Filter is an FQL expression.
 	Filter string
-	// Limit is the page size. With All, 0 means the API maximum.
+	// Limit is the number of vulnerabilities to return. List fetches as many
+	// pages as that takes. Values below 1 mean one full page. All overrides
+	// it.
 	Limit int64
-	// Offset is the first result to fetch. 0 sends no offset.
-	Offset int64
-	// All fetches every page from Offset onwards instead of a single one.
+	// All returns every match.
 	All bool
-	// MaxResults, when positive, stops an All walk at this many results.
-	MaxResults int64
 }
 
-// List returns the container vulnerabilities matching p, in API order. On
-// success it never returns a nil slice.
+// List returns the container vulnerabilities matching p, in API order, and
+// the number of matches. onPage, when not nil, is called after every page
+// with the results fetched so far and the total; an error from it stops the
+// walk and List returns it unchanged. On success the result is never nil.
 //
-// With All, paging stops at p.MaxResults or at the deepest offset the API
-// accepts; List then returns the results fetched so far together with an
-// error wrapping falcon.ErrMaxResults or falcon.ErrMaxOffset, which is not
-// passed through falcon.HandleAPIError.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ModelsAPIVulnerabilityCombined, error) {
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxListLimit, MaxOffset: maxListOffset, MaxResults: p.MaxResults, All: p.All}
-	vulns, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIVulnerabilityCombined, int64, error) {
+// A walk that needs more than 10,000 vulnerabilities fails after the first
+// page with a *falcon.DepthError and no results. One that gets there only
+// later, because the matches grew, returns the results so far with an error
+// wrapping falcon.ErrMaxOffset.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.ModelsAPIVulnerabilityCombined, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxPage
+	}
+	if p.All {
+		want = 0
+	}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, MaxDepth: maxDepth, OnPage: onPage}
+	return falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIVulnerabilityCombined, int64, error) {
 		q := container_vulnerabilities.NewReadCombinedVulnerabilitiesParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)
 		q.Limit = &limit
@@ -72,16 +78,9 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 			q.Offset = &offset
 		}
 		resp, err := c.ContainerVulnerabilities.ReadCombinedVulnerabilities(q)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "ReadCombinedVulnerabilities")
 		}
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})
-	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) && !errors.Is(err, falcon.ErrMaxResults) {
-		return nil, falcon.HandleAPIError(err, "ReadCombinedVulnerabilities")
-	}
-	if vulns == nil {
-		vulns = []*models.ModelsAPIVulnerabilityCombined{}
-	}
-	return vulns, err
 }

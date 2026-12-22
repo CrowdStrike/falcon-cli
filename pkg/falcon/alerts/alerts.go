@@ -82,8 +82,10 @@ type ListResult struct {
 // an error from it stops the walk and List returns it unchanged. On success
 // Alerts is never nil.
 //
-// With p.Query, a walk that needs more than MaxQueryWindow alerts stops there
-// and returns the alerts so far with an error wrapping falcon.ErrMaxOffset.
+// With p.Query, a walk that needs more than MaxQueryWindow alerts fails after
+// the first page with a *falcon.DepthError and no alerts. One that gets to
+// the window only later, because the matches grew, returns the alerts so far
+// with an error wrapping falcon.ErrMaxOffset.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) (*ListResult, error) {
 	want := p.Limit
 	if want < 1 {

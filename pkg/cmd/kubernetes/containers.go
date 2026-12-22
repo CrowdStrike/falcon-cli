@@ -21,6 +21,8 @@
 package kubernetes
 
 import (
+	"fmt"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -43,66 +45,28 @@ var containerTableDef = &output.TableDefinition{
 }
 
 func NewCmdContainers(f *factory.Factory) *cobra.Command {
-	opts := struct {
-		filter     string
-		limit      int64
-		offset     int64
-		all        bool
-		maxResults int64
-		out        string
-		Table      cmdutil.TableFormattingOptions
-		Client     cmdutil.ClientFilterOptions
-	}{limit: 25}
+	opts := &listOptions{}
 
 	cmd := &cobra.Command{
 		Use:         "containers",
-		Short:       "List Kubernetes containers",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
-		Long:        templates.LongDesc(`List Kubernetes containers monitored by Falcon.`),
+		Short:       "List Kubernetes containers",
+		Long:        templates.LongDesc(`List Kubernetes containers monitored by Falcon.` + "\n" + fmt.Sprintf(pagingHelp, "containers")),
 		Example: templates.Examples(`
-            # List containers
+            # The first containers (30 by default; set page_size in the config to change it)
             falcon kubernetes containers
 
-            # Filter by cluster
-            falcon kubernetes containers --filter "cluster_name:'my-cluster'"
+            # The first 1000 containers in a cluster
+            falcon kubernetes containers --filter "cluster_name:'my-cluster'" --limit 1000
 
-            # Fetch every container in a cluster
+            # Every container in a cluster
             falcon kubernetes containers --all --filter "cluster_name:'my-cluster'"
         `),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			falconClient, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			containers, err := kubernetes.ListContainers(cmd.Context(), falconClient, kubernetes.ListParams{
-				Filter:     opts.filter,
-				Limit:      opts.limit,
-				Offset:     opts.offset,
-				All:        opts.all,
-				MaxResults: opts.maxResults,
-			})
-			incomplete, ok := cmdutil.Truncated(err, "containers")
-			if !ok {
-				return incomplete
-			}
-
-			resources := output.FilterAndSort(containers, containerTableDef, opts.Client.ToFilterOptions())
-			tableOpts := opts.Table.ToOutputTableOptions()
-			printer := output.NewPrinter(output.Format(opts.out), containerTableDef, tableOpts)
-			if err := printer.Print(f.IOStreams.Out, resources); err != nil {
-				return err
-			}
-			return incomplete
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runList(cmd, f, opts, containerTableDef, "containers", kubernetes.MaxContainerPage, kubernetes.ListContainers)
 		},
 	}
-
-	cmdutil.AddFilterFlag(cmd, &opts.filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
-	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
-	cmdutil.AddMaxResultsFlag(cmd, &opts.maxResults, &opts.all)
-	cmdutil.AddOutputFlag(cmd, &opts.out)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	addListFlags(cmd, opts, true)
 	return cmd
 }

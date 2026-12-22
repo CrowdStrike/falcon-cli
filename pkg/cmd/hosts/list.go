@@ -101,8 +101,7 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		Limit:  opts.Paging.Limit,
 		All:    opts.Paging.All,
 	}, walk.Page)
-	walk.Done()
-	if err != nil {
+	if err := walk.Done(err); err != nil {
 		return err
 	}
 

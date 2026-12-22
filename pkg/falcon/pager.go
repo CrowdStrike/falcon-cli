@@ -40,9 +40,24 @@ const (
 )
 
 // ErrMaxOffset reports that PageOffset stopped at PageRequest.MaxOffset, or
-// WalkOffset at WalkRequest.MaxDepth, while the API still had more results.
-// Both return it together with the results fetched so far.
+// WalkOffset at WalkRequest.MaxDepth, with a full last page: the API can have
+// more results. When the API reports no total, there may be none left. Both
+// return it together with the results fetched so far.
 var ErrMaxOffset = errors.New("reached the deepest offset this API can page to")
+
+// DepthError is the error WalkOffset returns after the first page when the
+// walk needs more results than WalkRequest.MaxDepth: it could never return
+// them all, so it stops before it fetches the rest.
+type DepthError struct {
+	// Depth is WalkRequest.MaxDepth.
+	Depth int64
+	// Total is the number of matches the API reported on the first page.
+	Total int64
+}
+
+func (e *DepthError) Error() string {
+	return fmt.Sprintf("about %d results match and this API can page only to %d", e.Total, e.Depth)
+}
 
 // ErrMaxResults reports that PageOffset stopped at PageRequest.MaxResults, as
 // the caller asked, while the API still had more results. PageOffset returns
@@ -191,7 +206,9 @@ type WalkRequest struct {
 	// when that is fewer.
 	MaxPage int64
 	// MaxDepth, when positive, is the deepest offset+limit an offset-paged
-	// API accepts. WalkOffset never asks past it; see ErrMaxOffset.
+	// API accepts. WalkOffset never asks past it: a walk that needs more
+	// fails after the first page with a *DepthError, and a walk that only
+	// gets there later stops with ErrMaxOffset.
 	MaxDepth int64
 	// OnPage, when not nil, is called after every page with the number of
 	// results fetched so far and the total the API reported. An error from
@@ -222,6 +239,20 @@ func (req WalkRequest) check() error {
 	return nil
 }
 
+// pastDepth reports whether a walk of req needs more results than
+// req.MaxDepth, given the total the API reported. An unknown total (0) is
+// never past it.
+func (req WalkRequest) pastDepth(total int64) bool {
+	if req.MaxDepth <= 0 || total <= 0 {
+		return false
+	}
+	want := total
+	if req.Want > 0 {
+		want = min(req.Want, total)
+	}
+	return want > req.MaxDepth
+}
+
 // page reports a page that brings the walk to got results, of about total,
 // to req.OnPage, and reports whether the walk has enough results.
 func (req WalkRequest) page(got, total int64) (enough bool, err error) {
@@ -238,12 +269,17 @@ func (req WalkRequest) page(got, total int64) (enough bool, err error) {
 //
 // The walk stops once it has req.Want results, on an empty page, once the
 // offset reaches the total, or, when the API reports no total, after a page
-// shorter than the page size. With req.MaxDepth set and more results left, it
-// stops before going past that depth and returns the results so far with an
-// error wrapping ErrMaxOffset. An error from fetch or req.OnPage, or the end
-// of ctx, stops the walk and is returned unchanged, with no results. A
-// req.MaxPage that is not positive is an error, before any request. On
-// success the result is never nil.
+// shorter than the page size.
+//
+// With req.MaxDepth set, a walk that needs more results than that, by the
+// total on the first page, returns a *DepthError with no results, before
+// req.OnPage is called. A walk that gets to the depth later, because the API
+// reports no total or the total grew, stops there and returns the results so
+// far with an error wrapping ErrMaxOffset.
+//
+// An error from fetch or req.OnPage, or the end of ctx, stops the walk and is
+// returned unchanged, with no results. A req.MaxPage that is not positive is
+// an error, before any request. On success the result is never nil.
 func WalkOffset[T any](ctx context.Context, req WalkRequest, fetch OffsetPageFunc[T]) ([]T, int64, error) {
 	if err := req.check(); err != nil {
 		return nil, 0, err
@@ -264,6 +300,9 @@ func WalkOffset[T any](ctx context.Context, req WalkRequest, fetch OffsetPageFun
 		items, t, err := fetch(ctx, offset, limit)
 		if err != nil {
 			return nil, 0, err
+		}
+		if offset == 0 && req.pastDepth(t) {
+			return nil, t, &DepthError{Depth: req.MaxDepth, Total: t}
 		}
 		all = append(all, items...)
 		offset += int64(len(items))

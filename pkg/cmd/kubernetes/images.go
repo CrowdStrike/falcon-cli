@@ -21,6 +21,8 @@
 package kubernetes
 
 import (
+	"fmt"
+
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -47,66 +49,28 @@ var imageTableDef = &output.TableDefinition{
 }
 
 func NewCmdImages(f *factory.Factory) *cobra.Command {
-	opts := struct {
-		filter     string
-		limit      int64
-		offset     int64
-		all        bool
-		maxResults int64
-		out        string
-		Table      cmdutil.TableFormattingOptions
-		Client     cmdutil.ClientFilterOptions
-	}{limit: 25}
+	opts := &listOptions{}
 
 	cmd := &cobra.Command{
 		Use:         "images",
-		Short:       "List container images",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
-		Long:        templates.LongDesc(`List container images assessed by Falcon.`),
+		Short:       "List container images",
+		Long:        templates.LongDesc(`List container images assessed by Falcon.` + "\n" + fmt.Sprintf(pagingHelp, "images")),
 		Example: templates.Examples(`
-            # List container images
+            # The first images (30 by default; set page_size in the config to change it)
             falcon kubernetes images
 
             # Filter by registry
             falcon kubernetes images --filter "registry:'my-registry'"
 
-            # Fetch every image in a registry
+            # Every image in a registry
             falcon kubernetes images --all --filter "registry:'my-registry'"
         `),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			falconClient, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			images, err := kubernetes.ListImages(cmd.Context(), falconClient, kubernetes.ListParams{
-				Filter:     opts.filter,
-				Limit:      opts.limit,
-				Offset:     opts.offset,
-				All:        opts.all,
-				MaxResults: opts.maxResults,
-			})
-			incomplete, ok := cmdutil.Truncated(err, "images")
-			if !ok {
-				return incomplete
-			}
-
-			resources := output.FilterAndSort(images, imageTableDef, opts.Client.ToFilterOptions())
-			tableOpts := opts.Table.ToOutputTableOptions()
-			printer := output.NewPrinter(output.Format(opts.out), imageTableDef, tableOpts)
-			if err := printer.Print(f.IOStreams.Out, resources); err != nil {
-				return err
-			}
-			return incomplete
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runList(cmd, f, opts, imageTableDef, "images", kubernetes.MaxImagePage, kubernetes.ListImages)
 		},
 	}
-
-	cmdutil.AddFilterFlag(cmd, &opts.filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.limit, &opts.offset, 25)
-	cmdutil.AddAllFlag(cmd, &opts.all, &opts.limit)
-	cmdutil.AddMaxResultsFlag(cmd, &opts.maxResults, &opts.all)
-	cmdutil.AddOutputFlag(cmd, &opts.out)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	addListFlags(cmd, opts, true)
 	return cmd
 }

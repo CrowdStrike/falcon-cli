@@ -29,6 +29,10 @@ All commands also take the [global flags](README.md#global-flags).
 
 List container image vulnerabilities detected by Falcon.
 
+--limit is the number of vulnerabilities to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more vulnerabilities match and stdout is a terminal, a note on stderr says how many.
+
+The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
+
 ```
 falcon container-vulnerabilities list [flags]
 ```
@@ -40,16 +44,16 @@ falcon container-vulnerabilities list [flags]
 **Examples**
 
 ```bash
-# List all container vulnerabilities
+# The first vulnerabilities (30 by default; set page_size in the config to change it)
 falcon container-vulnerabilities list
 
 # Filter by severity
 falcon container-vulnerabilities list --filter "severity:'CRITICAL'"
 
-# Output as JSON
-falcon container-vulnerabilities list --output json
+# The first 500, as JSON lines
+falcon container-vulnerabilities list --limit 500 --output jsonl
 
-# Fetch every critical vulnerability
+# Every critical vulnerability
 falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"
 ```
 
@@ -57,16 +61,14 @@ falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `25` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
-| `--max-results` | int64 |  | With --all, stop after this many results (0 = no limit) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
 
