@@ -23,6 +23,7 @@ package cloudregistration
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -37,7 +38,7 @@ func NewCmdAWSGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "get",
 		Short:       "Get AWS accounts by ID",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationRead),
 		Long:        templates.LongDesc(`Get one or more registered AWS accounts by their account IDs.`),
 		Example: templates.Examples(`
             # Get a specific AWS account

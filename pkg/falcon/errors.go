@@ -30,82 +30,82 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// scopeRequirements maps gofalcon operation names to the Falcon API scopes they require.
-// Scope names match exactly what is shown in the Falcon console API client editor
-// (https://falcon.crowdstrike.com/api-clients-and-keys).
+// scopeRequirements maps the operation names passed to HandleAPIError to the
+// API scope a 403 means is missing. Each scope is the one the gofalcon
+// swagger lists for that operation.
 //
 // Note: ClusterCombined and ContainerCombined use the KubernetesProtection gofalcon
-// client but actually call /container-security/* endpoints — they require
-// "Falcon Container Image: Read", NOT "Kubernetes Protection: Read".
-var scopeRequirements = map[string]string{ //nolint:gosec // G101: maps operation names to scope labels, not credentials
+// client but actually call /container-security/* endpoints, so they need
+// ScopeContainerImageRead, not a Kubernetes Protection scope.
+var scopeRequirements = map[string]Scope{
 	// Assets
-	"CloudSecurityAssetsQueries":     "CSPM Assessment: Read",
-	"CloudSecurityAssetsEntitiesGet": "CSPM Assessment: Read",
+	"CloudSecurityAssetsQueries":     ScopeCloudAssetsRead,
+	"CloudSecurityAssetsEntitiesGet": ScopeCloudAssetsRead,
 	// Risks
-	"CombinedCloudRisks": "CSPM Assessment: Read",
+	"CombinedCloudRisks": ScopeCloudRisksRead,
 	// IOM
-	"CspmEvaluationsIomQueries":  "CSPM Assessment: Read",
-	"CspmEvaluationsIomEntities": "CSPM Assessment: Read",
+	"CspmEvaluationsIomQueries":  ScopeCloudDetectionsRead,
+	"CspmEvaluationsIomEntities": ScopeCloudDetectionsRead,
 	// IaC
-	"CombinedDetections": "IaC Security: Read",
+	"CombinedDetections": ScopeIaCRead,
 	// Compliance
-	"QueryComplianceFrameworks":                "CSPM Registration: Read",
-	"QueryComplianceControls":                  "CSPM Registration: Read",
-	"CloudComplianceFrameworkPostureSummaries": "CSPM Registration: Read",
-	"CloudComplianceRulePostureSummaries":      "CSPM Registration: Read",
+	"QueryComplianceFrameworks":                ScopeCloudPoliciesRead,
+	"QueryComplianceControls":                  ScopeCloudPoliciesRead,
+	"CloudComplianceFrameworkPostureSummaries": ScopeCloudAssetsRead,
+	"CloudComplianceRulePostureSummaries":      ScopeCloudAssetsRead,
 	// Suppression
-	"QuerySuppressionRules": "CSPM Registration: Read",
-	"GetSuppressionRules":   "CSPM Registration: Read",
-	"CreateSuppressionRule": "CSPM Registration: Write",
-	"DeleteSuppressionRule": "CSPM Registration: Write",
-	// Groups — /cloud-security/entities/cloud-groups/v1 requires asset-groups:write
-	"CreateCloudGroupExternal": "Asset Groups: Write",
-	"UpdateCloudGroupExternal": "Asset Groups: Write",
-	"DeleteCloudGroupExternal": "Asset Groups: Write",
-	"GetCloudGroupExternal":    "Asset Groups: Read",
-	"QueryCloudGroupExternal":  "Asset Groups: Read",
+	"QuerySuppressionRules":  ScopeCloudPoliciesRead,
+	"GetSuppressionRules":    ScopeCloudPoliciesRead,
+	"CreateSuppressionRule":  ScopeCloudPoliciesWrite,
+	"DeleteSuppressionRules": ScopeCloudPoliciesWrite,
+	// Cloud groups
+	"CreateCloudGroupExternal":    ScopeCloudGroupsWrite,
+	"UpdateCloudGroupExternal":    ScopeCloudGroupsWrite,
+	"DeleteCloudGroupsExternal":   ScopeCloudGroupsWrite,
+	"ListCloudGroupsByIDExternal": ScopeCloudGroupsRead,
+	"ListCloudGroupsExternal":     ScopeCloudGroupsRead,
 	// Kubernetes clusters + containers — /container-security/* endpoints
-	"ClusterCombined":   "Falcon Container Image: Read",
-	"ContainerCombined": "Falcon Container Image: Read",
+	"ClusterCombined":   ScopeContainerImageRead,
+	"ContainerCombined": ScopeContainerImageRead,
 	// Container images
-	"CombinedImageDetail": "Falcon Container Image: Read",
+	"CombinedImageDetail": ScopeContainerImageRead,
 	// Vulnerabilities
-	"ReadCombinedVulnerabilities": "Falcon Container Image: Read",
+	"ReadCombinedVulnerabilities": ScopeContainerImageRead,
 	// Hosts (CombinedDevicesByFilter also resolves rtr run --filter targets)
-	"CombinedDevicesByFilter": "Hosts: Read",
-	"PostDeviceDetailsV2":     "Hosts: Read",
-	"QueryDevicesByFilter":    "Hosts: Read",
-	"PerformActionV2":         "Hosts: Write",
+	"CombinedDevicesByFilter": ScopeHostsRead,
+	"PostDeviceDetailsV2":     ScopeHostsRead,
+	"QueryDevicesByFilter":    ScopeHostsRead,
+	"PerformActionV2":         ScopeHostsWrite,
 	// User management
-	"QueryUserV1":        "User Management: Read",
-	"RetrieveUsersGETV1": "User Management: Read",
-	"QueriesRolesV1":     "User Management: Read",
-	"EntitiesRolesGETV2": "User Management: Read",
-	"CreateUserV1":       "User Management: Write",
-	"DeleteUserV1":       "User Management: Write",
-	"UserRolesActionV1":  "User Management: Write",
+	"QueryUserV1":        ScopeUserManagementRead,
+	"RetrieveUsersGETV1": ScopeUserManagementRead,
+	"QueriesRolesV1":     ScopeUserManagementRead,
+	"EntitiesRolesGETV2": ScopeUserManagementRead,
+	"CreateUserV1":       ScopeUserManagementWrite,
+	"DeleteUserV1":       ScopeUserManagementWrite,
+	"UserRolesActionV1":  ScopeUserManagementWrite,
 	// Maintenance tokens
-	"RevealUninstallToken": "Sensor Update Policies: Write",
+	"RevealUninstallToken": ScopeSensorUpdatePoliciesWrite,
 	// Unified alerts
-	"PostCombinedAlertsV1": "Alerts: Read",
-	"QueryV2":              "Alerts: Read",
-	"GetV2":                "Alerts: Read",
-	"GetAggregateV2":       "Alerts: Read",
-	"UpdateV3":             "Alerts: Write",
+	"PostCombinedAlertsV1": ScopeAlertsRead,
+	"QueryV2":              ScopeAlertsRead,
+	"GetV2":                ScopeAlertsRead,
+	"GetAggregateV2":       ScopeAlertsRead,
+	"UpdateV3":             ScopeAlertsWrite,
 	// Real Time Response — batch sessions and commands, by RTR role
-	"BatchInitSessions":       "Real Time Response: Read",
-	"BatchCmd":                "Real Time Response: Read",
-	"BatchActiveResponderCmd": "Real Time Response: Write",
-	"BatchAdminCmd":           "Real Time Response (Admin): Write",
-	"RTRListAllSessions":      "Real Time Response: Read",
-	"RTRListSessions":         "Real Time Response: Read",
+	"BatchInitSessions":       ScopeRTRRead,
+	"BatchCmd":                ScopeRTRRead,
+	"BatchActiveResponderCmd": ScopeRTRWrite,
+	"BatchAdminCmd":           ScopeRTRAdminWrite,
+	"RTRListAllSessions":      ScopeRTRRead,
+	"RTRListSessions":         ScopeRTRRead,
 	// RTR library and audit log. Reading scripts and put-files needs the
 	// admin write scope; the API has no read-only scope for them.
-	"RTRListScripts":   "Real Time Response (Admin): Write",
-	"RTRGetScriptsV2":  "Real Time Response (Admin): Write",
-	"RTRListPutFiles":  "Real Time Response (Admin): Write",
-	"RTRGetPutFilesV2": "Real Time Response (Admin): Write",
-	"RTRAuditSessions": "Real Time Response Audit: Read",
+	"RTRListScripts":   ScopeRTRAdminWrite,
+	"RTRGetScriptsV2":  ScopeRTRAdminWrite,
+	"RTRListPutFiles":  ScopeRTRAdminWrite,
+	"RTRGetPutFilesV2": ScopeRTRAdminWrite,
+	"RTRAuditSessions": ScopeRTRAuditRead,
 }
 
 // cwppOperations are served by cwppcontainersecurityapi. A 403 on these

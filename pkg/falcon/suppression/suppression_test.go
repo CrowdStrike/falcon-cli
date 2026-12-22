@@ -27,6 +27,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 )
@@ -205,7 +206,7 @@ func TestCreate_APIError(t *testing.T) {
 
 	_, err := suppression.Create(t.Context(), c, suppression.CreateParams{Name: "x"})
 	if err == nil || !strings.Contains(err.Error(), "CreateSuppressionRule: access denied (HTTP 403)") ||
-		!strings.Contains(err.Error(), "CSPM Registration: Write") {
+		!strings.Contains(err.Error(), string(falcon.ScopeCloudPoliciesWrite)) {
 		t.Fatalf("Create() error = %v, want a 403 message naming the write scope", err)
 	}
 }

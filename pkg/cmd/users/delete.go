@@ -28,6 +28,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
@@ -55,10 +56,10 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <uuid|email>...",
 		Short: "Permanently delete users",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "User Management: Read\n" +
-				"User Management: Write",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeUserManagementRead,
+			falcon.ScopeUserManagementWrite,
+		),
 		Long: templates.LongDesc(`
 			Permanently delete one or more users by UUID or login email address.
 

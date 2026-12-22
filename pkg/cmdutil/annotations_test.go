@@ -23,16 +23,50 @@ package cmdutil
 import (
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/spf13/cobra"
 )
+
+func TestAnnotations(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		scopes []falcon.Scope
+		want   string
+	}{
+		{name: "one scope", scopes: []falcon.Scope{falcon.ScopeHostsRead}, want: "Hosts: Read"},
+		{
+			name:   "one scope per line, in the order given",
+			scopes: []falcon.Scope{falcon.ScopeHostsWrite, falcon.ScopeHostsRead.With("--filter")},
+			want:   "Hosts: Write\nHosts: Read (with --filter)",
+		},
+		{
+			name:   "without",
+			scopes: []falcon.Scope{falcon.ScopeCloudPoliciesRead.Without("--ids")},
+			want:   "Cloud Security Policies: Read (without --ids)",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := Annotations(tt.scopes...)
+			if len(got) != 1 || got[AnnotationScopes] != tt.want {
+				t.Errorf("Annotations() = %q, want only %s: %q", got, AnnotationScopes, tt.want)
+			}
+		})
+	}
+}
 
 // TestAddWriteFlagsKeepsScopes checks that AddWriteFlags adds to the
 // annotations a command's literal sets rather than replacing them.
 func TestAddWriteFlagsKeepsScopes(t *testing.T) {
 	t.Parallel()
-	cmd := &cobra.Command{Use: "delete", Annotations: map[string]string{AnnotationScopes: "Hosts: Write"}}
+	cmd := &cobra.Command{Use: "delete", Annotations: Annotations(falcon.ScopeHostsWrite)}
 	AddWriteFlags(cmd, &WriteOptions{})
 	if got := cmd.Annotations[AnnotationScopes]; got != "Hosts: Write" {
 		t.Errorf("scopes = %q after AddWriteFlags, want %q", got, "Hosts: Write")
+	}
+	if cmd.Annotations[AnnotationWrite] != "true" {
+		t.Errorf("AddWriteFlags didn't set %s", AnnotationWrite)
 	}
 }

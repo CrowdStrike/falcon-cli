@@ -27,6 +27,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -49,7 +50,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "get <device-id>...",
 		Short:       "Describe hosts by device ID",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Hosts: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeHostsRead),
 		Long: templates.LongDesc(`
             Get details for one or more hosts by device ID.
 

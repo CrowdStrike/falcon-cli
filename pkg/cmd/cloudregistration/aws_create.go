@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -41,7 +42,7 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "create",
 		Short:       "Register an AWS account",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationWrite),
 		Long:        templates.LongDesc(`Register a new AWS account with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Register an AWS account

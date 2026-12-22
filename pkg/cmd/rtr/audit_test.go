@@ -26,6 +26,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 )
 
 var auditRoutes = []route{
@@ -109,6 +111,6 @@ func TestAuditList(t *testing.T) {
 		env, _ := newRTREnv(t, route{method: http.MethodGet, path: pathAudit, fixture: "forbidden.json", status: http.StatusForbidden})
 
 		_, _, err := env.Run(NewRTRCmd(env.Factory), "audit", "list")
-		wantErr(t, err, "Required scope: Real Time Response Audit: Read")
+		wantErr(t, err, "Required scope: "+string(falcon.ScopeRTRAuditRead))
 	})
 }

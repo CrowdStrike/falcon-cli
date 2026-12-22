@@ -73,10 +73,10 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Reveal maintenance tokens for hosts or the bulk token",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Sensor update policies: Write\n" +
-				"Hosts: Read (with --filter)",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeSensorUpdatePoliciesWrite,
+			falcon.ScopeHostsRead.With("--filter"),
+		),
 		Long: templates.LongDesc(`
             Reveal sensor maintenance (uninstall) tokens.
 

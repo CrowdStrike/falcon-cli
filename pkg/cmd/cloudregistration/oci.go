@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -37,10 +38,10 @@ func NewOCICmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "oci",
 		Short: "Manage OCI account registrations",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Cloud Security OCI Registration: Read\n" +
-				"Cloud Security OCI Registration: Write",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeOCIRegistrationRead,
+			falcon.ScopeOCIRegistrationWrite,
+		),
 		Long: templates.LongDesc(`List, register, and delete OCI (Oracle Cloud) account registrations.`),
 	}
 
@@ -85,7 +86,7 @@ func newCmdOCIList(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List registered OCI tenancies",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security OCI Registration: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeOCIRegistrationRead),
 		Long:        templates.LongDesc(`List all OCI tenancies registered with Falcon Cloud Security.`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
@@ -122,7 +123,7 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "create",
 		Short:       "Register an OCI tenancy",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security OCI Registration: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeOCIRegistrationWrite),
 		Long:        templates.LongDesc(`Register a new OCI tenancy with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Register an OCI tenancy
@@ -178,7 +179,7 @@ func newCmdOCIDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "delete",
 		Short:       "Delete OCI registrations",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security OCI Registration: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeOCIRegistrationWrite),
 		Long:        templates.LongDesc(`Delete one or more OCI tenancy registrations from Falcon Cloud Security.`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "OCI registration", "OCI registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})

@@ -23,6 +23,7 @@ package cloudassets
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -32,7 +33,7 @@ func NewAssetsCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "cloud-assets",
 		Short:       "Manage cloud assets",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security API Assets: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudAssetsRead),
 		Long:        templates.LongDesc(`Query and retrieve CSPM cloud assets.`),
 		Example: templates.Examples(`
             # List cloud assets

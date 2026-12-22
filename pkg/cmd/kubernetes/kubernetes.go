@@ -33,7 +33,7 @@ func NewKubernetesCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "kubernetes",
 		Short:       "Manage Kubernetes security resources",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
 		Long:        templates.LongDesc(`Query Kubernetes containers, clusters, and images protected by Falcon.`),
 		Example: templates.Examples(`
             # List running containers

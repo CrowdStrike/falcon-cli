@@ -20,6 +20,12 @@
 
 package cmdutil
 
+import (
+	"strings"
+
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+)
+
 // Annotations that commands set in cobra.Command.Annotations. Help output,
 // the generated command reference and the convention tests read them.
 const (
@@ -32,6 +38,18 @@ const (
 	// as the Falcon console names them, such as "Hosts: Read". A scope that
 	// only some flags need says which, such as "Hosts: Read (with --filter)".
 	// Help output and the command reference print them, and a test checks
-	// that every command that calls the API has them.
+	// that every command that calls the API has them. Set it with
+	// Annotations.
 	AnnotationScopes = "falcon-cli/scopes"
 )
+
+// Annotations returns the annotations for a command, or a command group, that
+// needs the given API scopes, in the order given. Set them as the
+// Annotations of its cobra.Command.
+func Annotations(scopes ...falcon.Scope) map[string]string {
+	lines := make([]string, len(scopes))
+	for i, s := range scopes {
+		lines[i] = string(s)
+	}
+	return map[string]string{AnnotationScopes: strings.Join(lines, "\n")}
+}

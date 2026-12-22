@@ -42,7 +42,7 @@ func NewCmdAudit(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "audit",
 		Short:       "View the Real Time Response audit log",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response audit: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRAuditRead),
 		Long: templates.LongDesc(`
 			View the RTR sessions of every user and API client in the CID, from the
 			RTR audit log. Unlike rtr sessions list, this includes sessions started
@@ -72,7 +72,7 @@ func NewCmdAuditList(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List RTR sessions from the audit log",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response audit: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRAuditRead),
 		Long: templates.LongDesc(`
 			List RTR sessions from the audit log, oldest first unless --sort is
 			given. The log keeps about 90 days.

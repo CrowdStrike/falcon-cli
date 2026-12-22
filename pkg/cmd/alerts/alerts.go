@@ -31,6 +31,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/alerts"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -42,10 +43,10 @@ func NewAlertsCmd(f *factory.Factory) *cobra.Command {
 		Use:     "alerts",
 		Aliases: []string{"detections"},
 		Short:   "Work with alerts from every Falcon product",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Alerts: Read\n" +
-				"Alerts: Write",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeAlertsRead,
+			falcon.ScopeAlertsWrite,
+		),
 		Long: templates.LongDesc(`
 			Work with alerts from the unified Alerts API.
 

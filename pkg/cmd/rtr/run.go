@@ -82,12 +82,12 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run",
 		Short: "Run a Real Time Response command on one or more hosts",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Real time response: Read\n" +
-				"Real time response: Write (with --level active-responder)\n" +
-				"Real time response (admin): Write (with --level admin)\n" +
-				"Hosts: Read (with --filter)",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeRTRRead,
+			falcon.ScopeRTRWrite.With("--level active-responder"),
+			falcon.ScopeRTRAdminWrite.With("--level admin"),
+			falcon.ScopeHostsRead.With("--filter"),
+		),
 		Long: templates.LongDesc(`
 			Run a Real Time Response (RTR) command on one or more hosts through a
 			batch session, then print the result for each host.

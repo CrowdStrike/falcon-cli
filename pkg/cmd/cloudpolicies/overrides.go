@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -37,10 +38,10 @@ func NewOverridesCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "overrides",
 		Short: "Manage rule overrides",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Cloud Security Policies: Read\n" +
-				"Cloud Security Policies: Write",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudPoliciesRead,
+			falcon.ScopeCloudPoliciesWrite,
+		),
 		Long: templates.LongDesc(`
             Create, get, and delete rule overrides.
             Overrides allow you to change rule behavior for specific accounts or regions.`),
@@ -79,7 +80,7 @@ func newCmdOverridesGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "get",
 		Short:       "Get rule overrides by ID",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
@@ -117,7 +118,7 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "create",
 		Short:       "Create a rule override",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		Example: templates.Examples(`
             # Disable a rule for a specific account/region
             falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <crn> --target-region us-east-1 --reason "Not applicable" --comment "Dev account" --details "{}"
@@ -177,7 +178,7 @@ func newCmdOverridesDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "delete",
 		Short:       "Delete rule overrides",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "rule override", "rule overrides"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
 			if err != nil || !proceed {

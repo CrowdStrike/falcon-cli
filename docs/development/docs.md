@@ -58,37 +58,42 @@ deletes its page, or fails if the page has hand-written text, so that you can mo
 
 ## API scopes
 
-Every command that calls the API declares the scopes it needs in the `Annotations` of its own `cobra.Command`:
+Every command that calls the API declares the scopes it needs in the `Annotations` of its own `cobra.Command`, with
+`cmdutil.Annotations` and the scope constants in `pkg/falcon/scopes.go`:
 
 ```go
 cmd := &cobra.Command{
     Use:         "list",
     Short:       "List hosts",
-    Annotations: map[string]string{cmdutil.AnnotationScopes: "Hosts: Read"},
+    Annotations: cmdutil.Annotations(falcon.ScopeHostsRead),
     ...
 }
 ```
 
-Separate several scopes with `\n`, one scope per line:
+Give several scopes in the order help should list them. `With` and `Without` mark a scope that only some flags need:
 
 ```go
-Annotations: map[string]string{
-    cmdutil.AnnotationScopes: "Sensor update policies: Write\n" +
-        "Hosts: Read (with --filter)",
-},
+Annotations: cmdutil.Annotations(
+    falcon.ScopeSensorUpdatePoliciesWrite,
+    falcon.ScopeHostsRead.With("--filter"),
+),
 ```
 
 A write command can set both: `cmdutil.AddWriteFlags` adds its own annotation without replacing the scopes.
 
-A command group, such as `falcon rtr`, sets the same annotation to every scope its commands need, so that its help shows
-what the whole group needs. List each scope once, sorted by scope name with Read before Write, and leave out a
-`(with --flag)` scope when a command in the group needs the same scope outright. A command doesn't inherit its group's
-scopes.
+A command group, such as `falcon rtr`, declares every scope its commands need, so that its help shows what the whole
+group needs. List each scope once, and leave out a `(with --flag)` scope when a command in the group needs the same
+scope outright. A command doesn't inherit its group's scopes.
 
 `--help` prints them under **Required API scopes**, and the command reference lists them. Tests in
-`pkg/cmd/root/conventions_test.go` fail if a command that needs credentials declares no scopes, if a scope isn't
-written as `<console name>: Read` or `: Write`, with an optional `(with --flag)` or `(without --flag)` for a scope that
-only some flags need, or if a group's scopes don't match its commands. The group test's error shows the list to set.
+`pkg/cmd/root/root_test.go` check them: `TestConventions` fails if a command that needs credentials declares no scopes,
+or if a scope isn't written as `<console name>: Read` or `: Write`, with an optional `(with --flag)` or
+`(without --flag)`. `TestGroupScopes` fails if a group leaves out a scope one of its commands needs, or declares one
+none of them needs. The order in a group doesn't matter.
+
+A scope that no command uses yet needs a new constant in `pkg/falcon/scopes.go`. The same constants name the scope a
+403 asks for: `scopeRequirements` in `pkg/falcon/errors.go` maps each gofalcon operation name passed to
+`HandleAPIError` to one of them.
 
 To find a command's scopes:
 

@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -38,7 +39,7 @@ func NewCmdAWSDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "delete",
 		Short:       "Delete AWS account registrations",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationWrite),
 		Long:        templates.LongDesc(`Delete one or more AWS account registrations from Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Delete an AWS account registration

@@ -51,10 +51,10 @@ func NewSuppressionCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "suppression",
 		Short: shortDesc,
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Cloud Security Policies: Read\n" +
-				"Cloud Security Policies: Write",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudPoliciesRead,
+			falcon.ScopeCloudPoliciesWrite,
+		),
 		Long:    longDesc,
 		Example: examples,
 	}

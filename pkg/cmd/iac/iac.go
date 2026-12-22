@@ -33,7 +33,7 @@ func NewIACCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "iac",
 		Short:       "Manage Infrastructure-as-Code detections",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Infrastructure as Code (IaC): Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeIaCRead),
 		Long:        templates.LongDesc(`Query IaC (Infrastructure-as-Code) security detections from Falcon.`),
 		Example: templates.Examples(`
             # List IaC detections

@@ -197,7 +197,7 @@ func TestListAudit_Errors(t *testing.T) {
 		resp auditResponse
 		want string
 	}{
-		{name: "forbidden names the audit scope", resp: auditResponse{http.StatusForbidden, forbidden}, want: "Real Time Response Audit: Read"},
+		{name: "forbidden names the audit scope", resp: auditResponse{http.StatusForbidden, forbidden}, want: string(falcon.ScopeRTRAuditRead)},
 		{
 			name: "bad request keeps the API message",
 			resp: auditResponse{http.StatusBadRequest, map[string]any{

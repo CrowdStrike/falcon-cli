@@ -23,8 +23,13 @@ package falcon
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,8 +74,8 @@ func TestHandleAPIError(t *testing.T) {
 		err  error
 		want string
 	}{
-		{"generic 403 names scope", runtime.NewAPIError("op", nil, 403), "Required scope: CSPM Assessment: Read"},
-		{"typed 403 names scope", cloud_security_detections.NewCspmEvaluationsIomQueriesForbidden(), "Required scope: CSPM Assessment: Read"},
+		{"generic 403 names scope", runtime.NewAPIError("op", nil, 403), "Required scope: " + string(ScopeCloudDetectionsRead)},
+		{"typed 403 names scope", cloud_security_detections.NewCspmEvaluationsIomQueriesForbidden(), "Required scope: " + string(ScopeCloudDetectionsRead)},
 		{"typed 401", cloud_security_detections.NewCspmEvaluationsIomQueriesUnauthorized(), "authentication failed (HTTP 401)"},
 		{"typed 429", cloud_security_detections.NewCspmEvaluationsIomQueriesTooManyRequests(), "rate limited (HTTP 429)"},
 		{"typed 500", cloud_security_detections.NewCspmEvaluationsIomQueriesInternalServerError(), "Falcon API server error"},
@@ -159,5 +164,63 @@ func TestHandleAPIError_KeepsChainForPlainErrors(t *testing.T) {
 	base := errors.New("boom")
 	if got := HandleAPIError(base, iomQueries); !errors.Is(got, base) {
 		t.Errorf("HandleAPIError() = %v, want it to wrap %v", got, base)
+	}
+}
+
+// operationArg matches the operation string a HandleAPIError call passes.
+var operationArg = regexp.MustCompile(`HandleAPIError\([^,]+, "([^"]+)"\)`)
+
+// TestScopeRequirementsKeysAreUsed checks that every scopeRequirements key is
+// an operation name some HandleAPIError call passes. The table is an exact
+// lookup, so a key that no call passes never shows its scope on a 403.
+func TestScopeRequirementsKeysAreUsed(t *testing.T) {
+	t.Parallel()
+	used := map[string]bool{}
+	for _, dir := range []string{".", "../cmd", "../cmdutil"} {
+		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path) //nolint:gosec // reads this repository's own source
+			if err != nil {
+				return err
+			}
+			for _, m := range operationArg.FindAllStringSubmatch(string(src), -1) {
+				used[m[1]] = true
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Some operation names reach HandleAPIError through a variable rather
+	// than a literal at the call.
+	for _, viaVariable := range []string{
+		"ClusterCombined", "ContainerCombined", "CombinedImageDetail", // kubernetes list()
+		"BatchInitSessions", "BatchCmd", "BatchActiveResponderCmd", "BatchAdminCmd", // rtr op
+	} {
+		used[viaVariable] = true
+	}
+	// These commands pass a human-readable operation, such as "query IOM
+	// findings", so their keys here never match and a 403 shows no scope.
+	// Remove a key from this list when its call sites pass the operation name.
+	unmatched := []string{
+		"CloudSecurityAssetsQueries", "CloudSecurityAssetsEntitiesGet",
+		"CombinedCloudRisks",
+		"CspmEvaluationsIomQueries", "CspmEvaluationsIomEntities",
+		"QueryComplianceFrameworks", "QueryComplianceControls",
+		"CloudComplianceFrameworkPostureSummaries", "CloudComplianceRulePostureSummaries",
+		"QuerySuppressionRules", "GetSuppressionRules",
+	}
+	for op := range scopeRequirements {
+		if !used[op] && !slices.Contains(unmatched, op) {
+			t.Errorf("scopeRequirements has %q, but no HandleAPIError call passes it", op)
+		}
+	}
+	for _, op := range unmatched {
+		if used[op] {
+			t.Errorf("a HandleAPIError call now passes %q; remove it from the unmatched list", op)
+		}
 	}
 }

@@ -29,6 +29,7 @@ import (
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 )
 
 var scriptRoutes = []route{
@@ -116,7 +117,7 @@ func TestScripts(t *testing.T) {
 		env, _ := newRTREnv(t, route{method: http.MethodGet, path: pathScriptsQuery, fixture: "forbidden.json", status: http.StatusForbidden})
 
 		_, _, err := env.Run(NewRTRCmd(env.Factory), "scripts", "list")
-		wantErr(t, err, "Required scope: Real Time Response (Admin): Write")
+		wantErr(t, err, "Required scope: "+string(falcon.ScopeRTRAdminWrite))
 	})
 }
 

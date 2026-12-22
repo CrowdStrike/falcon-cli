@@ -27,17 +27,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// scopesSection lists the API scopes in a command's cmdutil.AnnotationScopes
-// annotation. usageTemplate shows it after the examples.
-const scopesSection = `{{with scopes .}}
-
-Required API scopes:{{range .}}
-  {{.}}{{end}}{{end}}`
-
-// usageTemplate is cobra's default usage template (v1.10.2) with
-// scopesSection after the examples. It is a copy, not a patch of cobra's
-// text at run time, so a cobra upgrade can't break help for every command;
-// TestUsageTemplateMatchesCobra fails instead when cobra's template changes.
+// usageTemplate is the usage template for every command. It is based on
+// cobra's default and adds a "Required API scopes" section after the
+// examples, which lists the command's cmdutil.AnnotationScopes.
 const usageTemplate = `Usage:{{if .Runnable}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
   {{.CommandPath}} [command]{{end}}{{if gt (len .Aliases) 0}}
@@ -46,7 +38,10 @@ Aliases:
   {{.NameAndAliases}}{{end}}{{if .HasExample}}
 
 Examples:
-{{.Example}}{{end}}` + scopesSection + `{{if .HasAvailableSubCommands}}{{$cmds := .Commands}}{{if eq (len .Groups) 0}}
+{{.Example}}{{end}}{{with index .Annotations "` + cmdutil.AnnotationScopes + `"}}
+
+Required API scopes:{{range split . "\n"}}
+  {{.}}{{end}}{{end}}{{if .HasAvailableSubCommands}}{{$cmds := .Commands}}{{if eq (len .Groups) 0}}
 
 Available Commands:{{range $cmds}}{{if (or .IsAvailableCommand (eq .Name "help"))}}
   {{rpad .Name .NamePadding }} {{.Short}}{{end}}{{end}}{{else}}{{range $group := .Groups}}
@@ -70,15 +65,5 @@ Use "{{.CommandPath}} [command] --help" for more information about a command.{{e
 `
 
 func init() {
-	// AddTemplateFunc writes a package-level map in cobra, so register the
-	// function once rather than each time a root command is built.
-	cobra.AddTemplateFunc("scopes", scopes)
-}
-
-// scopes returns the API scopes in cmd's annotations, or nil.
-func scopes(cmd *cobra.Command) []string {
-	if s := cmd.Annotations[cmdutil.AnnotationScopes]; s != "" {
-		return strings.Split(s, "\n")
-	}
-	return nil
+	cobra.AddTemplateFunc("split", strings.Split)
 }

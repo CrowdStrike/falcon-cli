@@ -26,6 +26,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/maintenancetoken"
 )
@@ -94,7 +95,7 @@ func TestReveal_Errors(t *testing.T) {
 		{
 			name: "forbidden names the scope and device", deviceID: "aid1", status: http.StatusForbidden,
 			body: map[string]any{"errors": []map[string]any{{"code": 403, "message": "denied"}}},
-			want: []string{"device aid1", "Sensor Update Policies: Write"},
+			want: []string{"device aid1", string(falcon.ScopeSensorUpdatePoliciesWrite)},
 		},
 		{
 			name: "no token", deviceID: "aid1", status: http.StatusOK,

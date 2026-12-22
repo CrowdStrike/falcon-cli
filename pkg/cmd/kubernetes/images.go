@@ -23,6 +23,7 @@ package kubernetes
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/kubernetes"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -60,7 +61,7 @@ func NewCmdImages(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "images",
 		Short:       "List container images",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Falcon Container Image: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
 		Long:        templates.LongDesc(`List container images assessed by Falcon.`),
 		Example: templates.Examples(`
             # List container images

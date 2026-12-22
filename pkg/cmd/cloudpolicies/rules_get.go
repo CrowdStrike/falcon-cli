@@ -23,6 +23,7 @@ package cloudpolicies
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -37,7 +38,7 @@ func NewCmdRulesGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "get",
 		Short:       "Get policy rules by ID",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
 		Long:        templates.LongDesc(`Get one or more Falcon Cloud Security policy rules by their UUIDs.`),
 		Example: templates.Examples(`
             # Get a specific rule

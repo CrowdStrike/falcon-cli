@@ -29,6 +29,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	falconrtr "github.com/crowdstrike/falcon-cli/pkg/falcon/rtr"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/client"
@@ -64,12 +65,10 @@ var putFilesKind = libraryKind{
 	get: falconrtr.GetPutFiles,
 }
 
-// libraryScope is the API scope every scripts and put-files command needs,
-// even to read: the API has no read-only scope for the RTR file library.
-const libraryScope = "Real time response (admin): Write"
-
-// libraryScopeNote explains libraryScope in the scripts and put-files help.
-const libraryScopeNote = "Even reading the library needs the " + libraryScope +
+// libraryScopeNote explains, in the scripts and put-files help, why every
+// library command needs falcon.ScopeRTRAdminWrite even to read: the API has
+// no read-only scope for the RTR file library.
+const libraryScopeNote = "Even reading the library needs the " + string(falcon.ScopeRTRAdminWrite) +
 	" API scope, because the API has no read-only scope for it."
 
 // NewCmdScripts represents the rtr scripts command group.
@@ -77,7 +76,7 @@ func NewCmdScripts(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "scripts",
 		Short:       "View custom Real Time Response scripts",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response (admin): Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRAdminWrite),
 		Long: templates.LongDesc(`
 			View the custom scripts in the RTR library, which runscript -CloudFile runs.`) +
 			"\n\n" + libraryScopeNote,
@@ -109,7 +108,7 @@ func NewCmdPutFiles(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "put-files",
 		Short:       "View Real Time Response put-files",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response (admin): Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRAdminWrite),
 		Long: templates.LongDesc(`
 			View the files in the RTR library that the put command copies to hosts.
 			Only metadata is shown; file contents are never downloaded.`) +
@@ -159,7 +158,7 @@ func newCmdLibraryList(f *factory.Factory, kind libraryKind, example string) *co
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List RTR " + kind.noun,
-		Annotations: map[string]string{cmdutil.AnnotationScopes: libraryScope},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRAdminWrite),
 		Long:        templates.LongDesc(long),
 		Example:     example,
 		Args:        cobra.NoArgs,
@@ -223,7 +222,7 @@ func newCmdLibraryGet(f *factory.Factory, kind libraryKind, example string) *cob
 	cmd := &cobra.Command{
 		Use:         "get <" + singular + "-id>...",
 		Short:       "Describe RTR " + kind.noun + " by ID",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: libraryScope},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRAdminWrite),
 		Long:        templates.LongDesc(long),
 		Example:     example,
 		Args:        cobra.MinimumNArgs(1),

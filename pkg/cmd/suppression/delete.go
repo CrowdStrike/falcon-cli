@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -37,7 +38,7 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "delete",
 		Short:       "Delete suppression rules",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		Long:        templates.LongDesc(`Delete one or more CSPM suppression rules by ID.`),
 		Example: templates.Examples(`
             # Delete a suppression rule

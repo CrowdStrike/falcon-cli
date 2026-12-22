@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -37,10 +38,10 @@ func NewGCPCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "gcp",
 		Short: "Manage GCP account registrations",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Cloud Security Google Cloud Registration: Write\n" +
-				"CSPM registration: Read",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeGCPRegistrationWrite,
+			falcon.ScopeCSPMRegistrationRead,
+		),
 		Long: templates.LongDesc(`List, register, and delete GCP cloud account registrations.`),
 	}
 
@@ -85,7 +86,7 @@ func newCmdGCPList(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List registered GCP projects",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "CSPM registration: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCSPMRegistrationRead),
 		Long:        templates.LongDesc(`List all GCP projects registered with Falcon Cloud Security.`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
@@ -123,7 +124,7 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "create",
 		Short:       "Register a GCP project",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Google Cloud Registration: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeGCPRegistrationWrite),
 		Long:        templates.LongDesc(`Register a new GCP project/organization with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Register a GCP project
@@ -173,7 +174,7 @@ func newCmdGCPDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "delete",
 		Short:       "Delete GCP registrations",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Google Cloud Registration: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeGCPRegistrationWrite),
 		Long:        templates.LongDesc(`Delete one or more GCP registrations from Falcon Cloud Security.`),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "GCP registration", "GCP registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})

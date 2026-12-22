@@ -23,6 +23,7 @@ package cloudgroups
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
@@ -34,10 +35,10 @@ func NewGroupsCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cloud-groups",
 		Short: "Manage cloud groups",
-		Annotations: map[string]string{
-			cmdutil.AnnotationScopes: "Cloud Groups V2: Read\n" +
-				"Cloud Groups V2: Write",
-		},
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudGroupsRead,
+			falcon.ScopeCloudGroupsWrite,
+		),
 		Long: templates.LongDesc(`List, create, update, and delete Falcon Cloud Security asset groups.`),
 		Example: templates.Examples(`
             # List all cloud groups

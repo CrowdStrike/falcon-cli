@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -40,7 +41,7 @@ func NewCmdAWSUpdate(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "update",
 		Short:       "Update an AWS account registration",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security AWS Registration: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationWrite),
 		Long:        templates.LongDesc(`Update an existing AWS account registration with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # Update an AWS account

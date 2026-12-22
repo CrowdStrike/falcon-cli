@@ -40,7 +40,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "get",
 		Short:       "Get suppression rules by ID",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
 		Long:        templates.LongDesc(`Get one or more suppression rules by their IDs.`),
 		Example: templates.Examples(`
             # Get a specific suppression rule
@@ -82,7 +82,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "update",
 		Short:       "Update a suppression rule",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Security Policies: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		Long:        templates.LongDesc(`Update an existing suppression rule.`),
 		Example: templates.Examples(`
             # Update a suppression rule's description

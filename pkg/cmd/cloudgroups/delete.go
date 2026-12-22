@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -37,7 +38,7 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "delete",
 		Short:       "Delete cloud groups",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Cloud Groups V2: Write"},
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsWrite),
 		Long:        templates.LongDesc(`Delete one or more Falcon Cloud Security asset groups by ID.`),
 		Example: templates.Examples(`
             # Delete a cloud group

@@ -40,7 +40,7 @@ func NewCmdSessions(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "sessions",
 		Short:       "View Real Time Response sessions",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRRead),
 		Long:        templates.LongDesc(`View the Real Time Response sessions created by this API client.`),
 	}
 	cmd.AddCommand(NewCmdSessionsList(f))
@@ -66,7 +66,7 @@ func NewCmdSessionsList(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List Real Time Response sessions",
-		Annotations: map[string]string{cmdutil.AnnotationScopes: "Real time response: Read"},
+		Annotations: cmdutil.Annotations(falcon.ScopeRTRRead),
 		Long: templates.LongDesc(`
 			List Real Time Response sessions. The RTR API returns only the sessions
 			created by the calling API client.`),
