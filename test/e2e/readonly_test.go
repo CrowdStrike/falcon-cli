@@ -114,6 +114,13 @@ var pagedForYou = []listCommand{
 	{label: "kubernetes", args: []string{"kubernetes", "containers"}},
 	{label: "kubernetes", args: []string{"kubernetes", "detections"}},
 	{label: "kubernetes", args: []string{"kubernetes", "images"}},
+	{label: "risks", args: []string{"risks", "list"}},
+	{label: "iac", args: []string{"iac", "list"}},
+	{label: "suppression", args: []string{"suppression", "list"}},
+	{label: "cloud-policies", args: []string{"cloud-policies", "rules", "list"}},
+	{label: "cloud-compliance", args: []string{"cloud-compliance", "controls", "list"}},
+	{label: "cloud-registration", args: []string{"cloud-registration", "aws", "list"}},
+	{label: "cloud-groups", args: []string{"cloud-groups", "list"}},
 }
 
 var _ = Describe("commands that page for you", func() {
@@ -126,6 +133,22 @@ var _ = Describe("commands that page for you", func() {
 			falcon(with("--all", "--max-results", "10")...).fails(ctx, "unknown flag: --max-results")
 		})
 	}
+})
+
+var _ = Describe("iac", Label("iac"), func() {
+	// The API can't page past offset+limit 10,000. With more matches than
+	// that, --limit 10001 must fail after the first page with nothing on
+	// stdout, not at offset 10,000 with HTTP 400.
+	It("fails fast when --limit is past the 10,000-result window", Label("pagination"), func(ctx SpecContext) {
+		res := falcon("iac", "list", "--limit", "10001", "--columns", "detection_id", "--no-headers").run(ctx)
+		if res.Code == 0 {
+			needData(len(lines(res.Stdout)), 10001, "IaC detections")
+		}
+		skipIfUnavailable(res)
+		Expect(res.Code).To(Equal(1), "stderr:\n%s", res.Stderr)
+		Expect(res.Stderr).To(MatchRegexp(`this API matches about \d+ detections and can read only the first 10000, so --limit 10001 can't return them`))
+		Expect(res.Stdout).To(BeEmpty())
+	})
 })
 
 var _ = Describe("users", Label("users"), func() {
