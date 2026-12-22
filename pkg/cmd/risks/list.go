@@ -77,7 +77,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			--limit is the number of risks to return (30 by default; set
 			page_size in the config to change it), and --all returns every
 			match. The CLI fetches the pages itself. When more risks match and
-			stdout is a terminal, a note on stderr says how many.`),
+			stdout is a terminal or AI_AGENT is set, a note on stderr says
+			how many.`),
 		Example: templates.Examples(`
             # The first risks (30 by default; set page_size in the config to change it)
             falcon risks list
@@ -137,8 +138,9 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	if err != nil {
 		return err
 	}
-	// The hint is for a person at a terminal, so a pipe or a file gets none.
-	if ios.IsStdoutTTY() && !opts.Paging.All {
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
 		cmdutil.PrintMoreHint(ios.ErrOut, len(resources), total, 0, "risks")
 	}
 	return nil

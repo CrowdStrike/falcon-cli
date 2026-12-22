@@ -80,8 +80,16 @@ func (f *fakeAPI) requests() []string {
 
 func run(t *testing.T, api *fakeAPI, tty bool, args ...string) (out, errOut string, err error) {
 	t.Helper()
+	return runAs(t, api, tty, false, args...)
+}
+
+// runAs is run with the streams also marked as an AI agent's when agent is
+// set, as AI_AGENT does.
+func runAs(t *testing.T, api *fakeAPI, tty, agent bool, args ...string) (out, errOut string, err error) {
+	t.Helper()
 	env := cmdtest.NewEnv(t, api)
 	env.Factory.IOStreams.SetStdoutTTY(tty)
+	env.Factory.IOStreams.SetAgent(agent)
 	return env.Run(NewCmdList(env.Factory), append([]string{"--output", "jsonl"}, args...)...)
 }
 
@@ -91,17 +99,20 @@ func TestList(t *testing.T) {
 		name       string
 		total      int
 		tty        bool
+		agent      bool
 		args       []string
 		wantN      int
 		wantLimits string // "" means not checked
 		wantHint   string // "" means stderr must be empty
 	}{
-		{name: "default is 30", total: 500, wantN: 30, wantLimits: "30", wantHint: "Showing 30 of about 500 vulnerabilities."},
-		{name: "limit above one page", total: 5000, args: []string{"--limit", "250"}, wantN: 250, wantLimits: "100,100,50", wantHint: "Showing 250 of about 5000 vulnerabilities."},
+		{name: "default is 30", total: 500, wantN: 30, wantLimits: "30"},
+		{name: "limit above one page", total: 5000, args: []string{"--limit", "250"}, wantN: 250, wantLimits: "100,100,50"},
 		{name: "all", total: 230, args: []string{"--all"}, wantN: 230, wantLimits: "100,100,100"},
 		{name: "terminal hint", total: 500, tty: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 500 vulnerabilities. Use --limit for more, or --all for every one."},
 		{name: "terminal hint past the window offers no --all", total: 22724, tty: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 22724 vulnerabilities. Use --limit (up to 10000) for more, or narrow the filter."},
-		{name: "pipe gets the hint on stderr", total: 22724, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 22724 vulnerabilities. Use --limit (up to 10000) for more, or narrow the filter."},
+		{name: "pipe has no hint", total: 22724, args: []string{"--limit", "5"}, wantN: 5},
+		{name: "agent hint", total: 500, agent: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 500 vulnerabilities. Use --limit for more, or --all for every one."},
+		{name: "agent, all has no hint", total: 50, agent: true, args: []string{"--all"}, wantN: 50},
 		{name: "terminal, every match returned", total: 3, tty: true, args: []string{"--limit", "5"}, wantN: 3},
 		{name: "terminal, all has no hint", total: 50, tty: true, args: []string{"--all"}, wantN: 50},
 	}
@@ -109,7 +120,7 @@ func TestList(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			api := &fakeAPI{t: t, total: tt.total}
-			out, errOut, err := run(t, api, tt.tty, tt.args...)
+			out, errOut, err := runAs(t, api, tt.tty, tt.agent, tt.args...)
 			if err != nil {
 				t.Fatalf("list error = %v", err)
 			}

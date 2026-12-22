@@ -42,8 +42,9 @@ falcon hosts list --filter "platform_name:'Linux'" --limit 500
 falcon hosts list --filter "platform_name:'Linux'" --all --output jsonl > linux-hosts.jsonl
 ```
 
-- When more results match than were returned, a note on stderr says "Showing N of about M". It is on stderr, so stdout
-  holds only the results and `falcon alerts list --columns id --no-headers | falcon alerts get -` still works.
+- When more results match than were returned, a note on stderr says "Showing N of about M", but only when stdout is a
+  terminal or the `AI_AGENT` environment variable is set, as agent tools such as Claude Code do. A pipe or a file gets
+  none, so `falcon alerts list --columns id --no-headers | falcon alerts get -` stays quiet.
 - `--all` needs no confirmation: a list only reads. When a walk will fetch more than 10,000 results, the CLI prints a
   warning on stderr after the first page and goes on, for example `warning: fetching about 1624640 alerts; press
   Ctrl-C to stop, or narrow the filter`. Narrow the filter first when you can.

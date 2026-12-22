@@ -128,6 +128,9 @@ func ioStreams() *iostreams.IOStreams {
 	} else {
 		io.SetNeverPrompt(false)
 	}
+	// AI_AGENT is the variable agent tools such as Claude Code set for the
+	// commands they run.
+	io.SetAgent(os.Getenv("AI_AGENT") != "")
 
 	return io
 }

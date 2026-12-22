@@ -247,7 +247,7 @@ falcon cloud-policies rules get --ids <uuid1>,<uuid2>
 
 List Falcon Cloud Security policy rules with optional FQL filtering.
 
---limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon cloud-policies rules list [flags]

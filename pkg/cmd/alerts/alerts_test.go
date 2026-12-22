@@ -130,15 +130,23 @@ func run(t *testing.T, h http.Handler, stdin string, args ...string) (string, er
 // runBoth is run, with stderr returned too.
 func runBoth(t *testing.T, h http.Handler, args ...string) (string, string, error) {
 	t.Helper()
-	return runTTY(t, h, false, args...)
+	return runAs(t, h, streams{}, args...)
 }
 
-// runTTY is runBoth with stdout reported as a terminal when stdoutTTY is set.
-func runTTY(t *testing.T, h http.Handler, stdoutTTY bool, args ...string) (string, string, error) {
+// streams says what the command's streams report: a terminal on stdout, or
+// an AI agent (AI_AGENT set).
+type streams struct {
+	stdoutTTY bool
+	agent     bool
+}
+
+// runAs is runBoth with the streams reporting s.
+func runAs(t *testing.T, h http.Handler, s streams, args ...string) (string, string, error) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	ios := &iostreams.IOStreams{In: io.NopCloser(strings.NewReader("")), Out: &stdout, ErrOut: &stderr}
-	ios.SetStdoutTTY(stdoutTTY)
+	ios.SetStdoutTTY(s.stdoutTTY)
+	ios.SetAgent(s.agent)
 	f := &factory.Factory{
 		IOStreams:    ios,
 		FalconClient: func() (*client.CrowdStrikeAPISpecification, error) { return falcontest.NewClient(t, h), nil },
@@ -303,10 +311,10 @@ func TestList_LongIDIsNotTruncated(t *testing.T) {
 	}
 }
 
-// TestList_HintOnStderr checks that the "Showing N of about M" hint goes
-// to stderr whenever more alerts match, whether or not stdout is a
-// terminal, and never to stdout.
-func TestList_HintOnStderr(t *testing.T) {
+// TestList_HintForTerminalsAndAgents checks that the "Showing N of about M"
+// hint goes to stderr when stdout is a terminal or an AI agent runs the
+// command, that a pipe gets none, and that it never goes to stdout.
+func TestList_HintForTerminalsAndAgents(t *testing.T) {
 	t.Parallel()
 	// The combined endpoint has 500 matches and serves pages as large as
 	// the request asks for.
@@ -337,32 +345,31 @@ func TestList_HintOnStderr(t *testing.T) {
 	tests := []struct {
 		name       string
 		h          http.Handler
-		tty        bool
+		streams    streams
 		args       []string
 		wantErr    string // substring of the returned error, which cli.Run prints to stderr
 		wantLines  int    // IDs on stdout
 		wantErrOut string // substring of stderr; empty means stderr must be empty
 	}{
 		{
-			name: "terminal, more match", h: morePages, tty: true, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"},
+			name: "terminal, more match", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"},
 			wantLines: 2, wantErrOut: "Showing 2 of about 500 alerts. Use --limit for more, or --all for every one.",
 		},
+		{name: "pipe, more match", h: morePages, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"}, wantLines: 2},
 		{
-			name: "pipe, more match", h: morePages, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"},
+			name: "agent, more match", h: morePages, streams: streams{agent: true}, args: []string{"list", "--limit", "2", "--output", "jsonl"},
 			wantLines: 2, wantErrOut: "Showing 2 of about 500 alerts. Use --limit for more, or --all for every one.",
 		},
-		{name: "terminal, every match returned", h: morePages, tty: true, args: []string{"list", "--limit", "600", "--columns", "id", "--no-headers"}, wantLines: 500},
-		{name: "terminal, all", h: morePages, tty: true, args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 500},
+		{name: "agent, all", h: morePages, streams: streams{agent: true}, args: []string{"list", "--all", "--output", "jsonl"}, wantLines: 500},
+		{name: "terminal, every match returned", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--limit", "600", "--columns", "id", "--no-headers"}, wantLines: 500},
+		{name: "terminal, all", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 500},
 		{
-			name: "terminal, query with more matches", h: overWindow, tty: true, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
+			name: "terminal, query with more matches", h: overWindow, streams: streams{stdoutTTY: true}, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
 			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts. Use --limit (up to 10000) for more, or narrow the filter.",
 		},
+		{name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"}, wantLines: 5},
 		{
-			name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
-			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts. Use --limit (up to 10000) for more, or narrow the filter.",
-		},
-		{
-			name: "terminal, query all past the window", h: overWindow, tty: true, args: []string{"list", "--query", "x", "--all", "--columns", "id", "--no-headers"},
+			name: "terminal, query all past the window", h: overWindow, streams: streams{stdoutTTY: true}, args: []string{"list", "--query", "x", "--all", "--columns", "id", "--no-headers"},
 			wantErr: windowErr, wantLines: 0,
 		},
 		{
@@ -373,15 +380,12 @@ func TestList_HintOnStderr(t *testing.T) {
 			name: "pipe, query limit past the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "20000", "--columns", "id", "--no-headers"},
 			wantErr: windowErr, wantLines: 0,
 		},
-		{
-			name: "pipe, query limit at the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "10000", "--columns", "id", "--no-headers"},
-			wantLines: 10000, wantErrOut: "Showing 10000 of about 50000 alerts.",
-		},
+		{name: "pipe, query limit at the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 10000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			out, errOut, err := runTTY(t, tt.h, tt.tty, tt.args...)
+			out, errOut, err := runAs(t, tt.h, tt.streams, tt.args...)
 			switch {
 			case tt.wantErr == "" && err != nil:
 				t.Fatalf("list error = %v", err)
@@ -444,12 +448,10 @@ func TestList_LargeWalkWarnsAndGoesOn(t *testing.T) {
 			wantErrOut: "warning: fetching about 1623381 alerts; press Ctrl-C to stop, or narrow the filter\n",
 		},
 		{
-			// The API ran out after 2000 of the 20000 asked for, so the hint
-			// follows the warning.
 			name: "large limit", args: []string{"list", "--limit", "20000", "--columns", "id", "--no-headers"}, wantLines: 2000,
-			wantErrOut: "warning: fetching about 20000 alerts; press Ctrl-C to stop, or narrow the filter\n" + "Showing 2000 of about 1623381 alerts. Use --limit for more, or --all for every one.\n",
+			wantErrOut: "warning: fetching about 20000 alerts; press Ctrl-C to stop, or narrow the filter\n",
 		},
-		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000, wantErrOut: "Showing 2000 of about 1623381 alerts. Use --limit for more, or --all for every one.\n"},
+		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

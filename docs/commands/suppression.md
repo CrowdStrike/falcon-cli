@@ -133,7 +133,7 @@ List Falcon Cloud Security suppression rules.
       Rule IDs are queried first, then resolved to full rule details.
 ```
 
---limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon suppression list [flags]

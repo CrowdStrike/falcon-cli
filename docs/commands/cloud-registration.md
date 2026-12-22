@@ -164,7 +164,7 @@ falcon cloud-registration aws get --ids 123456789012
 
 List the AWS accounts registered with Falcon Cloud Security.
 
---limit is the number of accounts to return (30 by default; set page_size in the config to change it), and --all returns every account. The CLI fetches the pages itself. When more accounts are registered and stdout is a terminal, a note on stderr says how many.
+--limit is the number of accounts to return (30 by default; set page_size in the config to change it), and --all returns every account. The CLI fetches the pages itself. When more accounts are registered and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon cloud-registration aws list [flags]

@@ -32,6 +32,7 @@ func TestList(t *testing.T) {
 	tests := []struct {
 		name       string
 		tty        bool
+		agent      bool
 		args       []string
 		wantOut    []string
 		notOut     []string
@@ -54,25 +55,37 @@ func TestList(t *testing.T) {
 			wantErrOut: []string{"Showing 2 of about 5 hosts"},
 		},
 		{
-			name:       "pipe: hint on stderr",
-			args:       []string{"--limit", "2"},
-			wantOut:    []string{"DEVICE_ID", "web-01", "WIN-07"},
+			name:       "agent: json on stdout, hint on stderr",
+			agent:      true,
+			args:       []string{"--output", "json", "--limit", "2"},
+			wantOut:    []string{`"hostname": "web-01"`},
 			notOut:     []string{nextCursor, "Showing"},
 			wantErrOut: []string{"Showing 2 of about 5 hosts. Use --limit for more, or --all for every one."},
 		},
 		{
-			name:       "pipe: json on stdout, hint on stderr",
-			args:       []string{"--output", "json", "--limit", "2"},
-			wantOut:    []string{`"hostname": "web-01"`},
-			notOut:     []string{nextCursor, "Showing"},
-			wantErrOut: []string{"Showing 2 of about 5 hosts"},
+			name:    "agent: no hint with --all",
+			agent:   true,
+			args:    []string{"--output", "json", "--all"},
+			wantOut: []string{`"hostname": "web-01"`},
+			notOut:  []string{"Showing"},
 		},
 		{
-			name:       "client-side grep",
-			args:       []string{"--grep", "contained", "--columns", "hostname", "--limit", "2"},
-			wantOut:    []string{"WIN-07"},
-			notOut:     []string{"web-01"},
-			wantErrOut: []string{"Showing 2 of about 5 hosts"}, // the hint counts what the API returned, before --grep
+			name:    "pipe: no hint",
+			args:    []string{"--limit", "2"},
+			wantOut: []string{"DEVICE_ID", "web-01", "WIN-07"},
+			notOut:  []string{nextCursor, "Showing"},
+		},
+		{
+			name:    "pipe: json has no hint",
+			args:    []string{"--output", "json", "--limit", "2"},
+			wantOut: []string{`"hostname": "web-01"`},
+			notOut:  []string{nextCursor, "Showing"},
+		},
+		{
+			name:    "client-side grep",
+			args:    []string{"--grep", "contained", "--columns", "hostname", "--limit", "2"},
+			wantOut: []string{"WIN-07"},
+			notOut:  []string{"web-01"},
 		},
 	}
 
@@ -81,6 +94,7 @@ func TestList(t *testing.T) {
 			t.Parallel()
 			env, _ := newHostsEnv(t)
 			env.Factory.IOStreams.SetStdoutTTY(tt.tty)
+			env.Factory.IOStreams.SetAgent(tt.agent)
 
 			out, errOut, err := env.Run(NewHostsCmd(env.Factory), append([]string{"list"}, tt.args...)...)
 			if err != nil {

@@ -104,8 +104,16 @@ func allLimits(c command) []string {
 
 func run(t *testing.T, api *fakeAPI, tty bool, args ...string) (out, errOut string, err error) {
 	t.Helper()
+	return runAs(t, api, tty, false, args...)
+}
+
+// runAs is run with the streams also marked as an AI agent's when agent is
+// set, as AI_AGENT does.
+func runAs(t *testing.T, api *fakeAPI, tty, agent bool, args ...string) (out, errOut string, err error) {
+	t.Helper()
 	env := cmdtest.NewEnv(t, api)
 	env.Factory.IOStreams.SetStdoutTTY(tty)
+	env.Factory.IOStreams.SetAgent(agent)
 	return env.Run(NewKubernetesCmd(env.Factory), append([]string{api.cmd.name, "--output", "jsonl"}, args...)...)
 }
 
@@ -117,17 +125,20 @@ func TestList(t *testing.T) {
 			name       string
 			total      int
 			tty        bool
+			agent      bool
 			args       []string
 			wantN      int
 			wantLimits []string // nil: not checked
 			wantHint   string   // "" means stderr must be empty
 		}{
-			{name: "default is 30", total: 500, args: nil, wantN: 30, wantLimits: []string{"30"}, wantHint: "Showing 30 of about 500 " + c.name + "."},
-			{name: "limit above one page", total: 5000, args: []string{"--limit", strconv.Itoa(c.maxPage + 20)}, wantN: c.maxPage + 20, wantLimits: []string{page, "20"}, wantHint: "Showing " + strconv.Itoa(c.maxPage+20) + " of about 5000 " + c.name + "."},
+			{name: "default is 30", total: 500, args: nil, wantN: 30, wantLimits: []string{"30"}},
+			{name: "limit above one page", total: 5000, args: []string{"--limit", strconv.Itoa(c.maxPage + 20)}, wantN: c.maxPage + 20, wantLimits: []string{page, "20"}},
 			{name: "all", total: c.maxPage + 5, args: []string{"--all"}, wantN: c.maxPage + 5, wantLimits: allLimits(c)},
 			{name: "terminal hint", total: 500, tty: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 500 " + c.name + ". Use --limit for more, or --all for every one."},
 			{name: "terminal hint past the window offers no --all", total: 20000, tty: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 20000 " + c.name + ". Use --limit (up to 10000) for more, or narrow the filter."},
-			{name: "pipe gets the hint on stderr", total: 500, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 500 " + c.name + ". Use --limit for more, or --all for every one."},
+			{name: "pipe has no hint", total: 500, args: []string{"--limit", "5"}, wantN: 5},
+			{name: "agent hint", total: 500, agent: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: "Showing 5 of about 500 " + c.name + ". Use --limit for more, or --all for every one."},
+			{name: "agent, all has no hint", total: 50, agent: true, args: []string{"--all"}, wantN: 50},
 			{name: "terminal, every match returned", total: 3, tty: true, args: []string{"--limit", "5"}, wantN: 3},
 			{name: "terminal, all has no hint", total: 50, tty: true, args: []string{"--all"}, wantN: 50},
 		}
@@ -139,7 +150,7 @@ func TestList(t *testing.T) {
 					tt.wantHint = ""
 				}
 				api := &fakeAPI{t: t, cmd: c, total: tt.total}
-				out, errOut, err := run(t, api, tt.tty, tt.args...)
+				out, errOut, err := runAs(t, api, tt.tty, tt.agent, tt.args...)
 				if err != nil {
 					t.Fatalf("%s error = %v", c.name, err)
 				}

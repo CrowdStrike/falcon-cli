@@ -64,7 +64,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			page_size in the config to change it), and --all returns every
 			match. The CLI fetches the pages itself and stops as soon as it has
 			enough, so there is no page token to pass between calls. When more
-			alerts match, a note on stderr says how many.
+			alerts match and stdout is a terminal or AI_AGENT is set, a note
+			on stderr says how many.
 
 			A walk of more than 10,000 alerts prints a warning on stderr and
 			goes on; press Ctrl-C to stop it.
@@ -159,8 +160,9 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		return err
 	}
 	// The hint goes to stderr after the results, so it is the last thing a
-	// person sees and never mixes with the data on stdout.
-	if !opts.Paging.All {
+	// person sees and never mixes with the data on stdout. It is for a person
+	// at a terminal or an AI agent; a script that pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
 		var depth int64 // the combined endpoint has no depth window
 		if opts.Query != "" {
 			depth = alerts.MaxQueryWindow
