@@ -30,8 +30,9 @@ import (
 )
 
 // ErrIncomplete reports that a command printed some of the results it was
-// asked for but not all of them: an --all walk stopped at the API's
-// deepest offset, or some of the IDs it was given matched nothing. Return
+// asked for but not all of them: a walk got to the API's depth window after
+// the first page (see Walk.Done), or some of the IDs it was given matched
+// nothing. Return
 // it after printing the results that were found, so a script sees a
 // non-zero exit status while stdout still holds the partial output.
 var ErrIncomplete = errors.New("results are incomplete")

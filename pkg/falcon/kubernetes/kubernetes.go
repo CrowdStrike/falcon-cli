@@ -34,9 +34,9 @@ import (
 )
 
 const (
-	// maxDepth is the deepest offset+limit the container security combined
+	// MaxDepth is the deepest offset+limit the container security combined
 	// endpoints accept; past it they return HTTP 400.
-	maxDepth = 10000
+	MaxDepth = int64(10000)
 	// MaxClusterPage, MaxContainerPage, MaxImagePage and MaxDetectionPage are
 	// the largest pages the combined endpoints return. The container endpoint
 	// accepts up to 5000 live, but a page that large takes longer than the
@@ -73,7 +73,7 @@ type DetectionsListParams struct {
 type OnPage = func(fetched, total int64) error
 
 // list walks a combined endpoint from offset 0 and returns the results with
-// the total the API reported. A walk that needs more than maxDepth results
+// the total the API reported. A walk that needs more than MaxDepth results
 // fails after the first page with a *falcon.DepthError; one that gets there
 // only later returns the results so far with an error wrapping
 // falcon.ErrMaxOffset. On success the result is never nil.
@@ -85,7 +85,7 @@ func list[T any](ctx context.Context, p ListParams, maxPage int64, onPage OnPage
 	if p.All {
 		want = 0
 	}
-	return falcon.WalkOffset(ctx, falcon.WalkRequest{Want: want, MaxPage: maxPage, MaxDepth: maxDepth, OnPage: onPage}, fetch)
+	return falcon.WalkOffset(ctx, falcon.WalkRequest{Want: want, MaxPage: maxPage, MaxDepth: MaxDepth, OnPage: onPage}, fetch)
 }
 
 // ListClusters returns the Kubernetes clusters matching p and the number of

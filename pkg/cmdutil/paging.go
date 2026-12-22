@@ -194,9 +194,15 @@ func (w *Walk) clear() {
 
 // PrintMoreHint tells a person at a terminal that more results match than
 // were returned, and how to get them. It prints nothing when every match was
-// returned. noun is plural, e.g. "alerts".
-func PrintMoreHint(w io.Writer, got int, total int64, noun string) {
+// returned. maxDepth is the API's depth window, the WalkRequest.MaxDepth of
+// the walk, or 0 for none: when more match than that, --all would fail, so
+// the hint does not offer it. noun is plural, e.g. "alerts".
+func PrintMoreHint(w io.Writer, got int, total, maxDepth int64, noun string) {
 	if total <= int64(got) {
+		return
+	}
+	if maxDepth > 0 && total > maxDepth {
+		fmt.Fprintf(w, "Showing %d of about %d %s. Use --limit (up to %d) for more, or narrow the filter.\n", got, total, noun, maxDepth)
 		return
 	}
 	fmt.Fprintf(w, "Showing %d of about %d %s. Use --limit for more, or --all for every one.\n", got, total, noun)

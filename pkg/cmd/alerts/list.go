@@ -163,7 +163,11 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	// person sees and never mixes with the data on stdout. It is for a person
 	// at a terminal, so a pipe or a file gets none.
 	if ios.IsStdoutTTY() && !opts.Paging.All {
-		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Alerts), res.Total, "alerts")
+		var depth int64 // the combined endpoint has no depth window
+		if opts.Query != "" {
+			depth = alerts.MaxQueryWindow
+		}
+		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Alerts), res.Total, depth, "alerts")
 	}
 	return nil
 }

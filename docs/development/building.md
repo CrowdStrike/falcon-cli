@@ -155,7 +155,9 @@ on stdout). A walk that gets to the window only later, because the API
 reports no total or the total grew, stops there with `falcon.ErrMaxOffset`;
 `walk.Done` makes it `cmdutil.ErrIncomplete`, so print the results, then
 return the error. Set `Walk.MaxSource` and `Walk.MaxFix` to change the words
-of that error. `kubernetes` and `container-vulnerabilities list` are the
+of that error. Export the window from the API package and pass it to
+`cmdutil.PrintMoreHint`, so the hint does not offer `--all` when more match
+than the window. `kubernetes` and `container-vulnerabilities list` are the
 examples.
 
 Check each endpoint live before you trust the spec: the largest page, the
@@ -164,7 +166,7 @@ from the spec. For example, the container detections endpoint reports the
 size of the page as its total, so its fetch function returns 0 (no total).
 
 `falcon.PageOffset` and `falcon.PageToken` serve the commands that still take
-`--offset` and `--max-results`. Don't use them for a new command.
+`--offset`. Don't use them for a new command.
 
 ## Documentation
 

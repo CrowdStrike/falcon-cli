@@ -145,7 +145,7 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	}
 	// The hint is for a person at a terminal, so a pipe or a file gets none.
 	if ios.IsStdoutTTY() && !opts.Paging.All {
-		cmdutil.PrintMoreHint(ios.ErrOut, len(vulns), total, "vulnerabilities")
+		cmdutil.PrintMoreHint(ios.ErrOut, len(vulns), total, vulnerabilities.MaxDepth, "vulnerabilities")
 	}
 	return nil
 }

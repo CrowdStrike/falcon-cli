@@ -57,7 +57,8 @@ falcon hosts list --filter "platform_name:'Linux'" --all --output jsonl > linux-
 The `kubernetes` list commands and `container-vulnerabilities list` can't page past 10,000 results either, for any
 filter. When more than 10,000 match, `--all` or a `--limit` above 10,000 fails (exit status `1`) after the first page
 and prints nothing on stdout; narrow `--filter` to see the rest. `--limit 10000` or less returns the first results and
-exits `0`. The default `--limit` is the `page_size` setting (30).
+exits `0`. When more than 10,000 match, the "Showing N of about M" note says `Use --limit (up to 10000) for more, or
+narrow the filter` instead of offering `--all`. The default `--limit` is the `page_size` setting (30).
 
 `kubernetes detections` is different: its API does not report how many detections match, so it prints no "Showing N of
 about M" note and can't tell in advance that more than 10,000 match. When `--all` or a `--limit` above 10,000 gets to

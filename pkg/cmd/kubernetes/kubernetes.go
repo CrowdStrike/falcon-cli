@@ -129,7 +129,7 @@ func runList[T any](cmd *cobra.Command, f *factory.Factory, opts *listOptions, d
 	}
 	// The hint is for a person at a terminal, so a pipe or a file gets none.
 	if ios.IsStdoutTTY() && !opts.Paging.All {
-		cmdutil.PrintMoreHint(ios.ErrOut, len(items), total, noun)
+		cmdutil.PrintMoreHint(ios.ErrOut, len(items), total, kubernetes.MaxDepth, noun)
 	}
 	return nil
 }

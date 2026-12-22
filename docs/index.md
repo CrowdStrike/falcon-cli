@@ -10,7 +10,7 @@
 
 - [Configuration](guides/configuration.md): credentials, the config file, profiles, the OS keychain, cloud vaults, retries
 - [Output formats](guides/output.md): table, JSON, JSONL, TOON and CSV; table flags; `--grep` and `--sort-by`
-- [Pagination](guides/pagination.md): `--all`, `--max-results`, the 10,000-result limit, and the commands that page for you
+- [Pagination](guides/pagination.md): `--limit` and `--all`, the 10,000-result limit, and the commands that page for you
 - [Write commands](guides/write-commands.md): confirmation, `--yes` and `--dry-run`
 - [Errors and exit codes](guides/exit-codes.md)
 

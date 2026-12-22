@@ -349,7 +349,7 @@ func TestList_HintsOnlyWhenStdoutIsATerminal(t *testing.T) {
 		{name: "terminal, all", h: morePages, tty: true, args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 500},
 		{
 			name: "terminal, query with more matches", h: overWindow, tty: true, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
-			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts.",
+			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts. Use --limit (up to 10000) for more, or narrow the filter.",
 		},
 		{name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"}, wantLines: 5},
 		{

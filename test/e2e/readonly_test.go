@@ -106,6 +106,28 @@ var _ = Describe("read-only commands", func() {
 	}
 })
 
+// pagedForYou are the list commands whose --limit is the number of results.
+// They reject the removed paging flags before they call the API.
+var pagedForYou = []listCommand{
+	{label: "container-vulnerabilities", args: []string{"container-vulnerabilities", "list"}},
+	{label: "kubernetes", args: []string{"kubernetes", "clusters"}},
+	{label: "kubernetes", args: []string{"kubernetes", "containers"}},
+	{label: "kubernetes", args: []string{"kubernetes", "detections"}},
+	{label: "kubernetes", args: []string{"kubernetes", "images"}},
+}
+
+var _ = Describe("commands that page for you", func() {
+	for _, lc := range pagedForYou {
+		name := strings.Join(lc.args, " ") + " "
+		It(name+"rejects --all with --limit, and the removed --offset and --max-results", Label(lc.label, "pagination"), func(ctx SpecContext) {
+			with := func(extra ...string) []string { return append(append([]string{}, lc.args...), extra...) }
+			falcon(with("--all", "--limit", "5")...).fails(ctx, "--all and --limit can't be used together")
+			falcon(with("--offset", "10")...).fails(ctx, "unknown flag: --offset")
+			falcon(with("--all", "--max-results", "10")...).fails(ctx, "unknown flag: --max-results")
+		})
+	}
+})
+
 var _ = Describe("users", Label("users"), func() {
 	It("gets a user by email and by UUID, once", func(ctx SpecContext) {
 		list := falcon("users", "list", "--limit", "1").records(ctx)

@@ -246,13 +246,25 @@ func TestWalk_ProgressLine(t *testing.T) {
 func TestPrintMoreHint(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	PrintMoreHint(&buf, 5, 5, "hosts")
-	PrintMoreHint(&buf, 0, 0, "hosts")
+	PrintMoreHint(&buf, 5, 5, 0, "hosts")
+	PrintMoreHint(&buf, 0, 0, 0, "hosts")
+	PrintMoreHint(&buf, 30, 30, 10000, "images")
 	if buf.Len() != 0 {
 		t.Errorf("hint = %q, want none when every match was returned", buf.String())
 	}
-	PrintMoreHint(&buf, 5, 1289, "hosts")
-	if want := "Showing 5 of about 1289 hosts. Use --limit for more, or --all for every one.\n"; buf.String() != want {
-		t.Errorf("hint = %q, want %q", buf.String(), want)
+	tests := []struct {
+		total, maxDepth int64
+		want            string
+	}{
+		{total: 1289, want: "Showing 5 of about 1289 hosts. Use --limit for more, or --all for every one.\n"},
+		{total: 10000, maxDepth: 10000, want: "Showing 5 of about 10000 hosts. Use --limit for more, or --all for every one.\n"},
+		{total: 11158, maxDepth: 10000, want: "Showing 5 of about 11158 hosts. Use --limit (up to 10000) for more, or narrow the filter.\n"},
+	}
+	for _, tt := range tests {
+		buf.Reset()
+		PrintMoreHint(&buf, 5, tt.total, tt.maxDepth, "hosts")
+		if buf.String() != tt.want {
+			t.Errorf("total %d, depth %d: hint = %q, want %q", tt.total, tt.maxDepth, buf.String(), tt.want)
+		}
 	}
 }

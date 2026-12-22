@@ -35,9 +35,9 @@ const (
 	// MaxPage is the largest page the combined vulnerabilities endpoint
 	// returns.
 	MaxPage = int64(100)
-	// maxDepth is the deepest offset+limit the endpoint accepts. Live, it
+	// MaxDepth is the deepest offset+limit the endpoint accepts. Live, it
 	// returns HTTP 500, not 400, past it.
-	maxDepth = int64(10000)
+	MaxDepth = int64(10000)
 )
 
 // ListParams selects the container vulnerabilities List returns.
@@ -69,7 +69,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 	if p.All {
 		want = 0
 	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, MaxDepth: maxDepth, OnPage: onPage}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, MaxDepth: MaxDepth, OnPage: onPage}
 	return falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIVulnerabilityCombined, int64, error) {
 		q := container_vulnerabilities.NewReadCombinedVulnerabilitiesParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)
