@@ -30,9 +30,10 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// maxQueryLimit is the largest page the suppression rule queries endpoint
-// returns.
-const maxQueryLimit = int64(50)
+// MaxPage is the largest page the suppression rule queries endpoint returns,
+// as the spec and the docs give it. Live, it accepts up to 100 and rejects a
+// larger limit with HTTP 400.
+const MaxPage = int64(50)
 
 // ListParams selects the suppression rules List returns.
 type ListParams struct {
@@ -40,47 +41,54 @@ type ListParams struct {
 	Filter string
 	// Sort is an FQL sort expression.
 	Sort string
-	// Limit is the page size. With All, 0 means the API maximum.
+	// Limit is the number of rules to return. List fetches as many pages of
+	// IDs as that takes. Values below 1 mean one full page. All overrides it.
 	Limit int64
-	// Offset is the first result to fetch.
-	Offset int64
-	// All fetches every page from Offset onwards instead of a single one.
+	// All returns every match.
 	All bool
 }
 
-// List returns the suppression rules matching p, in API order. It never
-// returns a nil slice on success.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ApimodelsSuppressionRule, error) {
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxQueryLimit, All: p.All}
-	ids, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+// List returns the suppression rules matching p, in API order, and the
+// number of matches. It walks the rule IDs, then fetches the rules in batches.
+// onPage, when not nil, is called after every page of IDs with the IDs
+// fetched so far and the total; an error from it stops the walk and List
+// returns it unchanged. On success the result is never nil.
+//
+// The endpoint has no known depth window: live, it accepts any offset.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.ApimodelsSuppressionRule, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxPage
+	}
+	if p.All {
+		want = 0
+	}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		q := cloud_policies.NewQuerySuppressionRulesParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)
 		q.Sort = falcon.StringPtr(p.Sort)
 		q.Limit = &limit
 		q.Offset = &offset
 		resp, err := c.CloudPolicies.QuerySuppressionRules(q)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "query suppression rules")
+		}
+		if resp.Payload == nil {
+			return nil, 0, nil
 		}
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "query suppression rules")
+		return nil, 0, err
 	}
-	if len(ids) == 0 {
-		return []*models.ApimodelsSuppressionRule{}, nil
-	}
-
 	rules, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsSuppressionRule, error) {
 		return getRules(ctx, c, batch)
 	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get suppression rules")
+		return nil, 0, falcon.HandleAPIError(err, "get suppression rules")
 	}
-	if rules == nil {
-		rules = []*models.ApimodelsSuppressionRule{}
-	}
-	return rules, nil
+	return rules, total, nil
 }
 
 // Get returns the suppression rules with the given IDs in a single request.
