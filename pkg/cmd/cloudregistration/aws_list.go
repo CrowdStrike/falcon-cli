@@ -21,9 +21,10 @@
 package cloudregistration
 
 import (
-	"context"
+	"errors"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
@@ -35,9 +36,7 @@ import (
 type awsListOptions struct {
 	Factory *factory.Factory
 
-	Limit  int64
-	Offset int64
-	All    bool
+	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
 }
@@ -50,53 +49,62 @@ func NewCmdAWSList(f *factory.Factory) *cobra.Command {
 		Use:         "list",
 		Short:       "List registered AWS accounts",
 		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationRead),
-		Long:        templates.LongDesc(`List all AWS accounts registered with Falcon Cloud Security.`),
+		Long: templates.LongDesc(`
+			List the AWS accounts registered with Falcon Cloud Security.
+
+			--limit is the number of accounts to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			account. The CLI fetches the pages itself. When more accounts are registered and
+			stdout is a terminal, a note on stderr says how many.`),
 		Example: templates.Examples(`
-            # List all AWS accounts
+            # The first accounts (30 by default; set page_size in the config to change it)
             falcon cloud-registration aws list
 
             # Output as JSON
             falcon cloud-registration aws list --output json
 
-            # Fetch every registered account
+            # Every registered account
             falcon cloud-registration aws list --all
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAWSList(cmd.Context(), opts)
+			return runAWSList(cmd, opts)
 		},
 	}
 
-	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
-	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 
 	return cmd
 }
 
-func runAWSList(ctx context.Context, opts *awsListOptions) error {
+func runAWSList(cmd *cobra.Command, opts *awsListOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
-
-	resources, err := registration.ListAWSAccounts(ctx, client, registration.AWSListParams{
-		Limit:  opts.Limit,
-		Offset: opts.Offset,
-		All:    opts.All,
-	})
-	if err != nil {
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, registration.MaxAWSPage, "accounts")
+	resources, total, err := registration.ListAWSAccounts(cmd.Context(), client, registration.AWSListParams{
+		Limit: opts.Paging.Limit,
+		All:   opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
-	// A nil result means the query matched no account IDs; print it without
-	// the table options.
-	if resources == nil {
-		printer := output.NewPrinter(output.Format(opts.Output), awsAccountTableDef)
-		return printer.Print(opts.Factory.IOStreams.Out, nil)
+	shown := resources
+	if err := output.NewPrinter(output.Format(opts.Output), awsAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown); err != nil {
+		return err
 	}
-
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.Output), awsAccountTableDef, tableOpts)
-	return printer.Print(opts.Factory.IOStreams.Out, resources)
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal, so a pipe or a file gets none.
+	if ios.IsStdoutTTY() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(resources), total, 0, "accounts")
+	}
+	return nil
 }
