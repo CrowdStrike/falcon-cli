@@ -32,8 +32,8 @@ import (
 
 const (
 	frameworksQueryPath   = "/cloud-policies/queries/compliance/frameworks/v1"
-	controlsQueryPath     = "/cloud-policies/queries/compliance/controls/v1"
 	controlsEntitiesPath  = "/cloud-policies/entities/compliance/controls/v1"
+	rulesQueryPath        = "/cloud-policies/queries/rules/v1"
 	frameworkPosturesPath = "/cloud-security-compliance/entities/framework-posture-summaries/v1"
 	rulePosturesPath      = "/cloud-security-compliance/entities/rule-posture-summaries/v1"
 )
@@ -139,7 +139,7 @@ func TestRulePostures_DiscoversIDs(t *testing.T) {
 	var gotQuery, gotFilter, gotIDs string
 	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case controlsQueryPath:
+		case rulesQueryPath:
 			gotQuery = r.URL.RawQuery
 			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"r1", "r2"}})
 		case rulePosturesPath:
@@ -171,7 +171,7 @@ func TestRulePostures_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 	_, err := compliance.RulePostures(t.Context(), c, compliance.RulePosturesParams{Limit: 10})
-	wantForbidden(t, err, "query compliance controls")
+	wantForbidden(t, err, "query policy rules")
 
 	_, err = compliance.RulePostures(t.Context(), c, compliance.RulePosturesParams{IDs: []string{"x"}})
 	wantForbidden(t, err, "get compliance rule posture summaries")

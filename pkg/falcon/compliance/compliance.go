@@ -94,13 +94,15 @@ type RulePosturesParams struct {
 func RulePostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p RulePosturesParams) ([]*models.ComplianceRulePostureSummary, error) {
 	ids := p.IDs
 	if len(ids) == 0 {
-		qp := cloud_policies.NewQueryComplianceControlsParams().WithContext(ctx)
+		// The posture endpoint takes policy rule IDs. Compliance control IDs
+		// are a different set, and it answers them with HTTP 404.
+		qp := cloud_policies.NewQueryRuleParams().WithContext(ctx)
 		qp.Filter = falcon.StringPtr(p.Filter)
 		limit := p.Limit
 		qp.Limit = &limit
-		qr, err := c.CloudPolicies.QueryComplianceControls(qp)
+		qr, err := c.CloudPolicies.QueryRule(qp)
 		if err != nil {
-			return nil, falcon.HandleAPIError(err, "query compliance controls")
+			return nil, falcon.HandleAPIError(err, "query policy rules")
 		}
 		if qr.Payload != nil {
 			ids = qr.Payload.Resources
