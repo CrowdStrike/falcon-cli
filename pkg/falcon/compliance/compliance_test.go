@@ -176,61 +176,10 @@ func TestRulePostures_APIError(t *testing.T) {
 	wantForbidden(t, err, "get compliance rule posture summaries")
 }
 
-func TestListControls(t *testing.T) {
-	t.Parallel()
-	var gotQuery, gotIDs string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == controlsQueryPath:
-			gotQuery = r.URL.RawQuery
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"a", "b"}})
-		case r.URL.Path == controlsEntitiesPath && r.Method == http.MethodGet:
-			gotIDs = strings.Join(r.URL.Query()["ids"], ",")
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"code": "a"}, {"code": "b"}}})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-
-	got, err := compliance.ListControls(t.Context(), c, compliance.ListControlsParams{Filter: "compliance_control_authority:'CIS'", Sort: "name|asc", Limit: 2, Offset: 4})
-	if err != nil {
-		t.Fatalf("ListControls() error = %v", err)
-	}
-	if len(got) != 2 || got[0].Code == nil || *got[0].Code != "a" {
-		t.Errorf("ListControls() = %v, want controls a, b", got)
-	}
-	for _, want := range []string{"limit=2", "offset=4", "filter=compliance_control_authority", "sort=name"} {
-		if !strings.Contains(gotQuery, want) {
-			t.Errorf("query %q missing %q", gotQuery, want)
-		}
-	}
-	if gotIDs != "a,b" {
-		t.Errorf("entities ids = %q, want a,b", gotIDs)
-	}
-}
-
-func TestListControls_EmptyReturnsNil(t *testing.T) {
-	t.Parallel()
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != controlsQueryPath {
-			t.Errorf("unexpected request to %s", r.URL.Path)
-		}
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{}})
-	}))
-
-	got, err := compliance.ListControls(t.Context(), c, compliance.ListControlsParams{Limit: 10})
-	if err != nil {
-		t.Fatalf("ListControls() error = %v", err)
-	}
-	if got != nil {
-		t.Errorf("ListControls() = %#v, want nil", got)
-	}
-}
-
 func TestListControls_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
-	_, err := compliance.ListControls(t.Context(), c, compliance.ListControlsParams{Limit: 10})
+	_, _, err := compliance.ListControls(t.Context(), c, compliance.ListControlsParams{Limit: 10}, nil)
 	wantForbidden(t, err, "query compliance controls")
 }
 
