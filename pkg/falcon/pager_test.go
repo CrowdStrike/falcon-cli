@@ -542,11 +542,13 @@ func TestMetaTotal(t *testing.T) {
 
 // walkAPI serves n numbered items, by offset or by token, with the total.
 // With stickyToken it returns a next token even after the last item, as some
-// APIs do, so only an empty page ends the walk.
+// APIs do, so only an empty page ends the walk. pageCap, when positive, is a
+// page size the API applies without saying so.
 type walkAPI struct {
 	n           int64
 	reportTotal bool
 	stickyToken bool
+	pageCap     int64
 	failAt      int // number of the request that fails, from 1; 0 for none
 
 	limits []int64
@@ -557,6 +559,9 @@ func (f *walkAPI) page(start, limit int64) ([]int64, int64, error) {
 	f.limits = append(f.limits, limit)
 	if len(f.limits) == f.failAt {
 		return nil, 0, errBoom
+	}
+	if f.pageCap > 0 {
+		limit = min(limit, f.pageCap)
 	}
 	items := seq(start, min(f.n, start+limit))
 	var total int64
@@ -601,6 +606,8 @@ func TestWalkOffset(t *testing.T) {
 		{name: "offset at the total needs no extra request", api: walkAPI{n: 2000, reportTotal: true}, req: WalkRequest{MaxPage: 1000}, wantItems: 2000, wantLimits: []int64{1000, 1000}},
 		{name: "want over the total stops at the total", api: walkAPI{n: 1200, reportTotal: true}, req: WalkRequest{Want: 5000, MaxPage: 1000}, wantItems: 1200, wantLimits: []int64{1000, 1000}},
 		{name: "empty page", api: walkAPI{n: 0, reportTotal: true}, req: WalkRequest{MaxPage: 1000}, wantItems: 0, wantLimits: []int64{1000}},
+		{name: "silent page cap does not end the walk when the total is known", api: walkAPI{n: 1800, reportTotal: true, pageCap: 500}, req: WalkRequest{MaxPage: 1000}, wantItems: 1800, wantLimits: []int64{1000, 1000, 1000, 1000}},
+		{name: "silent page cap with want asks for the rest", api: walkAPI{n: 50000, reportTotal: true, pageCap: 500}, req: WalkRequest{Want: 1200, MaxPage: 1000}, wantItems: 1200, wantLimits: []int64{1000, 700, 200}},
 		{name: "no total ends on a short page", api: walkAPI{n: 1500}, req: WalkRequest{MaxPage: 1000}, wantItems: 1500, wantLimits: []int64{1000, 1000}},
 		{name: "no total ends on an empty page", api: walkAPI{n: 2000}, req: WalkRequest{MaxPage: 1000}, wantItems: 2000, wantLimits: []int64{1000, 1000, 1000}},
 		{name: "depth stops the walk and reports it", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantErr: ErrMaxOffset},
@@ -757,6 +764,23 @@ func TestWalk_CancelledContext(t *testing.T) {
 			}
 			if len(api.limits) != 1 {
 				t.Errorf("requests = %d, want 1", len(api.limits))
+			}
+		})
+	}
+}
+
+func TestWalk_PageSizeMustBePositive(t *testing.T) {
+	t.Parallel()
+	for name, walk := range walkers {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			api := &walkAPI{n: 50}
+			got, _, err := walk(context.Background(), WalkRequest{}, api)
+			if err == nil || got != nil {
+				t.Fatalf("walk = %v, %v; want nil and an error", got, err)
+			}
+			if len(api.limits) != 0 {
+				t.Errorf("requests = %d, want 0", len(api.limits))
 			}
 		})
 	}

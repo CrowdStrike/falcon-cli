@@ -101,9 +101,8 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 
 // combinedPage returns a falcon.TokenWalkFunc that fetches one page of
 // GET /devices/combined/devices/v1. Empty filter, sort and fields are left
-// out of the request. The total it returns stays at the last one reported.
+// out of the request.
 func combinedPage(c *client.CrowdStrikeAPISpecification, filter, sort, fields string) falcon.TokenWalkFunc[*models.DeviceapiDeviceSwagger] {
-	var total int64
 	return func(ctx context.Context, token string, limit int64) ([]*models.DeviceapiDeviceSwagger, string, int64, error) {
 		params := hostsapi.NewCombinedDevicesByFilterParams().WithContext(ctx)
 		params.Limit = &limit
@@ -116,10 +115,8 @@ func combinedPage(c *client.CrowdStrikeAPISpecification, filter, sort, fields st
 		if err != nil {
 			return nil, "", 0, falcon.HandleAPIError(err, "CombinedDevicesByFilter")
 		}
-		if resp.Payload == nil {
-			return nil, "", total, nil
-		}
 		var next string
+		var total int64
 		if meta := resp.Payload.Meta; meta != nil && meta.Pagination != nil {
 			next = meta.Pagination.Next
 			total = falcon.Deref(meta.Pagination.Total)

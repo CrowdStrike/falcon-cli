@@ -97,8 +97,6 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 	}
 
 	filter := visibleFilter(p.Filter, p.IncludeHidden)
-	// last is the total the API reported last, for a page with no payload.
-	var last int64
 	found, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxPageSize, OnPage: onPage},
 		func(ctx context.Context, after string, limit int64) ([]*models.DetectsAlert, string, int64, error) {
 			params := alerts.NewPostCombinedAlertsV1Params().WithContext(ctx).WithBody(&models.DetectsapiPostCombinedAlertsV1RequestSwagger{
@@ -111,15 +109,13 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 			if err != nil {
 				return nil, "", 0, falcon.HandleAPIError(err, "PostCombinedAlertsV1")
 			}
-			if resp.Payload == nil {
-				return nil, "", last, nil
-			}
 			var next string
+			var total int64
 			if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
 				next = m.Pagination.After
-				last = int64(falcon.Deref(m.Pagination.Total))
+				total = int64(falcon.Deref(m.Pagination.Total))
 			}
-			return resp.Payload.Resources, next, last, nil
+			return resp.Payload.Resources, next, total, nil
 		})
 	if err != nil {
 		return nil, err
@@ -143,9 +139,6 @@ func listByQuery(ctx context.Context, c *client.CrowdStrikeAPISpecification, p L
 		resp, err := c.Alerts.QueryV2(params)
 		if err != nil {
 			return nil, 0, falcon.HandleAPIError(err, "QueryV2")
-		}
-		if resp.Payload == nil {
-			return nil, 0, nil
 		}
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})

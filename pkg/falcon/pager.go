@@ -39,9 +39,9 @@ const (
 	MaxIDsPerRequest = 100
 )
 
-// ErrMaxOffset reports that PageOffset stopped at PageRequest.MaxOffset while
-// the API still had more results. PageOffset returns it together with the
-// results fetched so far.
+// ErrMaxOffset reports that PageOffset stopped at PageRequest.MaxOffset, or
+// WalkOffset at WalkRequest.MaxDepth, while the API still had more results.
+// Both return it together with the results fetched so far.
 var ErrMaxOffset = errors.New("reached the deepest offset this API can page to")
 
 // ErrMaxResults reports that PageOffset stopped at PageRequest.MaxResults, as
@@ -186,8 +186,9 @@ func PageToken[T any](ctx context.Context, limit int64, fetch TokenPageFunc[T]) 
 type WalkRequest struct {
 	// Want is the number of results to return, or 0 for every result.
 	Want int64
-	// MaxPage is the largest page the API returns. Each request asks for
-	// MaxPage results, or for the results still needed when that is fewer.
+	// MaxPage is the largest page the API returns, and must be positive.
+	// Each request asks for MaxPage results, or for the results still needed
+	// when that is fewer.
 	MaxPage int64
 	// MaxDepth, when positive, is the deepest offset+limit an offset-paged
 	// API accepts. WalkOffset never asks past it; see ErrMaxOffset.
@@ -207,11 +208,18 @@ type TokenWalkFunc[T any] func(ctx context.Context, token string, limit int64) (
 // pageLimit returns the page size for the next request of req once got
 // results have been fetched.
 func (req WalkRequest) pageLimit(got int64) int64 {
-	limit := req.MaxPage
-	if req.Want > 0 && (limit <= 0 || limit > req.Want-got) {
-		limit = req.Want - got
+	if req.Want > 0 {
+		return min(req.MaxPage, req.Want-got)
 	}
-	return limit
+	return req.MaxPage
+}
+
+// check reports a request that the walk can't page with.
+func (req WalkRequest) check() error {
+	if req.MaxPage <= 0 {
+		return fmt.Errorf("walk page size must be positive, got %d", req.MaxPage)
+	}
+	return nil
 }
 
 // page reports a page that brings the walk to got results, of about total,
@@ -233,9 +241,13 @@ func (req WalkRequest) page(got, total int64) (enough bool, err error) {
 // shorter than the page size. With req.MaxDepth set and more results left, it
 // stops before going past that depth and returns the results so far with an
 // error wrapping ErrMaxOffset. An error from fetch or req.OnPage, or the end
-// of ctx, stops the walk and is returned unchanged, with no results. On
+// of ctx, stops the walk and is returned unchanged, with no results. A
+// req.MaxPage that is not positive is an error, before any request. On
 // success the result is never nil.
 func WalkOffset[T any](ctx context.Context, req WalkRequest, fetch OffsetPageFunc[T]) ([]T, int64, error) {
+	if err := req.check(); err != nil {
+		return nil, 0, err
+	}
 	all := []T{}
 	var total int64
 	for offset := int64(0); ; {
@@ -275,9 +287,13 @@ func WalkOffset[T any](ctx context.Context, req WalkRequest, fetch OffsetPageFun
 // returns them with the total the API reported last. The walk stops once it
 // has req.Want results, when the API returns no next token, or on an empty
 // page. req.MaxDepth does not apply. An error from fetch or req.OnPage, or the
-// end of ctx, stops the walk and is returned unchanged, with no results. On
+// end of ctx, stops the walk and is returned unchanged, with no results. A
+// req.MaxPage that is not positive is an error, before any request. On
 // success the result is never nil.
 func WalkToken[T any](ctx context.Context, req WalkRequest, fetch TokenWalkFunc[T]) ([]T, int64, error) {
+	if err := req.check(); err != nil {
+		return nil, 0, err
+	}
 	all := []T{}
 	for token := ""; ; {
 		if err := ctx.Err(); err != nil {
