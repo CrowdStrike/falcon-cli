@@ -25,6 +25,7 @@ package users
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
@@ -36,6 +37,10 @@ func NewUsersCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "users <command>",
 		Short: "Manage Falcon users and their roles",
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeUserManagementRead,
+			falcon.ScopeUserManagementWrite,
+		),
 		Long: templates.LongDesc(`
 			List, create, and delete Falcon console users, and grant or revoke their roles.
 

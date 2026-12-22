@@ -38,9 +38,10 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	var out string
 
 	cmd := &cobra.Command{
-		Use:   "get",
-		Short: "Get suppression rules by ID",
-		Long:  templates.LongDesc(`Get one or more suppression rules by their IDs.`),
+		Use:         "get",
+		Short:       "Get suppression rules by ID",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
+		Long:        templates.LongDesc(`Get one or more suppression rules by their IDs.`),
 		Example: templates.Examples(`
             # Get a specific suppression rule
             falcon suppression get --ids <id>
@@ -79,9 +80,10 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Update a suppression rule",
-		Long:  templates.LongDesc(`Update an existing suppression rule.`),
+		Use:         "update",
+		Short:       "Update a suppression rule",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
+		Long:        templates.LongDesc(`Update an existing suppression rule.`),
 		Example: templates.Examples(`
             # Update a suppression rule's description
             falcon suppression update --id <id> --description "Updated reason"

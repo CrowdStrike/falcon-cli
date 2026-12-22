@@ -24,6 +24,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/hosts"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -46,8 +47,9 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List hosts",
+		Use:         "list",
+		Short:       "List hosts",
+		Annotations: cmdutil.Annotations(falcon.ScopeHostsRead),
 		Long: templates.LongDesc(`
             List hosts (devices) running the Falcon sensor.
 

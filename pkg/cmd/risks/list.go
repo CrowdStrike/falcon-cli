@@ -51,9 +51,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List cloud risks",
-		Long:  templates.LongDesc(`List cloud security risks across your cloud accounts.`),
+		Use:         "list",
+		Short:       "List cloud risks",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudRisksRead),
+		Long:        templates.LongDesc(`List cloud security risks across your cloud accounts.`),
 		Example: templates.Examples(`
             # List cloud risks
             falcon risks list

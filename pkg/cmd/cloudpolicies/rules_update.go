@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -41,9 +42,10 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "update",
-		Short: "Update a policy rule",
-		Long:  templates.LongDesc(`Update an existing Falcon Cloud Security policy rule.`),
+		Use:         "update",
+		Short:       "Update a policy rule",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
+		Long:        templates.LongDesc(`Update an existing Falcon Cloud Security policy rule.`),
 		Example: templates.Examples(`
             # Update a rule's severity
             falcon cloud-policies rules update --id <uuid> --severity 4

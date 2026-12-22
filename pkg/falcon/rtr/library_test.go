@@ -28,6 +28,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/rtr"
 )
@@ -284,11 +285,11 @@ func TestLibrary_ForbiddenNamesScope(t *testing.T) {
 	}))
 
 	_, err := rtr.ListScripts(t.Context(), c, rtr.ScriptsParams{})
-	if err == nil || !strings.Contains(err.Error(), "Real Time Response (Admin): Write") {
+	if err == nil || !strings.Contains(err.Error(), string(falcon.ScopeRTRAdminWrite)) {
 		t.Errorf("ListScripts() error = %v, want the admin scope hint", err)
 	}
 	_, err = rtr.GetPutFiles(t.Context(), c, []string{"f1"})
-	if err == nil || !strings.Contains(err.Error(), "Real Time Response (Admin): Write") {
+	if err == nil || !strings.Contains(err.Error(), string(falcon.ScopeRTRAdminWrite)) {
 		t.Errorf("GetPutFiles() error = %v, want the admin scope hint", err)
 	}
 }

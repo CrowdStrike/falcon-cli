@@ -37,8 +37,9 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	var hidden bool
 
 	cmd := &cobra.Command{
-		Use:   "get <composite-id>... | -",
-		Short: "Get alerts by composite ID",
+		Use:         "get <composite-id>... | -",
+		Short:       "Get alerts by composite ID",
+		Annotations: cmdutil.Annotations(falcon.ScopeAlertsRead),
 		Long: templates.LongDesc(`
 			Get one or more alerts by composite ID. Give the IDs as arguments,
 			or give "-" to read them from stdin, one per line.`),

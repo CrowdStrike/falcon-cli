@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -46,9 +47,10 @@ func NewCmdAWSList(f *factory.Factory) *cobra.Command {
 	opts := &awsListOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List registered AWS accounts",
-		Long:  templates.LongDesc(`List all AWS accounts registered with Falcon Cloud Security.`),
+		Use:         "list",
+		Short:       "List registered AWS accounts",
+		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationRead),
+		Long:        templates.LongDesc(`List all AWS accounts registered with Falcon Cloud Security.`),
 		Example: templates.Examples(`
             # List all AWS accounts
             falcon cloud-registration aws list

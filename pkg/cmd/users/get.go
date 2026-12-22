@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -44,9 +45,10 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	opts := &getOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "get <uuid|email>...",
-		Short: "Get users by UUID or email",
-		Long:  templates.LongDesc(`Get one or more users by UUID or login email address.`),
+		Use:         "get <uuid|email>...",
+		Short:       "Get users by UUID or email",
+		Annotations: cmdutil.Annotations(falcon.ScopeUserManagementRead),
+		Long:        templates.LongDesc(`Get one or more users by UUID or login email address.`),
 		Example: templates.Examples(`
 			# Get a user by email
 			falcon users get jdoe@example.com

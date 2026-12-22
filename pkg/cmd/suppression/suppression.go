@@ -21,6 +21,7 @@
 package suppression
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
@@ -48,8 +49,12 @@ var (
 // NewSuppressionCmd represents the suppression command group.
 func NewSuppressionCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "suppression",
-		Short:   shortDesc,
+		Use:   "suppression",
+		Short: shortDesc,
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudPoliciesRead,
+			falcon.ScopeCloudPoliciesWrite,
+		),
 		Long:    longDesc,
 		Example: examples,
 	}

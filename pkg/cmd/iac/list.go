@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/iac"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -70,9 +71,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f, limit: 25}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List IaC detections",
-		Long:  templates.LongDesc(`List Infrastructure-as-Code security detections.`),
+		Use:         "list",
+		Short:       "List IaC detections",
+		Annotations: cmdutil.Annotations(falcon.ScopeIaCRead),
+		Long:        templates.LongDesc(`List Infrastructure-as-Code security detections.`),
 		Example: templates.Examples(`
             # List IaC detections
             falcon iac list

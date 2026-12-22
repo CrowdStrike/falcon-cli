@@ -467,7 +467,7 @@ func TestRun_Failures(t *testing.T) {
 			route{method: http.MethodPost, path: pathBatchAdmin, fixture: "forbidden.json", status: http.StatusForbidden},
 		)
 		_, _, err := env.Run(NewRTRCmd(env.Factory), "run", "--yes", "--host", "aid-0001", "--level", "admin", "--command", "put tool.exe")
-		wantErr(t, err, "Required scope: Real Time Response (Admin): Write")
+		wantErr(t, err, "Required scope: "+string(falcon.ScopeRTRAdminWrite))
 	})
 
 	t.Run("no host connected", func(t *testing.T) {

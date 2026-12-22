@@ -1,0 +1,330 @@
+<!-- BEGIN GENERATED: edit the command help in pkg/cmd, then run `make docs` -->
+# falcon cloud-policies
+
+Manage Falcon Cloud Security policies, rules, and related resources. Provides full lifecycle management for custom and default policy rules.
+
+**Required API scopes**
+
+- Cloud Security Policies: Read
+- Cloud Security Policies: Write
+
+**Examples**
+
+```bash
+# List all policy rules
+falcon cloud-policies rules list
+
+# Get a specific rule by ID
+falcon cloud-policies rules get --ids <uuid>
+
+# Create a custom rule
+falcon cloud-policies rules create --name "My Rule" --severity 3 --provider AWS
+
+# Delete a rule
+falcon cloud-policies rules delete --ids <uuid>
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| [`falcon cloud-policies overrides`](#falcon-cloud-policies-overrides) | Manage rule overrides |
+| [`falcon cloud-policies overrides create`](#falcon-cloud-policies-overrides-create) | Create a rule override |
+| [`falcon cloud-policies overrides delete`](#falcon-cloud-policies-overrides-delete) | Delete rule overrides |
+| [`falcon cloud-policies overrides get`](#falcon-cloud-policies-overrides-get) | Get rule overrides by ID |
+| [`falcon cloud-policies rules`](#falcon-cloud-policies-rules) | Manage policy rules |
+| [`falcon cloud-policies rules create`](#falcon-cloud-policies-rules-create) | Create a policy rule |
+| [`falcon cloud-policies rules delete`](#falcon-cloud-policies-rules-delete) | Delete policy rules |
+| [`falcon cloud-policies rules get`](#falcon-cloud-policies-rules-get) | Get policy rules by ID |
+| [`falcon cloud-policies rules list`](#falcon-cloud-policies-rules-list) | List policy rules |
+| [`falcon cloud-policies rules update`](#falcon-cloud-policies-rules-update) | Update a policy rule |
+
+All commands also take the [global flags](README.md#global-flags).
+
+## falcon cloud-policies overrides
+
+Create, get, and delete rule overrides. Overrides allow you to change rule behavior for specific accounts or regions.
+
+**Required API scopes**
+
+- Cloud Security Policies: Read
+- Cloud Security Policies: Write
+
+## falcon cloud-policies overrides create
+
+Create a rule override
+
+```
+falcon cloud-policies overrides create [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Policies: Write
+
+**Examples**
+
+```bash
+# Disable a rule for a specific account/region
+falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <crn> --target-region us-east-1 --reason "Not applicable" --comment "Dev account" --details "{}"
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--comment` | string |  | Comment (required) |
+| `--crn` | string |  | Cloud resource name / account scope (required) |
+| `--details` | string | `{}` | Override details JSON |
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--reason` | string |  | Reason for override (required) |
+| `--rule-id` | string |  | Rule UUID to override (required) |
+| `--target-region` | string | `*` | Target region ('*' for all) |
+| `--type` | string |  | Override type (disable, severity_change) (required) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-policies overrides delete
+
+Delete rule overrides
+
+```
+falcon cloud-policies overrides delete [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Policies: Write
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-policies overrides get
+
+Get rule overrides by ID
+
+```
+falcon cloud-policies overrides get [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security Policies: Read
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-policies rules
+
+List, get, create, update, and delete Falcon Cloud Security policy rules. Rules define the logic used to evaluate cloud resources for misconfigurations.
+
+**Required API scopes**
+
+- Cloud Security Policies: Read
+- Cloud Security Policies: Write
+
+**Examples**
+
+```bash
+# List rules filtered by provider
+falcon cloud-policies rules list --filter "rule_provider:'AWS'"
+
+# List rules by severity
+falcon cloud-policies rules list --filter "rule_severity:'Critical'"
+```
+
+## falcon cloud-policies rules create
+
+Create a new Falcon Cloud Security policy rule.
+
+```
+falcon cloud-policies rules create [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Policies: Write
+
+**Examples**
+
+```bash
+# Create a custom rule
+falcon cloud-policies rules create --name "My Custom Rule" --description "Checks for X" --provider AWS --domain CSPM --logic "resource.public == true"
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--description` | string |  | Rule description (required) |
+| `--domain` | string | `CSPM` | Rule domain (CSPM, Runtime) |
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--logic` | string |  | Rule logic expression |
+| `--name` | string |  | Rule name (required) |
+| `--provider` | string |  | Cloud provider (AWS, Azure, GCP, OCI, General) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-policies rules delete
+
+Delete one or more Falcon Cloud Security policy rules by UUID.
+
+```
+falcon cloud-policies rules delete [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Policies: Write
+
+**Examples**
+
+```bash
+# Delete a rule
+falcon cloud-policies rules delete --ids <uuid>
+
+# Delete multiple rules
+falcon cloud-policies rules delete --ids <uuid1>,<uuid2>
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-policies rules get
+
+Get one or more Falcon Cloud Security policy rules by their UUIDs.
+
+```
+falcon cloud-policies rules get [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security Policies: Read
+
+**Examples**
+
+```bash
+# Get a specific rule
+falcon cloud-policies rules get --ids <uuid>
+
+# Get multiple rules
+falcon cloud-policies rules get --ids <uuid1>,<uuid2>
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-policies rules list
+
+List Falcon Cloud Security policy rules with optional FQL filtering.
+
+```
+falcon cloud-policies rules list [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security Policies: Read
+
+**Examples**
+
+```bash
+# List all rules
+falcon cloud-policies rules list
+
+# Filter by provider
+falcon cloud-policies rules list --filter "rule_provider:'AWS'"
+
+# Filter by severity and origin
+falcon cloud-policies rules list --filter "rule_severity:'Critical'+rule_origin:'Custom'"
+
+# Sort by name
+falcon cloud-policies rules list --sort "rule_name.asc" --limit 50
+
+# Fetch every AWS rule
+falcon cloud-policies rules list --all --filter "rule_provider:'AWS'"
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
+| `--grep` | string |  | Case-insensitive substring match across all columns |
+| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `--offset` | int64 |  | Starting offset for results |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+| `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+
+## falcon cloud-policies rules update
+
+Update an existing Falcon Cloud Security policy rule.
+
+```
+falcon cloud-policies rules update [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Policies: Write
+
+**Examples**
+
+```bash
+# Update a rule's severity
+falcon cloud-policies rules update --id <uuid> --severity 4
+
+# Update a rule's name and description
+falcon cloud-policies rules update --id <uuid> --name "Updated Name" --description "New desc"
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--description` | string |  | New rule description |
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--id` | string |  | Rule UUID to update (required) |
+| `--name` | string |  | New rule name |
+| `--severity` | int64 |  | New severity level (1=Informational, 2=Medium, 3=High, 4=Critical) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+<!-- END GENERATED -->

@@ -26,6 +26,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -46,8 +47,9 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	opts := &createOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a user",
+		Use:         "create",
+		Short:       "Create a user",
+		Annotations: cmdutil.Annotations(falcon.ScopeUserManagementWrite),
 		Long: templates.LongDesc(`
 			Create a Falcon console user and optionally grant roles.
 

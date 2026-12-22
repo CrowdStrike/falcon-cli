@@ -26,6 +26,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/compliance"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -38,7 +39,11 @@ func NewCmdControls(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "controls",
 		Short: "Manage compliance controls",
-		Long:  templates.LongDesc(`List, get, create, update, and delete compliance controls within frameworks.`),
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudPoliciesRead,
+			falcon.ScopeCloudPoliciesWrite,
+		),
+		Long: templates.LongDesc(`List, get, create, update, and delete compliance controls within frameworks.`),
 	}
 
 	cmd.AddCommand(
@@ -80,9 +85,10 @@ func newCmdControlsList(f *factory.Factory) *cobra.Command {
 	}{}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List compliance controls",
-		Long:  templates.LongDesc(`List compliance controls with optional FQL filtering.`),
+		Use:         "list",
+		Short:       "List compliance controls",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
+		Long:        templates.LongDesc(`List compliance controls with optional FQL filtering.`),
 		Example: templates.Examples(`
             # List all controls
             falcon cloud-compliance controls list
@@ -136,8 +142,9 @@ func newCmdControlsGet(f *factory.Factory) *cobra.Command {
 	var out string
 
 	cmd := &cobra.Command{
-		Use:   "get",
-		Short: "Get compliance controls by ID",
+		Use:         "get",
+		Short:       "Get compliance controls by ID",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			client, err := f.FalconClient()
 			if err != nil {
@@ -170,8 +177,9 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a compliance control",
+		Use:         "create",
+		Short:       "Create a compliance control",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		Example: templates.Examples(`
             # Create a control in a framework
             falcon cloud-compliance controls create --name "Encryption at rest" --framework-id <uuid> --section-name "Data Protection"
@@ -221,8 +229,9 @@ func newCmdControlsDelete(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "delete",
-		Short: "Delete compliance controls",
+		Use:         "delete",
+		Short:       "Delete compliance controls",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "compliance control", "compliance controls"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
 			if err != nil || !proceed {

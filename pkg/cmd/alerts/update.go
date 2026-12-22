@@ -71,6 +71,10 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <composite-id>... | -",
 		Short: "Change the status, assignee, tags or comments of alerts",
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeAlertsRead,
+			falcon.ScopeAlertsWrite,
+		),
 		Long: templates.LongDesc(`
 			Change one or more alerts. Give the IDs as arguments, or give "-"
 			to read them from stdin, one per line.

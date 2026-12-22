@@ -21,6 +21,7 @@
 package iac
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/spf13/cobra"
@@ -30,9 +31,10 @@ import (
 // NewIACCmd represents the iac command group.
 func NewIACCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "iac",
-		Short: "Manage Infrastructure-as-Code detections",
-		Long:  templates.LongDesc(`Query IaC (Infrastructure-as-Code) security detections from Falcon.`),
+		Use:         "iac",
+		Short:       "Manage Infrastructure-as-Code detections",
+		Annotations: cmdutil.Annotations(falcon.ScopeIaCRead),
+		Long:        templates.LongDesc(`Query IaC (Infrastructure-as-Code) security detections from Falcon.`),
 		Example: templates.Examples(`
             # List IaC detections
             falcon iac list

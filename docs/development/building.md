@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Go 1.26+
+- Go, at the version in `go.mod`
 - Make
 
 ## Build Targets
@@ -13,6 +13,7 @@ make test        # Run unit tests with race detector and coverage
 make test-e2e    # Run end-to-end tests against a live Falcon tenant
 make e2e-sweep   # Delete objects that an interrupted write run left
 make lint        # Run golangci-lint
+make docs        # Regenerate the command reference in docs/commands
 make fmt         # Format code
 make vet         # Run go vet
 make snapshot    # Build cross-platform binaries via goreleaser
@@ -101,23 +102,27 @@ a command, and say in the pull request which labels you ran.
 
 ```
 cmd/falcon/          Entry point (main.go)
+internal/
+  cmdtest/           Command test harness (fake API, captured stdout/stderr)
+  docgen/            Command reference generator (docs/commands)
+  version/           Version metadata, set at release build time
 pkg/
   cli/               CLI bootstrap, config init, auth check
   cmd/               Command implementations (cobra), one package per top-level command
     auth/            Authentication commands
     cloudassets/     cloud-assets (and cloudcompliance/, cloudgroups/, ... for the other Cloud Security groups)
     hosts/           Host commands
-    root/            Root command registration and help groups
+    root/            Root command registration, help groups and help template
     users/           User management commands
     version/         Version command
-  cmdutil/           Shared command utilities
+  cmdutil/           Shared command utilities (flags, write rules, API scopes)
   config/            Configuration management (viper)
   factory/           Dependency injection
-  falcon/            API calls (gofalcon), one package per API area, and the shared pager
+  falcon/            API calls, one package per area, the shared pager, and falcontest fakes
   iostreams/         IO streams abstraction
+  keychain/          OS keychain access for the client secret
   output/            Output formatting
-  utils/             Shared helpers
-  version/           Version metadata
+  utils/             Auth check and small shared helpers
 test/e2e/            Live e2e tests against a tenant (Ginkgo)
 ```
 
@@ -148,3 +153,8 @@ from the spec.
 
 `falcon.PageOffset` and `falcon.PageToken` serve the commands that still take
 `--offset` and `--max-results`. Don't use them for a new command.
+
+## Documentation
+
+See [Writing docs](docs.md). A change to a command's help text, flags or scopes also changes the command reference:
+run `make docs` and commit the result. CI fails if `go generate ./...` changes a file.

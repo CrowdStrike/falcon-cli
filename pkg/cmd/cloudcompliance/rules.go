@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/compliance"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -83,8 +84,12 @@ func NewCmdRules(f *factory.Factory) *cobra.Command {
 	opts := &rulesOptions{factory: f, limit: 100}
 
 	cmd := &cobra.Command{
-		Use:     "rules",
-		Short:   rulesShortDesc,
+		Use:   "rules",
+		Short: rulesShortDesc,
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudAssetsRead,
+			falcon.ScopeCloudPoliciesRead.Without("--ids"),
+		),
 		Long:    rulesLongDesc,
 		Example: rulesExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {

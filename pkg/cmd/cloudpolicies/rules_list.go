@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -49,9 +50,10 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 	opts := &rulesListOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List policy rules",
-		Long:  templates.LongDesc(`List Falcon Cloud Security policy rules with optional FQL filtering.`),
+		Use:         "list",
+		Short:       "List policy rules",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
+		Long:        templates.LongDesc(`List Falcon Cloud Security policy rules with optional FQL filtering.`),
 		Example: templates.Examples(`
             # List all rules
             falcon cloud-policies rules list

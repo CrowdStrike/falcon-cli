@@ -26,6 +26,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -45,9 +46,10 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a policy rule",
-		Long:  templates.LongDesc(`Create a new Falcon Cloud Security policy rule.`),
+		Use:         "create",
+		Short:       "Create a policy rule",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
+		Long:        templates.LongDesc(`Create a new Falcon Cloud Security policy rule.`),
 		Example: templates.Examples(`
             # Create a custom rule
             falcon cloud-policies rules create --name "My Custom Rule" --description "Checks for X" --provider AWS --domain CSPM --logic "resource.public == true"

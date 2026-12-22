@@ -26,6 +26,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -44,9 +45,10 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a suppression rule",
-		Long:  templates.LongDesc(`Create a new CSPM suppression rule.`),
+		Use:         "create",
+		Short:       "Create a suppression rule",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
+		Long:        templates.LongDesc(`Create a new CSPM suppression rule.`),
 		Example: templates.Examples(`
             # Create a suppression rule
             falcon suppression create --name "My Rule" --description "Suppress false positives"

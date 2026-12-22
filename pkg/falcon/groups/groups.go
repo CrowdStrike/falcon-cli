@@ -87,7 +87,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 			return nil, errors.New("ListCloudGroupsExternal: request rejected by the API\n" +
 				"  Feature flag fcs-fga-cloud-groups-external-endpoints may be disabled for this CID,\n" +
 				"  or the filter expression may be invalid.\n" +
-				"  Also ensure your API client has the 'Asset Groups: Read' scope")
+				"  Also ensure your API client has the '" + string(falcon.ScopeCloudGroupsRead) + "' scope")
 		}
 		return nil, falcon.HandleAPIError(err, "ListCloudGroupsExternal")
 	}
@@ -146,7 +146,7 @@ func Create(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Create
 				"  The /cloud-security/entities/cloud-groups/v1 endpoint is gated by\n" +
 				"  feature flag fcs-fga-cloud-groups-external-endpoints (off by default).\n" +
 				"  Contact your Falcon admin to enable it for this CID.\n" +
-				"  Also ensure your API client has the 'Asset Groups: Write' scope")
+				"  Also ensure your API client has the '" + string(falcon.ScopeCloudGroupsWrite) + "' scope")
 		}
 		return nil, falcon.HandleAPIError(err, "CreateCloudGroupExternal")
 	}
@@ -186,7 +186,7 @@ func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Update
 		if isUnmarshalError(err) {
 			return nil, errors.New("UpdateCloudGroupExternal: request rejected by the API\n" +
 				"  Feature flag fcs-fga-cloud-groups-external-endpoints may be disabled for this CID.\n" +
-				"  Also ensure your API client has the 'Asset Groups: Write' scope")
+				"  Also ensure your API client has the '" + string(falcon.ScopeCloudGroupsWrite) + "' scope")
 		}
 		return nil, falcon.HandleAPIError(err, "UpdateCloudGroupExternal")
 	}

@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -70,10 +71,11 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{factory: f}
 
 	cmd := &cobra.Command{
-		Use:     "list",
-		Short:   listShortDesc,
-		Long:    listLongDesc,
-		Example: listExamples,
+		Use:         "list",
+		Short:       listShortDesc,
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
+		Long:        listLongDesc,
+		Example:     listExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runList(cmd.Context(), opts)
 		},

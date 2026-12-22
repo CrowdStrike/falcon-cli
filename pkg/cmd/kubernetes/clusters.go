@@ -23,6 +23,7 @@ package kubernetes
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/kubernetes"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -54,9 +55,10 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 	}{limit: 25}
 
 	cmd := &cobra.Command{
-		Use:   "clusters",
-		Short: "List Kubernetes clusters",
-		Long:  templates.LongDesc(`List Kubernetes clusters monitored by Falcon.`),
+		Use:         "clusters",
+		Short:       "List Kubernetes clusters",
+		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
+		Long:        templates.LongDesc(`List Kubernetes clusters monitored by Falcon.`),
 		Example: templates.Examples(`
             # List clusters
             falcon kubernetes clusters

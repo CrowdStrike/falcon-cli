@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -40,9 +41,10 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:   "create",
-		Short: "Create a cloud group",
-		Long:  templates.LongDesc(`Create a new Falcon Cloud Security asset group.`),
+		Use:         "create",
+		Short:       "Create a cloud group",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsWrite),
+		Long:        templates.LongDesc(`Create a new Falcon Cloud Security asset group.`),
 		Example: templates.Examples(`
             # Create a cloud group
             falcon cloud-groups create --name "Production" --description "Production assets"

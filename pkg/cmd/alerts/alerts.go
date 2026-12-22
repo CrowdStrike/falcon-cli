@@ -31,6 +31,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/alerts"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -42,12 +43,16 @@ func NewAlertsCmd(f *factory.Factory) *cobra.Command {
 		Use:     "alerts",
 		Aliases: []string{"detections"},
 		Short:   "Work with alerts from every Falcon product",
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeAlertsRead,
+			falcon.ScopeAlertsWrite,
+		),
 		Long: templates.LongDesc(`
 			Work with alerts from the unified Alerts API.
 
 			One API holds the alerts of every Falcon product. Use --product to
 			select them. Cloud misconfigurations (CSPM IOMs) are not alerts;
-			see 'falcon fcs iom list'.`) + "\n\nProducts (--product accepts other values too):\n" + productHelp() +
+			see 'falcon iom list'.`) + "\n\nProducts (--product accepts other values too):\n" + productHelp() +
 			"\nTo see which products have alerts in your tenant:\n  falcon alerts aggregate --group-by product",
 	}
 

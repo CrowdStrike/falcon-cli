@@ -1,0 +1,484 @@
+<!-- BEGIN GENERATED: edit the command help in pkg/cmd, then run `make docs` -->
+# falcon cloud-registration
+
+Manage Falcon Cloud Security cloud account registrations. Register, update, and remove AWS, Azure, GCP, and OCI accounts.
+
+**Required API scopes**
+
+- Cloud Security AWS Registration: Read
+- Cloud Security AWS Registration: Write
+- Cloud Security Azure Registration: Write
+- Cloud Security Google Cloud Registration: Write
+- Cloud Security OCI Registration: Read
+- Cloud Security OCI Registration: Write
+- CSPM registration: Read
+
+**Examples**
+
+```bash
+# List AWS accounts
+falcon cloud-registration aws list
+
+# Register a new AWS account
+falcon cloud-registration aws create --account-id 123456789012
+
+# Delete an AWS account registration
+falcon cloud-registration aws delete --ids <id>
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| [`falcon cloud-registration aws`](#falcon-cloud-registration-aws) | Manage AWS account registrations |
+| [`falcon cloud-registration aws create`](#falcon-cloud-registration-aws-create) | Register an AWS account |
+| [`falcon cloud-registration aws delete`](#falcon-cloud-registration-aws-delete) | Delete AWS account registrations |
+| [`falcon cloud-registration aws get`](#falcon-cloud-registration-aws-get) | Get AWS accounts by ID |
+| [`falcon cloud-registration aws list`](#falcon-cloud-registration-aws-list) | List registered AWS accounts |
+| [`falcon cloud-registration aws update`](#falcon-cloud-registration-aws-update) | Update an AWS account registration |
+| [`falcon cloud-registration azure`](#falcon-cloud-registration-azure) | Manage Azure account registrations |
+| [`falcon cloud-registration azure create`](#falcon-cloud-registration-azure-create) | Register an Azure tenant |
+| [`falcon cloud-registration azure delete`](#falcon-cloud-registration-azure-delete) | Delete Azure tenant registrations |
+| [`falcon cloud-registration azure list`](#falcon-cloud-registration-azure-list) | List registered Azure tenants |
+| [`falcon cloud-registration gcp`](#falcon-cloud-registration-gcp) | Manage GCP account registrations |
+| [`falcon cloud-registration gcp create`](#falcon-cloud-registration-gcp-create) | Register a GCP project |
+| [`falcon cloud-registration gcp delete`](#falcon-cloud-registration-gcp-delete) | Delete GCP registrations |
+| [`falcon cloud-registration gcp list`](#falcon-cloud-registration-gcp-list) | List registered GCP projects |
+| [`falcon cloud-registration oci`](#falcon-cloud-registration-oci) | Manage OCI account registrations |
+| [`falcon cloud-registration oci create`](#falcon-cloud-registration-oci-create) | Register an OCI tenancy |
+| [`falcon cloud-registration oci delete`](#falcon-cloud-registration-oci-delete) | Delete OCI registrations |
+| [`falcon cloud-registration oci list`](#falcon-cloud-registration-oci-list) | List registered OCI tenancies |
+
+All commands also take the [global flags](README.md#global-flags).
+
+## falcon cloud-registration aws
+
+List, register, update, and delete AWS cloud account registrations.
+
+**Required API scopes**
+
+- Cloud Security AWS Registration: Read
+- Cloud Security AWS Registration: Write
+
+**Examples**
+
+```bash
+# List all registered AWS accounts
+falcon cloud-registration aws list
+
+# Get a specific AWS account
+falcon cloud-registration aws get --ids <account-id>
+```
+
+## falcon cloud-registration aws create
+
+Register a new AWS account with Falcon Cloud Security.
+
+```
+falcon cloud-registration aws create [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security AWS Registration: Write
+
+**Examples**
+
+```bash
+# Register an AWS account
+falcon cloud-registration aws create --account-id 123456789012
+
+# Register an organization management account
+falcon cloud-registration aws create --account-id 123456789012 --account-type organization
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--account-id` | string |  | AWS account ID (required) |
+| `--account-type` | string | `single` | Account type (single, organization) |
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration aws delete
+
+Delete one or more AWS account registrations from Falcon Cloud Security.
+
+```
+falcon cloud-registration aws delete [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security AWS Registration: Write
+
+**Examples**
+
+```bash
+# Delete an AWS account registration
+falcon cloud-registration aws delete --ids 123456789012
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration aws get
+
+Get one or more registered AWS accounts by their account IDs.
+
+```
+falcon cloud-registration aws get [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security AWS Registration: Read
+
+**Examples**
+
+```bash
+# Get a specific AWS account
+falcon cloud-registration aws get --ids 123456789012
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-registration aws list
+
+List all AWS accounts registered with Falcon Cloud Security.
+
+```
+falcon cloud-registration aws list [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security AWS Registration: Read
+
+**Examples**
+
+```bash
+# List all AWS accounts
+falcon cloud-registration aws list
+
+# Output as JSON
+falcon cloud-registration aws list --output json
+
+# Fetch every registered account
+falcon cloud-registration aws list --all
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `--offset` | int64 |  | Starting offset for results |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-registration aws update
+
+Update an existing AWS account registration with Falcon Cloud Security.
+
+```
+falcon cloud-registration aws update [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security AWS Registration: Write
+
+**Examples**
+
+```bash
+# Update an AWS account
+falcon cloud-registration aws update --account-id 123456789012
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--account-id` | string |  | AWS account ID (required) |
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration azure
+
+List, register, update, and delete Azure cloud account registrations.
+
+**Required API scopes**
+
+- Cloud Security Azure Registration: Write
+- CSPM registration: Read
+
+## falcon cloud-registration azure create
+
+Register a new Azure tenant with Falcon Cloud Security.
+
+```
+falcon cloud-registration azure create [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Azure Registration: Write
+
+**Examples**
+
+```bash
+# Register an Azure tenant
+falcon cloud-registration azure create --tenant-id <uuid>
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--tenant-id` | string |  | Azure tenant ID (required) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration azure delete
+
+Delete one or more Azure tenant registrations from Falcon Cloud Security.
+
+```
+falcon cloud-registration azure delete [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Azure Registration: Write
+
+**Examples**
+
+```bash
+# Delete an Azure registration
+falcon cloud-registration azure delete --tenant-ids <uuid>
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--tenant-ids` | stringSlice |  | Azure tenant IDs to delete (required) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration azure list
+
+List all Azure tenants registered with Falcon Cloud Security.
+
+```
+falcon cloud-registration azure list [flags]
+```
+
+**Required API scopes**
+
+- CSPM registration: Read
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--limit` | int64 | `100` | Maximum number of results |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-registration gcp
+
+List, register, and delete GCP cloud account registrations.
+
+**Required API scopes**
+
+- Cloud Security Google Cloud Registration: Write
+- CSPM registration: Read
+
+## falcon cloud-registration gcp create
+
+Register a new GCP project/organization with Falcon Cloud Security.
+
+```
+falcon cloud-registration gcp create [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Google Cloud Registration: Write
+
+**Examples**
+
+```bash
+# Register a GCP project
+falcon cloud-registration gcp create --entity-id <project-number> --infra-project-id <project-id> --deployment-method service_account
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--deployment-method` | string | `service_account` | Deployment method (service_account, workload_identity) |
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--entity-id` | string |  | GCP project number or organization ID (required) |
+| `--infra-project-id` | string |  | Infrastructure project ID (required) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration gcp delete
+
+Delete one or more GCP registrations from Falcon Cloud Security.
+
+```
+falcon cloud-registration gcp delete [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security Google Cloud Registration: Write
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration gcp list
+
+List all GCP projects registered with Falcon Cloud Security.
+
+```
+falcon cloud-registration gcp list [flags]
+```
+
+**Required API scopes**
+
+- CSPM registration: Read
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--limit` | int64 | `100` | Maximum number of results |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-registration oci
+
+List, register, and delete OCI (Oracle Cloud) account registrations.
+
+**Required API scopes**
+
+- Cloud Security OCI Registration: Read
+- Cloud Security OCI Registration: Write
+
+## falcon cloud-registration oci create
+
+Register a new OCI tenancy with Falcon Cloud Security.
+
+```
+falcon cloud-registration oci create [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security OCI Registration: Write
+
+**Examples**
+
+```bash
+# Register an OCI tenancy
+falcon cloud-registration oci create --tenancy-ocid <ocid> --home-region us-ashburn-1 --user-email admin@example.com
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--home-region` | string |  | OCI home region (required) |
+| `--tenancy-ocid` | string |  | OCI tenancy OCID (required) |
+| `--user-email` | string |  | User email for notifications (required) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration oci delete
+
+Delete one or more OCI tenancy registrations from Falcon Cloud Security.
+
+```
+falcon cloud-registration oci delete [flags]
+```
+
+> [!IMPORTANT]
+> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
+
+**Required API scopes**
+
+- Cloud Security OCI Registration: Write
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--dry-run` | bool |  | Print what would change and change nothing |
+| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `-y, --yes` | bool |  | Skip the confirmation prompt |
+
+## falcon cloud-registration oci list
+
+List all OCI tenancies registered with Falcon Cloud Security.
+
+```
+falcon cloud-registration oci list [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security OCI Registration: Read
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+<!-- END GENERATED -->

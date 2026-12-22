@@ -23,6 +23,7 @@ package cloudcompliance
 import (
 	"strconv"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/spf13/cobra"
@@ -45,8 +46,13 @@ var (
 // NewComplianceCmd represents the compliance command group.
 func NewComplianceCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "cloud-compliance",
-		Short:   shortDesc,
+		Use:   "cloud-compliance",
+		Short: shortDesc,
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudAssetsRead,
+			falcon.ScopeCloudPoliciesRead,
+			falcon.ScopeCloudPoliciesWrite,
+		),
 		Long:    longDesc,
 		Example: examples,
 	}

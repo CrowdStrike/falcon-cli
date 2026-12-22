@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/rtr"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -108,7 +109,7 @@ func TestInitBatch_Errors(t *testing.T) {
 		body   any
 		want   string
 	}{
-		{name: "forbidden names the scope", status: http.StatusForbidden, body: forbidden, want: "Real Time Response: Read"},
+		{name: "forbidden names the scope", status: http.StatusForbidden, body: forbidden, want: string(falcon.ScopeRTRRead)},
 		{
 			name: "no batch id", status: http.StatusCreated,
 			body: map[string]any{"errors": []map[string]any{{"code": 500, "message": "boom"}}},
@@ -190,7 +191,7 @@ func TestExecute_EmptyAndErrors(t *testing.T) {
 			body:    map[string]any{"errors": []map[string]any{{"code": 400, "message": "bad batch"}}},
 			wantErr: "BatchAdminCmd: command was not run: bad batch (code 400)",
 		},
-		{name: "forbidden names the admin scope", status: http.StatusForbidden, body: forbidden, wantErr: "Real Time Response (Admin): Write"},
+		{name: "forbidden names the admin scope", status: http.StatusForbidden, body: forbidden, wantErr: string(falcon.ScopeRTRAdminWrite)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -275,8 +276,8 @@ func TestListSessions_APIError(t *testing.T) {
 	}))
 
 	_, err := rtr.ListSessions(t.Context(), c, rtr.SessionsParams{Limit: 10})
-	if err == nil || !strings.Contains(err.Error(), "Real Time Response: Read") {
-		t.Errorf("ListSessions() error = %v, want the Real Time Response: Read scope hint", err)
+	if err == nil || !strings.Contains(err.Error(), string(falcon.ScopeRTRRead)) {
+		t.Errorf("ListSessions() error = %v, want the scope hint", err)
 	}
 }
 

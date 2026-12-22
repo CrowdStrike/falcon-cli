@@ -21,7 +21,9 @@
 package cloudregistration
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -31,6 +33,15 @@ func NewRegistrationCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cloud-registration",
 		Short: "Manage cloud account registrations",
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeAWSRegistrationRead,
+			falcon.ScopeAWSRegistrationWrite,
+			falcon.ScopeAzureRegistrationWrite,
+			falcon.ScopeGCPRegistrationWrite,
+			falcon.ScopeOCIRegistrationRead,
+			falcon.ScopeOCIRegistrationWrite,
+			falcon.ScopeCSPMRegistrationRead,
+		),
 		Long: templates.LongDesc(`
             Manage Falcon Cloud Security cloud account registrations.
             Register, update, and remove AWS, Azure, GCP, and OCI accounts.`),

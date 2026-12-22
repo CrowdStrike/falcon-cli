@@ -21,7 +21,9 @@
 package risks
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
@@ -29,9 +31,10 @@ import (
 // NewRisksCmd represents the risks command group.
 func NewRisksCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "risks",
-		Short: "Manage cloud risks",
-		Long:  templates.LongDesc(`Search and analyze cloud security risks.`),
+		Use:         "risks",
+		Short:       "Manage cloud risks",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudRisksRead),
+		Long:        templates.LongDesc(`Search and analyze cloud security risks.`),
 		Example: templates.Examples(`
             # List cloud risks with high severity
             falcon risks list --filter "severity:'High'"

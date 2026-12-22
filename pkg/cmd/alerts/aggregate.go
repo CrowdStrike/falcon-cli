@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/alerts"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -45,8 +46,9 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "aggregate --group-by <field>",
-		Short: "Count alerts, grouped by a field",
+		Use:         "aggregate --group-by <field>",
+		Short:       "Count alerts, grouped by a field",
+		Annotations: cmdutil.Annotations(falcon.ScopeAlertsRead),
 		Long: templates.LongDesc(`
 			Count the alerts that match a filter, grouped by the values of one
 			field. The API does the counting, so this is fast on any number of

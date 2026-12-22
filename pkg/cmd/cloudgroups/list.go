@@ -23,6 +23,7 @@ package cloudgroups
 import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
@@ -39,9 +40,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	}{limit: 25}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List cloud groups",
-		Long:  templates.LongDesc(`List Falcon Cloud Security asset groups.`),
+		Use:         "list",
+		Short:       "List cloud groups",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsRead),
+		Long:        templates.LongDesc(`List Falcon Cloud Security asset groups.`),
 		Example: templates.Examples(`
             # List all cloud groups
             falcon cloud-groups list

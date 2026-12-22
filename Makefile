@@ -42,8 +42,11 @@ vet: ## Run go vet against code.
 	go vet ./...
 
 .PHONY: generate
-generate: ## Run go generate (regenerate the embedded FQL guide).
+generate: ## Run go generate (regenerates the command reference in docs/commands).
 	go generate ./...
+
+.PHONY: docs
+docs: generate ## Regenerate the command reference in docs/commands from the command help.
 
 .PHONY: test
 test: fmt vet ## Run unit tests with the race detector and coverage.
@@ -59,7 +62,7 @@ GINKGO     := go run github.com/onsi/ginkgo/v2/ginkgo
 E2E_ARGS   := -race --timeout=30m -vv --junit-report=e2e-report.xml
 
 .PHONY: test-e2e
-test-e2e: ## Run live e2e tests against a real Falcon tenant (needs FALCON_CLIENT_ID/SECRET). See docs/building.md for FALCON_E2E_STRICT, FALCON_E2E_WRITE and GINKGO_LABEL_FILTER.
+test-e2e: ## Run live e2e tests against a real Falcon tenant (needs FALCON_CLIENT_ID/SECRET). See docs/development/building.md for FALCON_E2E_STRICT, FALCON_E2E_WRITE and GINKGO_LABEL_FILTER.
 	$(GINKGO) $(E2E_ARGS) --procs=$(E2E_PROCS) --label-filter='$(E2E_LABELS)' ./test/e2e/
 
 .PHONY: e2e-sweep

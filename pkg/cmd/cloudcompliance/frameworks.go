@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/compliance"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -87,8 +88,12 @@ func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
 	opts := &frameworksOptions{factory: f}
 
 	cmd := &cobra.Command{
-		Use:     "frameworks",
-		Short:   frameworksShortDesc,
+		Use:   "frameworks",
+		Short: frameworksShortDesc,
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudAssetsRead,
+			falcon.ScopeCloudPoliciesRead.Without("--ids"),
+		),
 		Long:    frameworksLongDesc,
 		Example: frameworksExamples,
 		RunE: func(cmd *cobra.Command, args []string) error {

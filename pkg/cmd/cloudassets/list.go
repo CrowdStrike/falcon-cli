@@ -25,6 +25,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/assets"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
@@ -50,9 +51,10 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List cloud assets",
-		Long:  templates.LongDesc(`List CSPM cloud assets across your cloud accounts.`),
+		Use:         "list",
+		Short:       "List cloud assets",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudAssetsRead),
+		Long:        templates.LongDesc(`List CSPM cloud assets across your cloud accounts.`),
 		Example: templates.Examples(`
             # List cloud assets
             falcon cloud-assets list

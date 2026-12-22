@@ -21,6 +21,7 @@
 package kubernetes
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/spf13/cobra"
@@ -30,9 +31,10 @@ import (
 // NewKubernetesCmd represents the kubernetes command group.
 func NewKubernetesCmd(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "kubernetes",
-		Short: "Manage Kubernetes security resources",
-		Long:  templates.LongDesc(`Query Kubernetes containers, clusters, and images protected by Falcon.`),
+		Use:         "kubernetes",
+		Short:       "Manage Kubernetes security resources",
+		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
+		Long:        templates.LongDesc(`Query Kubernetes containers, clusters, and images protected by Falcon.`),
 		Example: templates.Examples(`
             # List running containers
             falcon kubernetes containers

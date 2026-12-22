@@ -73,6 +73,10 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Reveal maintenance tokens for hosts or the bulk token",
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeSensorUpdatePoliciesWrite,
+			falcon.ScopeHostsRead.With("--filter"),
+		),
 		Long: templates.LongDesc(`
             Reveal sensor maintenance (uninstall) tokens.
 
@@ -94,9 +98,8 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
             Otherwise it prints a DEVICE_ID / TOKEN table (or CSV with
             --output csv), or the full records with --output json, jsonl, or toon.
 
-            Requires the "Sensor Update Policies: Write" API scope, plus
-            "Hosts: Read" for --filter. The token itself is never logged, but
-            --verbose prints raw HTTP traffic, which includes the token.`),
+            The token itself is never logged, but --verbose prints raw HTTP
+            traffic, which includes the token.`),
 		Example: templates.Examples(`
             # Reveal one host's token and capture it in a variable
             TOKEN=$(falcon maintenance-token get --device-id <aid> --audit-message "INC-1234 reinstall")

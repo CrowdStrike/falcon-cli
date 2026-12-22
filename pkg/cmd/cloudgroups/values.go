@@ -27,6 +27,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -36,8 +37,9 @@ func NewCmdValues(f *factory.Factory) *cobra.Command {
 	var field string
 
 	cmd := &cobra.Command{
-		Use:   "values",
-		Short: "List valid values for a filterable field",
+		Use:         "values",
+		Short:       "List valid values for a filterable field",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsRead),
 		Long: templates.LongDesc(`
 			Fetch all cloud groups and return the distinct non-empty values for a field.
 			Use this to discover valid FQL filter values — the CLI equivalent of a UI dropdown.

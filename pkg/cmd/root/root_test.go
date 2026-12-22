@@ -21,10 +21,16 @@
 package root
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/utils"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // TestCommandTree pins the flat command layout: Cloud Security resources sit
@@ -97,4 +103,215 @@ func TestHelpBoolFlags(t *testing.T) {
 		}
 	}
 	t.Errorf("help has no --verbose line:\n%s", usage)
+}
+
+// TestHelpScopes checks that help lists the API scopes of a command, or of
+// the commands in a group, after the examples, and has no scopes section for
+// a command or group that doesn't call the API.
+func TestHelpScopes(t *testing.T) {
+	cmd := NewCmdRoot(factory.New("test"), "test")
+
+	tests := []struct {
+		path string
+		want string // the section, or "" for none
+	}{
+		{
+			path: "maintenance-token get",
+			want: "\n\nRequired API scopes:\n  Sensor update policies: Write\n  Hosts: Read (with --filter)\n\nFlags:\n",
+		},
+		{path: "hosts list", want: "\n\nRequired API scopes:\n  Hosts: Read\n\nFlags:\n"},
+		{path: "version"},
+		{path: "hosts", want: "\n\nRequired API scopes:\n  Hosts: Read\n  Hosts: Write\n\nAvailable Commands:\n"},
+		{path: "auth"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			found, _, err := cmd.Find(strings.Fields(tt.path))
+			if err != nil {
+				t.Fatalf("Find(%q): %v", tt.path, err)
+			}
+			usage := found.UsageString()
+			if tt.want == "" {
+				if strings.Contains(usage, "Required API scopes") {
+					t.Errorf("help has a scopes section:\n%s", usage)
+				}
+				return
+			}
+			if !strings.Contains(usage, tt.want) {
+				t.Errorf("help has no %q:\n%s", tt.want, usage)
+			}
+			if strings.Index(usage, "Examples:") > strings.Index(usage, "Required API scopes:") {
+				t.Errorf("scopes come before the examples:\n%s", usage)
+			}
+		})
+	}
+}
+
+// writeVerbs are the leaf command names that change tenant state. Every
+// command with one of these names must be a write command (see
+// cmdutil.AddWriteFlags), so a new create or delete can't skip the prompt.
+var writeVerbs = []string{"create", "update", "delete", "contain", "uncontain", "run", "grant", "revoke"}
+
+// shortFlags are the only one-letter flags a subcommand may define. The root
+// command's global flags (-f, -u, -s, -m, -r, -p) are fixed separately.
+var shortFlags = map[string]string{
+	"o": "output",
+	"y": "yes",
+	"h": "help",
+}
+
+// scopeRe matches a scope as cmdutil.AnnotationScopes expects it: the console
+// name, the access level, and optionally the flags that need it.
+var scopeRe = regexp.MustCompile(`^[A-Z][^:]+: (Read|Write)( \(with(out)? --[a-z-]+[^)]*\))?$`)
+
+// leaves returns every runnable command under cmd.
+func leaves(cmd *cobra.Command) []*cobra.Command {
+	var out []*cobra.Command
+	for _, c := range cmd.Commands() {
+		if c.Runnable() {
+			out = append(out, c)
+		}
+		out = append(out, leaves(c)...)
+	}
+	return out
+}
+
+// groups returns every command group under cmd: the commands that have
+// subcommands and don't run on their own.
+func groups(cmd *cobra.Command) []*cobra.Command {
+	var out []*cobra.Command
+	for _, c := range cmd.Commands() {
+		if c.HasSubCommands() && !c.Runnable() {
+			out = append(out, c)
+		}
+		out = append(out, groups(c)...)
+	}
+	return out
+}
+
+// declaredScopes returns the scopes in cmd's cmdutil.AnnotationScopes, or nil.
+func declaredScopes(cmd *cobra.Command) []string {
+	if s := cmd.Annotations[cmdutil.AnnotationScopes]; s != "" {
+		return strings.Split(s, "\n")
+	}
+	return nil
+}
+
+// conditionRe matches the "(with --flag)" or "(without --flag)" suffix of a
+// scope that only some flags need.
+var conditionRe = regexp.MustCompile(` \(with(out)? --[^)]*\)$`)
+
+// groupScopes returns the scopes a command group must declare, sorted: every
+// scope the runnable commands under it need, at any depth, without a
+// "(with --flag)" or "(without --flag)" scope that one of them needs outright.
+func groupScopes(group *cobra.Command) []string {
+	var all []string
+	for _, c := range leaves(group) {
+		for _, s := range declaredScopes(c) {
+			if !slices.Contains(all, s) {
+				all = append(all, s)
+			}
+		}
+	}
+	var out []string
+	for _, s := range all {
+		if base := conditionRe.ReplaceAllString(s, ""); base == s || !slices.Contains(all, base) {
+			out = append(out, s)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestGroupScopes checks that every command group declares the scopes its
+// commands need, so that its help says what the whole group needs. The order
+// doesn't matter.
+func TestGroupScopes(t *testing.T) {
+	all := groups(NewCmdRoot(factory.New("test"), "test"))
+	if len(all) < 20 {
+		t.Fatalf("found %d command groups, want the whole tree", len(all))
+	}
+	for _, g := range all {
+		if g.Annotations[cmdutil.AnnotationScopes] == "" && len(groupScopes(g)) == 0 {
+			continue // a group whose commands don't call the API, such as auth
+		}
+		t.Run(g.CommandPath(), func(t *testing.T) {
+			got := slices.Sorted(slices.Values(declaredScopes(g)))
+			want := groupScopes(g)
+			for _, s := range want {
+				if !slices.Contains(got, s) {
+					t.Errorf("group doesn't declare %q, which a command in it needs; add it to the group's cmdutil.Annotations", s)
+				}
+			}
+			for _, s := range got {
+				if !slices.Contains(want, s) {
+					t.Errorf("group declares %q, which no command in it needs outright; remove it from the group's cmdutil.Annotations", s)
+				}
+			}
+			if len(got) != len(slices.Compact(slices.Clone(got))) {
+				t.Errorf("group declares a scope more than once: %q", got)
+			}
+		})
+	}
+}
+
+// TestConventions walks the whole command tree and checks the rules every
+// command follows: the short-flag policy, API scopes, and the write-command
+// rules.
+func TestConventions(t *testing.T) {
+	root := NewCmdRoot(factory.New("test"), "test")
+	all := leaves(root)
+	if len(all) < 50 {
+		t.Fatalf("found %d commands, want the whole tree", len(all))
+	}
+
+	for _, c := range all {
+		path := c.CommandPath()
+		if strings.HasPrefix(path, "falcon completion") || strings.HasPrefix(path, "falcon help") {
+			continue
+		}
+		t.Run(path, func(t *testing.T) {
+			c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+				if f.Shorthand == "" {
+					return
+				}
+				if want, ok := shortFlags[f.Shorthand]; !ok || want != f.Name {
+					t.Errorf("-%s is the short form of --%s; only -o (--output), -y (--yes) and -h (--help) are allowed", f.Shorthand, f.Name)
+				}
+			})
+			if f := c.LocalFlags().Lookup("output"); f != nil && f.Shorthand != "o" {
+				t.Errorf("--output has no -o short form; use cmdutil.AddOutputFlag")
+			}
+
+			// A command that needs credentials calls the API, so its help and
+			// the command reference must say which scopes it needs.
+			declared := declaredScopes(c)
+			if hasScopes := len(declared) > 0; utils.IsAuthCheckEnabled(c) != hasScopes {
+				if hasScopes {
+					t.Error("command needs no credentials but declares API scopes")
+				} else {
+					t.Error("command calls the API but declares no scopes; set cmdutil.Annotations as the Annotations of its cobra.Command")
+				}
+			}
+			for _, s := range declared {
+				if !scopeRe.MatchString(s) {
+					t.Errorf("scope %q is not \"<console name>: Read|Write\" with an optional \"(with --flag ...)\" or \"(without --flag)\"", s)
+				}
+			}
+
+			isWrite := c.Annotations[cmdutil.AnnotationWrite] == "true"
+			if slices.Contains(writeVerbs, c.Name()) && !isWrite {
+				t.Errorf("%q changes tenant state but has no --yes/--dry-run; use cmdutil.AddWriteFlags", c.Name())
+			}
+			if !isWrite {
+				return
+			}
+			if f := c.LocalFlags().Lookup("yes"); f == nil || f.Shorthand != "y" {
+				t.Error("write command has no -y/--yes")
+			}
+			if c.LocalFlags().Lookup("dry-run") == nil {
+				t.Error("write command has no --dry-run")
+			}
+		})
+	}
 }
