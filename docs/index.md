@@ -13,6 +13,7 @@
 - [Pagination](guides/pagination.md): `--limit` and `--all`, the 10,000-result limit, and the commands that page for you
 - [Write commands](guides/write-commands.md): confirmation, `--yes` and `--dry-run`
 - [Errors and exit codes](guides/exit-codes.md)
+- [Agents and scripts](guides/agents.md): rules for AI agents and scripts; `falcon help agents` prints it
 
 ## Contributing
 

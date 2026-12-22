@@ -127,7 +127,7 @@ List alerts that match a filter, newest first.
 
 The shortcut flags (--product, --status, --severity, --since) build FQL and are joined to --filter with AND. Alerts hidden from the Falcon console are left out unless you set --include-hidden.
 
---limit is the number of alerts to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no page token to pass between calls. When more alerts match and stdout is a terminal, a note on stderr says how many.
+--limit is the number of alerts to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no page token to pass between calls. When more alerts match, a note on stderr says how many.
 
 A walk of more than 10,000 alerts prints a warning on stderr and goes on; press Ctrl-C to stop it.
 

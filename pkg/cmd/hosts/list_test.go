@@ -54,22 +54,25 @@ func TestList(t *testing.T) {
 			wantErrOut: []string{"Showing 2 of about 5 hosts"},
 		},
 		{
-			name:    "pipe: no hint",
-			args:    []string{"--limit", "2"},
-			wantOut: []string{"DEVICE_ID", "web-01", "WIN-07"},
-			notOut:  []string{nextCursor, "Showing"},
+			name:       "pipe: hint on stderr",
+			args:       []string{"--limit", "2"},
+			wantOut:    []string{"DEVICE_ID", "web-01", "WIN-07"},
+			notOut:     []string{nextCursor, "Showing"},
+			wantErrOut: []string{"Showing 2 of about 5 hosts. Use --limit for more, or --all for every one."},
 		},
 		{
-			name:    "pipe: json has no hint",
-			args:    []string{"--output", "json", "--limit", "2"},
-			wantOut: []string{`"hostname": "web-01"`},
-			notOut:  []string{nextCursor, "Showing"},
+			name:       "pipe: json on stdout, hint on stderr",
+			args:       []string{"--output", "json", "--limit", "2"},
+			wantOut:    []string{`"hostname": "web-01"`},
+			notOut:     []string{nextCursor, "Showing"},
+			wantErrOut: []string{"Showing 2 of about 5 hosts"},
 		},
 		{
-			name:    "client-side grep",
-			args:    []string{"--grep", "contained", "--columns", "hostname", "--limit", "2"},
-			wantOut: []string{"WIN-07"},
-			notOut:  []string{"web-01"},
+			name:       "client-side grep",
+			args:       []string{"--grep", "contained", "--columns", "hostname", "--limit", "2"},
+			wantOut:    []string{"WIN-07"},
+			notOut:     []string{"web-01"},
+			wantErrOut: []string{"Showing 2 of about 5 hosts"}, // the hint counts what the API returned, before --grep
 		},
 	}
 

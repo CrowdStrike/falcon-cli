@@ -85,7 +85,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			--limit is the number of vulnerabilities to return (30 by default;
 			set page_size in the config to change it), and --all returns every
 			match. The CLI fetches the pages itself. When more vulnerabilities
-			match and stdout is a terminal, a note on stderr says how many.
+			match, a note on stderr says how many.
 
 			The API can read only the first 10,000 matches: when more match,
 			--all and a --limit above 10,000 fail before they print anything.
@@ -143,8 +143,8 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	if err != nil {
 		return err
 	}
-	// The hint is for a person at a terminal, so a pipe or a file gets none.
-	if ios.IsStdoutTTY() && !opts.Paging.All {
+	// The hint goes to stderr, so a pipe or a file still gets only the results.
+	if !opts.Paging.All {
 		cmdutil.PrintMoreHint(ios.ErrOut, len(vulns), total, vulnerabilities.MaxDepth, "vulnerabilities")
 	}
 	return nil

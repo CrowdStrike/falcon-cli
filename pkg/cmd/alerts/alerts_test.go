@@ -303,7 +303,10 @@ func TestList_LongIDIsNotTruncated(t *testing.T) {
 	}
 }
 
-func TestList_HintsOnlyWhenStdoutIsATerminal(t *testing.T) {
+// TestList_HintOnStderr checks that the "Showing N of about M" hint goes
+// to stderr whenever more alerts match, whether or not stdout is a
+// terminal, and never to stdout.
+func TestList_HintOnStderr(t *testing.T) {
 	t.Parallel()
 	// The combined endpoint has 500 matches and serves pages as large as
 	// the request asks for.
@@ -344,14 +347,20 @@ func TestList_HintsOnlyWhenStdoutIsATerminal(t *testing.T) {
 			name: "terminal, more match", h: morePages, tty: true, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"},
 			wantLines: 2, wantErrOut: "Showing 2 of about 500 alerts. Use --limit for more, or --all for every one.",
 		},
-		{name: "pipe, more match", h: morePages, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"}, wantLines: 2},
+		{
+			name: "pipe, more match", h: morePages, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"},
+			wantLines: 2, wantErrOut: "Showing 2 of about 500 alerts. Use --limit for more, or --all for every one.",
+		},
 		{name: "terminal, every match returned", h: morePages, tty: true, args: []string{"list", "--limit", "600", "--columns", "id", "--no-headers"}, wantLines: 500},
 		{name: "terminal, all", h: morePages, tty: true, args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 500},
 		{
 			name: "terminal, query with more matches", h: overWindow, tty: true, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
 			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts. Use --limit (up to 10000) for more, or narrow the filter.",
 		},
-		{name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"}, wantLines: 5},
+		{
+			name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
+			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts. Use --limit (up to 10000) for more, or narrow the filter.",
+		},
 		{
 			name: "terminal, query all past the window", h: overWindow, tty: true, args: []string{"list", "--query", "x", "--all", "--columns", "id", "--no-headers"},
 			wantErr: windowErr, wantLines: 0,
@@ -364,7 +373,10 @@ func TestList_HintsOnlyWhenStdoutIsATerminal(t *testing.T) {
 			name: "pipe, query limit past the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "20000", "--columns", "id", "--no-headers"},
 			wantErr: windowErr, wantLines: 0,
 		},
-		{name: "pipe, query limit at the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 10000},
+		{
+			name: "pipe, query limit at the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "10000", "--columns", "id", "--no-headers"},
+			wantLines: 10000, wantErrOut: "Showing 10000 of about 50000 alerts.",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -432,10 +444,12 @@ func TestList_LargeWalkWarnsAndGoesOn(t *testing.T) {
 			wantErrOut: "warning: fetching about 1623381 alerts; press Ctrl-C to stop, or narrow the filter\n",
 		},
 		{
+			// The API ran out after 2000 of the 20000 asked for, so the hint
+			// follows the warning.
 			name: "large limit", args: []string{"list", "--limit", "20000", "--columns", "id", "--no-headers"}, wantLines: 2000,
-			wantErrOut: "warning: fetching about 20000 alerts; press Ctrl-C to stop, or narrow the filter\n",
+			wantErrOut: "warning: fetching about 20000 alerts; press Ctrl-C to stop, or narrow the filter\n" + "Showing 2000 of about 1623381 alerts. Use --limit for more, or --all for every one.\n",
 		},
-		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000},
+		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000, wantErrOut: "Showing 2000 of about 1623381 alerts. Use --limit for more, or --all for every one.\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
