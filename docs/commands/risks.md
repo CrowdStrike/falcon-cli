@@ -29,6 +29,8 @@ All commands also take the [global flags](README.md#global-flags).
 
 List cloud security risks across your cloud accounts.
 
+--limit is the number of risks to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more risks match and stdout is a terminal, a note on stderr says how many.
+
 ```
 falcon risks list [flags]
 ```
@@ -40,7 +42,7 @@ falcon risks list [flags]
 **Examples**
 
 ```bash
-# List cloud risks
+# The first risks (30 by default; set page_size in the config to change it)
 falcon risks list
 
 # Filter by severity (values: Low, Medium, High, Critical — title case)
@@ -51,10 +53,10 @@ falcon risks list --filter "severity:'Critical'"
 falcon risks list --grep aws
 falcon risks list --output json | jq '[.[] | select(.provider == "aws")]'
 
-# Sort descending (note: pipe separator, not dot)
+# The first 50, most severe first (note: pipe separator, not dot)
 falcon risks list --sort "severity|desc" --limit 50
 
-# Fetch every critical risk
+# Every critical risk
 falcon risks list --all --filter "severity:'Critical'"
 ```
 
@@ -62,15 +64,14 @@ falcon risks list --all --filter "severity:'Critical'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
