@@ -14,7 +14,8 @@ falcon cloud-assets list --offset 100
 falcon cloud-assets list --all --grep kubernetes --sort-by region
 ```
 
-`alerts list` and `hosts list` work differently; see [Commands that page for you](#commands-that-page-for-you).
+`alerts list`, `hosts list`, the `kubernetes` list commands and `container-vulnerabilities list` work differently; see
+[Commands that page for you](#commands-that-page-for-you).
 
 ## `--all`
 
@@ -26,20 +27,10 @@ falcon cloud-assets list --all --grep kubernetes --sort-by region
 
 The [command reference](../commands/README.md) shows which commands take `--all`.
 
-## The 10,000-result limit
-
-The container security endpoints (`kubernetes clusters`, `containers`, `images` and `detections`, and
-`container-vulnerabilities list`) cannot page past 10,000 results. If more results match, the CLI prints the first
-10,000, then fails (exit status `1`) with an error that says the results are incomplete. Narrow `--filter` to see the
-rest.
-
-`--max-results N` stops after `N` results and exits `0`, even when more match. Use it when you want only the first
-results, for example `--all --max-results 10000` for the first 10,000. It needs `--all`. It is available on the
-commands that stop at 10,000.
-
 ## Commands that page for you
 
-`alerts list` and `hosts list` page for you. `--limit N` is the number of results to return, not the page size, and
+`alerts list`, `hosts list`, the `kubernetes` list commands (`clusters`, `containers`, `images` and `detections`) and
+`container-vulnerabilities list` page for you. `--limit N` is the number of results to return, not the page size, and
 `--all` returns every result. The CLI fetches as many API pages as that takes and asks each page for no more than it
 still needs, so `--limit 5` is one small request. There is no page token to pass between calls, and no `--offset`,
 `--after` or `--max-results`.
@@ -60,3 +51,23 @@ falcon hosts list --filter "platform_name:'Linux'" --all --output jsonl > linux-
   10,000 asks for them, it fails (exit status `1`) after the first page, before it fetches any alert, and the error
   says how many match. `--limit 10000` or less returns the first results and exits `0`. See
   [`alerts list`](../commands/alerts.md#notes) for `--query`.
+
+### The 10,000-result limit
+
+The `kubernetes` list commands and `container-vulnerabilities list` can't page past 10,000 results either, for any
+filter. When more than 10,000 match, `--all` or a `--limit` above 10,000 fails (exit status `1`) after the first page
+and prints nothing on stdout; narrow `--filter` to see the rest. `--limit 10000` or less returns the first results and
+exits `0`. When more than 10,000 match, the "Showing N of about M" note says `Use --limit (up to 10000) for more, or
+narrow the filter` instead of offering `--all`. The default `--limit` is the `page_size` setting (30).
+
+`kubernetes detections` is different: its API does not report how many detections match, so it prints no "Showing N of
+about M" note and can't tell in advance that more than 10,000 match. When `--all` or a `--limit` above 10,000 gets to
+10,000, it prints them and fails (exit status `1`) with an error that says more may match.
+
+```bash
+# The first 500 containers in a cluster
+falcon kubernetes containers --filter "cluster_name:'my-cluster'" --limit 500
+
+# Every critical vulnerability
+falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"
+```

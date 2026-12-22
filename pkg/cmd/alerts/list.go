@@ -22,7 +22,6 @@ package alerts
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -132,9 +131,8 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 	ios := opts.Factory.IOStreams
 	walk := cmdutil.NewWalk(ios, opts.Paging, alerts.MaxPageSize, "alerts")
 	if opts.Query != "" {
-		// --query can't page past the window: a walk that needs more fails
-		// after the first page instead of fetching 10,000 alerts first.
-		walk.MaxResults = alerts.MaxQueryWindow
+		// --query can't page past its window. alerts.List sets the window,
+		// and a walk that needs more fails after the first page.
 		walk.MaxSource = "--query"
 		walk.MaxFix = "Add --since, --product or --filter to narrow the search"
 	}
@@ -146,31 +144,30 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		All:           opts.Paging.All,
 		IncludeHidden: opts.Filters.Hidden,
 	}, walk.Page)
-	walk.Done()
-
-	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) {
+	err = walk.Done(err)
+	// ErrIncomplete is left only when the matches grew past the window
+	// during the walk: the command prints what it got, then fails.
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
-	// The walk checks the window after the first page, so ErrMaxOffset is
-	// left only when the total grew past it during the walk.
 
 	table := alertTable(columnsFor(opts.Filters.Products))
 	shown := output.FilterAndSort(res.Alerts, table, opts.Client.ToFilterOptions())
 	if err := output.NewPrinter(output.Format(opts.Output), table, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown); err != nil {
 		return err
 	}
-
 	if err != nil {
-		// The matches grew past the window during the walk, so only the
-		// first MaxQueryWindow were printed: the command fails after them.
-		return fmt.Errorf("%w: printed the first %d of about %d alerts; --query can read no more. Add --since, --product or --filter to narrow the search",
-			cmdutil.ErrIncomplete, alerts.MaxQueryWindow, res.Total)
+		return err
 	}
 	// The hint goes to stderr after the results, so it is the last thing a
 	// person sees and never mixes with the data on stdout. It is for a person
 	// at a terminal, so a pipe or a file gets none.
 	if ios.IsStdoutTTY() && !opts.Paging.All {
-		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Alerts), res.Total, "alerts")
+		var depth int64 // the combined endpoint has no depth window
+		if opts.Query != "" {
+			depth = alerts.MaxQueryWindow
+		}
+		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Alerts), res.Total, depth, "alerts")
 	}
 	return nil
 }

@@ -101,8 +101,7 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		Limit:  opts.Paging.Limit,
 		All:    opts.Paging.All,
 	}, walk.Page)
-	walk.Done()
-	if err != nil {
+	if err := walk.Done(err); err != nil {
 		return err
 	}
 
@@ -114,7 +113,7 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 
 	// The hint is for a person at a terminal, so a pipe or a file gets none.
 	if ios.IsStdoutTTY() && !opts.Paging.All {
-		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Devices), res.Total, "hosts")
+		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Devices), res.Total, 0, "hosts")
 	}
 	return nil
 }

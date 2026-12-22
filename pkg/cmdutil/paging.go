@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
 	"github.com/spf13/cobra"
 )
@@ -34,7 +35,7 @@ import (
 const LargeWalkThreshold = 10000
 
 // ErrPastMaxResults reports that a walk needs more results than the API can
-// return, so it stopped after the first page. The command printed nothing.
+// page to, so it stopped after the first page. The command printed nothing.
 var ErrPastMaxResults = errors.New("walk needs more results than the API returns")
 
 // walkError is an error from Walk. Its message is only the sentence for the
@@ -84,29 +85,28 @@ func AddListPagingFlags(cmd *cobra.Command, p *ListPaging, pageSize func() int64
 	}
 }
 
-// Walk watches a list command's walk through the API pages. After the first
-// page it stops a walk that needs more than MaxResults with
-// ErrPastMaxResults, and warns on stderr when the walk will fetch more than
-// LargeWalkThreshold results. When stderr is a terminal it also draws a
-// progress line for walks of more than one page.
+// Walk watches a list command's walk through the API pages. It warns on
+// stderr when the walk will fetch more than LargeWalkThreshold results and,
+// when stderr is a terminal, draws a progress line for walks of more than one
+// page. Done turns a walk that the API's depth window stopped into the error
+// for the user. The window itself is set once, as falcon.WalkRequest.MaxDepth
+// in the API code.
 type Walk struct {
 	ios     *iostreams.IOStreams
 	paging  ListPaging
 	pageMax int64
 	noun    string
-	// MaxResults, when positive, is the most results the API can return for
-	// this walk, such as an offset window. A walk that needs more stops after
-	// the first page with ErrPastMaxResults, because it can't get them all.
-	MaxResults int64
-	// MaxSource, when set, names what can't return more than MaxResults in
+	// MaxSource, when set, names what can't page past its depth window in
 	// the error for a walk past it, e.g. "--query". The default is "this API".
 	MaxSource string
 	// MaxFix, when set, replaces the advice in that error on how to get
-	// fewer results.
+	// fewer results. The default is "Narrow the filter".
 	MaxFix string
 
 	checked bool
 	drawn   bool
+	fetched int64
+	total   int64
 }
 
 // NewWalk returns a Walk for a command with the given paging flags. pageMax
@@ -116,26 +116,13 @@ func NewWalk(ios *iostreams.IOStreams, p ListPaging, pageMax int64, noun string)
 	return &Walk{ios: ios, paging: p, pageMax: pageMax, noun: noun}
 }
 
-// Page records that fetched of about total results have been fetched. A
-// non-nil error stops the walk; the API layer returns it unchanged.
+// Page records that fetched of about total results have been fetched. Pass
+// it as falcon.WalkRequest.OnPage. It always returns nil.
 func (w *Walk) Page(fetched, total int64) error {
+	w.fetched, w.total = fetched, total
 	want := total
 	if !w.paging.All {
 		want = min(w.paging.Limit, total)
-	}
-	if !w.checked && w.MaxResults > 0 && want > w.MaxResults {
-		// Fail fast: fetching the first MaxResults would take time and still
-		// not be what was asked for.
-		source, fix := w.MaxSource, w.MaxFix
-		if source == "" {
-			source = "this API"
-		}
-		if fix == "" {
-			fix = "Narrow the filter"
-		}
-		msg := fmt.Sprintf("%s matches about %d %s and can read only the first %d, so %s can't return them. %s, or set --limit to %d or less",
-			source, total, w.noun, w.MaxResults, w.request(), fix, w.MaxResults)
-		return &walkError{kind: ErrPastMaxResults, msg: msg}
 	}
 	if !w.checked {
 		w.checked = true
@@ -152,17 +139,50 @@ func (w *Walk) Page(fetched, total int64) error {
 	return nil
 }
 
+// Done ends the progress line, so the next output starts on a new line, and
+// returns the error of the walk for the user:
+//
+//   - A *falcon.DepthError, a walk that needs more than the API's depth
+//     window, becomes an error wrapping ErrPastMaxResults. Nothing was
+//     fetched past the first page, so the command prints nothing.
+//   - falcon.ErrMaxOffset, a walk that got to the window only later, becomes
+//     an error wrapping ErrIncomplete. The command prints the results it got,
+//     then returns it. With no total, the error says that more may match.
+//
+// Any other error is returned unchanged.
+func (w *Walk) Done(err error) error {
+	w.clear()
+	source, fix := w.MaxSource, w.MaxFix
+	if source == "" {
+		source = "this API"
+	}
+	if fix == "" {
+		fix = "Narrow the filter"
+	}
+	if depth, ok := errors.AsType[*falcon.DepthError](err); ok {
+		msg := fmt.Sprintf("%s matches about %d %s and can read only the first %d, so %s can't return them. %s, or set --limit to %d or less",
+			source, depth.Total, w.noun, depth.Depth, w.request(), fix, depth.Depth)
+		return &walkError{kind: ErrPastMaxResults, msg: msg}
+	}
+	if errors.Is(err, falcon.ErrMaxOffset) {
+		if w.total > w.fetched {
+			// The total grew past the window during the walk.
+			return fmt.Errorf("%w: printed the first %d of about %d %s; %s can read no more. %s",
+				ErrIncomplete, w.fetched, w.total, w.noun, source, fix)
+		}
+		// The API reports no total, so the walk can't tell whether more match.
+		return fmt.Errorf("%w: printed the first %d %s; %s can read no more, so more may match. %s",
+			ErrIncomplete, w.fetched, w.noun, source, fix)
+	}
+	return err
+}
+
 // request names the flag that asked for the walk, as the user typed it.
 func (w *Walk) request() string {
 	if w.paging.All {
 		return "--all"
 	}
 	return fmt.Sprintf("--limit %d", w.paging.Limit)
-}
-
-// Done ends the progress line so the next output starts on a new line.
-func (w *Walk) Done() {
-	w.clear()
 }
 
 func (w *Walk) clear() {
@@ -174,9 +194,15 @@ func (w *Walk) clear() {
 
 // PrintMoreHint tells a person at a terminal that more results match than
 // were returned, and how to get them. It prints nothing when every match was
-// returned. noun is plural, e.g. "alerts".
-func PrintMoreHint(w io.Writer, got int, total int64, noun string) {
+// returned. maxDepth is the API's depth window, the WalkRequest.MaxDepth of
+// the walk, or 0 for none: when more match than that, --all would fail, so
+// the hint does not offer it. noun is plural, e.g. "alerts".
+func PrintMoreHint(w io.Writer, got int, total, maxDepth int64, noun string) {
 	if total <= int64(got) {
+		return
+	}
+	if maxDepth > 0 && total > maxDepth {
+		fmt.Fprintf(w, "Showing %d of about %d %s. Use --limit (up to %d) for more, or narrow the filter.\n", got, total, noun, maxDepth)
 		return
 	}
 	fmt.Fprintf(w, "Showing %d of about %d %s. Use --limit for more, or --all for every one.\n", got, total, noun)

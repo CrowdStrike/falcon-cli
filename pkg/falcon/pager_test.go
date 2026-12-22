@@ -610,8 +610,10 @@ func TestWalkOffset(t *testing.T) {
 		{name: "silent page cap with want asks for the rest", api: walkAPI{n: 50000, reportTotal: true, pageCap: 500}, req: WalkRequest{Want: 1200, MaxPage: 1000}, wantItems: 1200, wantLimits: []int64{1000, 700, 200}},
 		{name: "no total ends on a short page", api: walkAPI{n: 1500}, req: WalkRequest{MaxPage: 1000}, wantItems: 1500, wantLimits: []int64{1000, 1000}},
 		{name: "no total ends on an empty page", api: walkAPI{n: 2000}, req: WalkRequest{MaxPage: 1000}, wantItems: 2000, wantLimits: []int64{1000, 1000, 1000}},
-		{name: "depth stops the walk and reports it", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantErr: ErrMaxOffset},
-		{name: "want over the depth stops at the depth", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 4000, MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantErr: ErrMaxOffset},
+		{name: "depth with no total stops the walk at the depth", api: walkAPI{n: 50000}, req: WalkRequest{MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantErr: ErrMaxOffset},
+		{name: "want over the depth with no total stops at the depth", api: walkAPI{n: 50000}, req: WalkRequest{Want: 4000, MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}, wantErr: ErrMaxOffset},
+		{name: "total at the depth is not a stop", api: walkAPI{n: 2500, reportTotal: true}, req: WalkRequest{MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}},
+		{name: "want over the depth, small total, is not a stop", api: walkAPI{n: 1500, reportTotal: true}, req: WalkRequest{Want: 4000, MaxPage: 1000, MaxDepth: 2500}, wantItems: 1500, wantLimits: []int64{1000, 1000}},
 		{name: "want at the depth is not a stop", api: walkAPI{n: 50000, reportTotal: true}, req: WalkRequest{Want: 2500, MaxPage: 1000, MaxDepth: 2500}, wantItems: 2500, wantLimits: []int64{1000, 1000, 500}},
 		{name: "total under the depth is not a stop", api: walkAPI{n: 1500, reportTotal: true}, req: WalkRequest{MaxPage: 1000, MaxDepth: 2500}, wantItems: 1500, wantLimits: []int64{1000, 1000}},
 		{name: "api error", api: walkAPI{n: 50000, reportTotal: true, failAt: 2}, req: WalkRequest{MaxPage: 1000}, wantLimits: []int64{1000, 1000}, wantErr: errBoom},
@@ -636,6 +638,44 @@ func TestWalkOffset(t *testing.T) {
 			}
 			if !slices.Equal(api.limits, tt.wantLimits) {
 				t.Errorf("request limits = %v, want %v", api.limits, tt.wantLimits)
+			}
+		})
+	}
+}
+
+// TestWalkOffset_PastTheDepthFailsFast checks that a walk that needs more
+// results than MaxDepth, by the first total, returns a *DepthError after one
+// request, with no results and before OnPage, so nothing warns or prints.
+func TestWalkOffset_PastTheDepthFailsFast(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		want int64
+	}{
+		{name: "all", want: 0},
+		{name: "want over the depth", want: 2501},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			api := &walkAPI{n: 50000, reportTotal: true}
+			calls := 0
+			got, total, err := WalkOffset(context.Background(), WalkRequest{Want: tt.want, MaxPage: 1000, MaxDepth: 2500, OnPage: func(int64, int64) error {
+				calls++
+				return nil
+			}}, api.offset)
+			depth, ok := errors.AsType[*DepthError](err)
+			if !ok || depth.Depth != 2500 || depth.Total != 50000 {
+				t.Fatalf("err = %v, want *DepthError{2500, 50000}", err)
+			}
+			if errors.Is(err, ErrMaxOffset) {
+				t.Errorf("err = %v is ErrMaxOffset, which means results were returned", err)
+			}
+			if got != nil || total != 50000 {
+				t.Errorf("WalkOffset() = %v, %d; want nil and the total", got, total)
+			}
+			if len(api.limits) != 1 || calls != 0 {
+				t.Errorf("requests = %d, OnPage calls = %d; want 1 and 0", len(api.limits), calls)
 			}
 		})
 	}
@@ -727,7 +767,7 @@ func TestWalk_OnPageErrorStopsAfterTheFirstRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			api := &walkAPI{n: 50000, reportTotal: true}
-			got, _, err := walk(context.Background(), WalkRequest{MaxPage: 1000, MaxDepth: 10000, OnPage: func(int64, int64) error { return stop }}, api)
+			got, _, err := walk(context.Background(), WalkRequest{Want: 5000, MaxPage: 1000, MaxDepth: 10000, OnPage: func(int64, int64) error { return stop }}, api)
 			if err != stop || got != nil { //nolint:errorlint // the onPage error must come back unchanged
 				t.Fatalf("walk = %v, %v; want nil and the onPage error unchanged", got, err)
 			}

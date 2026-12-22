@@ -249,13 +249,13 @@ func TestList_QueryStopsAtLimitOrWindow(t *testing.T) {
 		name        string
 		params      alerts.ListParams
 		wantAlerts  int64
-		wantWindow  bool
+		wantDepth   bool // a *falcon.DepthError after the first query, no alerts
 		wantQueries int
 	}{
 		{name: "limit under the window", params: alerts.ListParams{Query: "x", Limit: 2500}, wantAlerts: 2500, wantQueries: 3},
 		{name: "limit at the window", params: alerts.ListParams{Query: "x", Limit: 10000}, wantAlerts: 10000, wantQueries: 10},
-		{name: "limit over the window", params: alerts.ListParams{Query: "x", Limit: 20000}, wantAlerts: 10000, wantWindow: true, wantQueries: 10},
-		{name: "all", params: alerts.ListParams{Query: "x", All: true}, wantAlerts: 10000, wantWindow: true, wantQueries: 10},
+		{name: "limit over the window", params: alerts.ListParams{Query: "x", Limit: 20000}, wantDepth: true, wantQueries: 1},
+		{name: "all", params: alerts.ListParams{Query: "x", All: true}, wantDepth: true, wantQueries: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -288,11 +288,17 @@ func TestList_QueryStopsAtLimitOrWindow(t *testing.T) {
 			}))
 
 			res, err := alerts.List(t.Context(), c, tt.params, nil)
-			if got := errors.Is(err, falcon.ErrMaxOffset); got != tt.wantWindow || (err != nil && !got) {
-				t.Fatalf("List() error = %v, want ErrMaxOffset: %v", err, tt.wantWindow)
-			}
-			if int64(len(res.Alerts)) != tt.wantAlerts || res.Total != 50000 {
-				t.Errorf("List() = %d alerts, total %d; want %d, 50000", len(res.Alerts), res.Total, tt.wantAlerts)
+			if tt.wantDepth {
+				if depth, ok := errors.AsType[*falcon.DepthError](err); !ok || depth.Total != 50000 || res != nil {
+					t.Fatalf("List() = %v, %v; want nil and a *falcon.DepthError with the total", res, err)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("List() error = %v", err)
+				}
+				if int64(len(res.Alerts)) != tt.wantAlerts || res.Total != 50000 {
+					t.Errorf("List() = %d alerts, total %d; want %d, 50000", len(res.Alerts), res.Total, tt.wantAlerts)
+				}
 			}
 			if queries != tt.wantQueries {
 				t.Errorf("query requests = %d, want %d", queries, tt.wantQueries)
@@ -324,7 +330,7 @@ func TestList_OnPageErrorStopsTheWalk(t *testing.T) {
 				api.ServeHTTP(t, w, r)
 			}))
 
-			res, err := alerts.List(t.Context(), c, alerts.ListParams{Query: query, All: true}, func(int64, int64) error { return stop })
+			res, err := alerts.List(t.Context(), c, alerts.ListParams{Query: query, Limit: 5000}, func(int64, int64) error { return stop })
 			if !errors.Is(err, stop) || res != nil {
 				t.Fatalf("List() = %v, %v; want nil and the onPage error unchanged", res, err)
 			}

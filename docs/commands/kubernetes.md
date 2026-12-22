@@ -32,6 +32,10 @@ All commands also take the [global flags](README.md#global-flags).
 
 List Kubernetes clusters monitored by Falcon.
 
+--limit is the number of clusters to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more clusters match and stdout is a terminal, a note on stderr says how many.
+
+The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
+
 ```
 falcon kubernetes clusters [flags]
 ```
@@ -43,10 +47,13 @@ falcon kubernetes clusters [flags]
 **Examples**
 
 ```bash
-# List clusters
+# The first clusters (30 by default; set page_size in the config to change it)
 falcon kubernetes clusters
 
-# Fetch every cluster
+# The first 500 clusters, as JSON lines
+falcon kubernetes clusters --limit 500 --output jsonl
+
+# Every cluster
 falcon kubernetes clusters --all
 ```
 
@@ -54,22 +61,24 @@ falcon kubernetes clusters --all
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `25` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
-| `--max-results` | int64 |  | With --all, stop after this many results (0 = no limit) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
 
 ## falcon kubernetes containers
 
 List Kubernetes containers monitored by Falcon.
+
+--limit is the number of containers to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more containers match and stdout is a terminal, a note on stderr says how many.
+
+The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
 
 ```
 falcon kubernetes containers [flags]
@@ -82,13 +91,13 @@ falcon kubernetes containers [flags]
 **Examples**
 
 ```bash
-# List containers
+# The first containers (30 by default; set page_size in the config to change it)
 falcon kubernetes containers
 
-# Filter by cluster
-falcon kubernetes containers --filter "cluster_name:'my-cluster'"
+# The first 1000 containers in a cluster
+falcon kubernetes containers --filter "cluster_name:'my-cluster'" --limit 1000
 
-# Fetch every container in a cluster
+# Every container in a cluster
 falcon kubernetes containers --all --filter "cluster_name:'my-cluster'"
 ```
 
@@ -96,22 +105,24 @@ falcon kubernetes containers --all --filter "cluster_name:'my-cluster'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `25` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
-| `--max-results` | int64 |  | With --all, stop after this many results (0 = no limit) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
 
 ## falcon kubernetes detections
 
 List container security detections with optional FQL filtering.
+
+--limit is the number of detections to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. This API does not report how many detections match, so there is no note on how many more there are.
+
+The API can read only the first 10,000 matches. When --all or a --limit above 10,000 gets there, the command prints the first 10,000 and then fails, because more may match. Narrow --filter to see the rest.
 
 ```
 falcon kubernetes detections [flags]
@@ -124,8 +135,8 @@ falcon kubernetes detections [flags]
 **Examples**
 
 ```bash
-# List all container detections
-falcon kubernetes detections
+# The newest detections (30 by default; set page_size in the config to change it)
+falcon kubernetes detections --sort last_detected.desc
 
 # Filter by severity
 falcon kubernetes detections --filter "severity:'critical'"
@@ -133,7 +144,7 @@ falcon kubernetes detections --filter "severity:'critical'"
 # Filter by detection type
 falcon kubernetes detections --filter "detection_type:'malware'"
 
-# Fetch every critical detection
+# Every critical detection
 falcon kubernetes detections --all --filter "severity:'critical'"
 ```
 
@@ -141,21 +152,23 @@ falcon kubernetes detections --all --filter "severity:'critical'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
-| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
-| `--max-results` | int64 |  | With --all, stop after this many results (0 = no limit) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
 
 ## falcon kubernetes images
 
 List container images assessed by Falcon.
+
+--limit is the number of images to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more images match and stdout is a terminal, a note on stderr says how many.
+
+The API can read only the first 10,000 matches: when more match, --all and a --limit above 10,000 fail before they print anything. Narrow --filter to see the rest.
 
 ```
 falcon kubernetes images [flags]
@@ -168,13 +181,13 @@ falcon kubernetes images [flags]
 **Examples**
 
 ```bash
-# List container images
+# The first images (30 by default; set page_size in the config to change it)
 falcon kubernetes images
 
 # Filter by registry
 falcon kubernetes images --filter "registry:'my-registry'"
 
-# Fetch every image in a registry
+# Every image in a registry
 falcon kubernetes images --all --filter "registry:'my-registry'"
 ```
 
@@ -182,16 +195,14 @@ falcon kubernetes images --all --filter "registry:'my-registry'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `25` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
-| `--max-results` | int64 |  | With --all, stop after this many results (0 = no limit) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
 

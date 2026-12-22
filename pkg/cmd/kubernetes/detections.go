@@ -29,23 +29,55 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/kubernetes"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
+var detectionTableDef = &output.TableDefinition{
+	Headers: []string{"ID", "NAME", "SEVERITY", "TYPE", "IMAGES", "CONTAINERS", "LAST_DETECTED"},
+	RowFunc: func(item any) []string {
+		r, ok := item.(*models.ModelsAPICombinedDetections)
+		if !ok || r == nil {
+			return nil
+		}
+		return []string{
+			deref(r.DetectionID),
+			deref(r.DetectionName),
+			deref(r.DetectionSeverity),
+			deref(r.DetectionType),
+			fmtInt64(r.ImagesImpacted),
+			fmtInt64(r.ContainersImpacted),
+			deref(r.LastDetected),
+		}
+	},
+}
+
 // NewCmdDetections represents the kubernetes detections command.
 func NewCmdDetections(f *factory.Factory) *cobra.Command {
-	opts := &detectionsListOptions{Factory: f}
+	opts := &listOptions{}
 
 	cmd := &cobra.Command{
 		Use:         "detections",
-		Short:       "List container detections",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
-		Long:        templates.LongDesc(`List container security detections with optional FQL filtering.`),
+		Short:       "List container detections",
+		Long: templates.LongDesc(`
+			List container security detections with optional FQL filtering.
+
+			--limit is the number of detections to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself. This API does not report
+			how many detections match, so there is no note on how many more
+			there are.
+
+			The API can read only the first 10,000 matches. When --all or a
+			--limit above 10,000 gets there, the command prints the first
+			10,000 and then fails, because more may match. Narrow --filter to
+			see the rest.`),
 		Example: templates.Examples(`
-            # List all container detections
-            falcon kubernetes detections
+            # The newest detections (30 by default; set page_size in the config to change it)
+            falcon kubernetes detections --sort last_detected.desc
 
             # Filter by severity
             falcon kubernetes detections --filter "severity:'critical'"
@@ -53,85 +85,20 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
             # Filter by detection type
             falcon kubernetes detections --filter "detection_type:'malware'"
 
-            # Fetch every critical detection
+            # Every critical detection
             falcon kubernetes detections --all --filter "severity:'critical'"
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runDetectionsList(cmd.Context(), opts)
+			return runList(cmd, f, opts, detectionTableDef, "detections", kubernetes.MaxDetectionPage,
+				func(ctx context.Context, c *client.CrowdStrikeAPISpecification, p kubernetes.ListParams, onPage kubernetes.OnPage) ([]*models.ModelsAPICombinedDetections, int64, error) {
+					return kubernetes.ListDetections(ctx, c, kubernetes.DetectionsListParams{ListParams: p, Sort: opts.Sort}, onPage)
+				})
 		},
 	}
-
-	cmdutil.AddFilterFlag(cmd, &opts.Filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
-	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
-	cmdutil.AddMaxResultsFlag(cmd, &opts.MaxResults, &opts.All)
+	addListFlags(cmd, opts, false)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
-	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-
 	return cmd
-}
-
-type detectionsListOptions struct {
-	Factory *factory.Factory
-
-	Filter     string
-	Limit      int64
-	Offset     int64
-	All        bool
-	MaxResults int64
-	Sort       string
-	Output     string
-	Table      cmdutil.TableFormattingOptions
-}
-
-func runDetectionsList(ctx context.Context, opts *detectionsListOptions) error {
-	client, err := opts.Factory.FalconClient()
-	if err != nil {
-		return err
-	}
-
-	resources, err := kubernetes.ListDetections(ctx, client, kubernetes.DetectionsListParams{
-		ListParams: kubernetes.ListParams{
-			Filter:     opts.Filter,
-			Limit:      opts.Limit,
-			Offset:     opts.Offset,
-			All:        opts.All,
-			MaxResults: opts.MaxResults,
-		},
-		Sort: opts.Sort,
-	})
-	incomplete, ok := cmdutil.Truncated(err, "detections")
-	if !ok {
-		return incomplete
-	}
-
-	def := &output.TableDefinition{
-		Headers: []string{"ID", "NAME", "SEVERITY", "TYPE", "IMAGES", "CONTAINERS", "LAST_DETECTED"},
-		RowFunc: func(item any) []string {
-			r, ok := item.(*models.ModelsAPICombinedDetections)
-			if !ok || r == nil {
-				return nil
-			}
-
-			return []string{
-				deref(r.DetectionID),
-				deref(r.DetectionName),
-				deref(r.DetectionSeverity),
-				deref(r.DetectionType),
-				fmtInt64(r.ImagesImpacted),
-				fmtInt64(r.ContainersImpacted),
-				deref(r.LastDetected),
-			}
-		},
-	}
-
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.Output), def, tableOpts)
-	if err := printer.Print(opts.Factory.IOStreams.Out, resources); err != nil {
-		return err
-	}
-	return incomplete
 }
 
 func deref(s *string) string {

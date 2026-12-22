@@ -28,6 +28,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
 	"github.com/spf13/cobra"
 )
@@ -77,10 +78,10 @@ func TestAddListPagingFlags(t *testing.T) {
 }
 
 // walkStreams returns IOStreams whose stdin, stdout and stderr all count as
-// terminals when tty is set, with stdin reading from stdin.
-func walkStreams(stdin string, tty bool) (*iostreams.IOStreams, *bytes.Buffer) {
+// terminals when tty is set, with an empty stdin.
+func walkStreams(tty bool) (*iostreams.IOStreams, *bytes.Buffer) {
 	var errOut bytes.Buffer
-	ios := &iostreams.IOStreams{In: io.NopCloser(strings.NewReader(stdin)), Out: &bytes.Buffer{}, ErrOut: &errOut}
+	ios := &iostreams.IOStreams{In: io.NopCloser(strings.NewReader("")), Out: &bytes.Buffer{}, ErrOut: &errOut}
 	ios.SetStdoutTTY(tty)
 	ios.SetStdinTTY(tty)
 	ios.SetStderrTTY(tty)
@@ -110,14 +111,14 @@ func TestWalk_LargeWalkWarns(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			ios, errOut := walkStreams("", tt.tty)
+			ios, errOut := walkStreams(tt.tty)
 			w := NewWalk(ios, tt.paging, 1000, "alerts")
 			for _, fetched := range []int64{1000, 2000} {
 				if err := w.Page(fetched, tt.total); err != nil {
 					t.Fatalf("Page(%d) error = %v, want nil: a large read is not an error", fetched, err)
 				}
 			}
-			w.Done()
+			_ = w.Done(nil)
 			got := strings.Count(errOut.String(), "warning:")
 			switch {
 			case tt.wantWarning == 0 && got != 0:
@@ -132,53 +133,84 @@ func TestWalk_LargeWalkWarns(t *testing.T) {
 	}
 }
 
-func TestWalk_PastTheAPIMaximumFailsFast(t *testing.T) {
+// TestWalk_DoneTurnsADepthErrorIntoTheUserError checks the message for a
+// walk that needs more than the API's depth window. It is not ErrIncomplete:
+// nothing was printed.
+func TestWalk_DoneTurnsADepthErrorIntoTheUserError(t *testing.T) {
 	t.Parallel()
+	depth := fmt.Errorf("wrapped: %w", &falcon.DepthError{Depth: 10000, Total: 170032})
 	tests := []struct {
-		name     string
-		paging   ListPaging
-		total    int64
-		wantErr  bool
-		wantFlag string
+		name   string
+		paging ListPaging
+		source string
+		fix    string
+		want   string
 	}{
-		{name: "all, total over the maximum", paging: ListPaging{All: true}, total: 170032, wantErr: true, wantFlag: "--all"},
-		{name: "limit over the maximum", paging: ListPaging{Limit: 10001}, total: 170032, wantErr: true, wantFlag: "--limit 10001"},
-		{name: "limit at the maximum", paging: ListPaging{Limit: 10000}, total: 170032},
-		{name: "all, total at the maximum", paging: ListPaging{All: true}, total: 10000},
-		{name: "large limit, small total", paging: ListPaging{Limit: 50000}, total: 614},
+		{
+			name: "all, defaults", paging: ListPaging{All: true},
+			want: "this API matches about 170032 alerts and can read only the first 10000, so --all can't return them. Narrow the filter, or set --limit to 10000 or less",
+		},
+		{
+			name: "limit, source and fix", paging: ListPaging{Limit: 20000}, source: "--query", fix: "Add --since to narrow the search",
+			want: "--query matches about 170032 alerts and can read only the first 10000, so --limit 20000 can't return them. Add --since to narrow the search, or set --limit to 10000 or less",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			ios, _ := walkStreams("", false)
+			ios, errOut := walkStreams(false)
 			w := NewWalk(ios, tt.paging, 1000, "alerts")
-			w.MaxResults = 10000
-			err := w.Page(1000, tt.total)
-			if got := errors.Is(err, ErrPastMaxResults); got != tt.wantErr || (!tt.wantErr && err != nil) {
-				t.Fatalf("Page() error = %v, want ErrPastMaxResults: %v", err, tt.wantErr)
+			w.MaxSource, w.MaxFix = tt.source, tt.fix
+			err := w.Done(depth)
+			if !errors.Is(err, ErrPastMaxResults) || errors.Is(err, ErrIncomplete) || err.Error() != tt.want {
+				t.Fatalf("Done() = %v, want ErrPastMaxResults, not ErrIncomplete: %q", err, tt.want)
 			}
-			if tt.wantErr && errors.Is(err, ErrIncomplete) {
-				t.Errorf("error = %v is ErrIncomplete, but nothing was printed", err)
-			}
-			if tt.wantErr && !strings.Contains(err.Error(), "this API matches about 170032 alerts and can read only the first 10000, so "+tt.wantFlag+" can't return them.") {
-				t.Errorf("error = %v, want the total, the maximum and %s", err, tt.wantFlag)
+			if errOut.Len() != 0 {
+				t.Errorf("stderr = %q, want empty", errOut.String())
 			}
 		})
 	}
 }
 
-func TestWalk_MaxSourceAndFixReplaceTheDefaults(t *testing.T) {
+// TestWalk_DoneReportsALaterStopAsIncomplete checks a walk that got to the
+// depth window only after the first page: what it printed is incomplete.
+// With a total that grew past the window it says how many match; with no
+// total it says that more may match.
+func TestWalk_DoneReportsALaterStopAsIncomplete(t *testing.T) {
 	t.Parallel()
-	ios, _ := walkStreams("", false)
-	w := NewWalk(ios, ListPaging{Limit: 20000}, 1000, "alerts")
-	w.MaxResults = 10000
-	w.MaxSource = "--query"
-	w.MaxFix = "Add --since to narrow the search"
-	err := w.Page(1000, 170032)
-	want := "--query matches about 170032 alerts and can read only the first 10000, so --limit 20000 can't return them. " +
-		"Add --since to narrow the search, or set --limit to 10000 or less"
-	if err == nil || err.Error() != want {
-		t.Errorf("error = %v, want %q", err, want)
+	tests := []struct {
+		name  string
+		total int64
+		want  string
+	}{
+		{name: "total grew", total: 10500, want: "printed the first 10000 of about 10500 detections; this API can read no more. Narrow the filter"},
+		{name: "no total", total: 0, want: "printed the first 10000 detections; this API can read no more, so more may match. Narrow the filter"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ios, _ := walkStreams(false)
+			w := NewWalk(ios, ListPaging{All: true}, 100, "detections")
+			_ = w.Page(9900, tt.total)
+			_ = w.Page(10000, tt.total)
+			err := w.Done(fmt.Errorf("%w (10000)", falcon.ErrMaxOffset))
+			if !errors.Is(err, ErrIncomplete) || !strings.HasSuffix(err.Error(), tt.want) {
+				t.Fatalf("Done() = %v, want ErrIncomplete ending with %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestWalk_DoneReturnsOtherErrorsUnchanged(t *testing.T) {
+	t.Parallel()
+	ios, _ := walkStreams(false)
+	w := NewWalk(ios, ListPaging{Limit: 5}, 100, "hosts")
+	boom := errors.New("boom")
+	if err := w.Done(boom); err != boom { //nolint:errorlint // must be unchanged
+		t.Errorf("Done(boom) = %v, want boom unchanged", err)
+	}
+	if err := w.Done(nil); err != nil {
+		t.Errorf("Done(nil) = %v, want nil", err)
 	}
 }
 
@@ -203,7 +235,7 @@ func TestWalk_ProgressLine(t *testing.T) {
 			ios.SetStderrTTY(tt.tty)
 			w := NewWalk(ios, tt.paging, 1000, "alerts")
 			_ = w.Page(1000, tt.total)
-			w.Done()
+			_ = w.Done(nil)
 			if got := strings.Contains(errOut.String(), "Fetched 1000 of about"); got != tt.wantLine {
 				t.Errorf("progress line = %v, want %v: %q", got, tt.wantLine, errOut.String())
 			}
@@ -214,13 +246,25 @@ func TestWalk_ProgressLine(t *testing.T) {
 func TestPrintMoreHint(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	PrintMoreHint(&buf, 5, 5, "hosts")
-	PrintMoreHint(&buf, 0, 0, "hosts")
+	PrintMoreHint(&buf, 5, 5, 0, "hosts")
+	PrintMoreHint(&buf, 0, 0, 0, "hosts")
+	PrintMoreHint(&buf, 30, 30, 10000, "images")
 	if buf.Len() != 0 {
 		t.Errorf("hint = %q, want none when every match was returned", buf.String())
 	}
-	PrintMoreHint(&buf, 5, 1289, "hosts")
-	if want := "Showing 5 of about 1289 hosts. Use --limit for more, or --all for every one.\n"; buf.String() != want {
-		t.Errorf("hint = %q, want %q", buf.String(), want)
+	tests := []struct {
+		total, maxDepth int64
+		want            string
+	}{
+		{total: 1289, want: "Showing 5 of about 1289 hosts. Use --limit for more, or --all for every one.\n"},
+		{total: 10000, maxDepth: 10000, want: "Showing 5 of about 10000 hosts. Use --limit for more, or --all for every one.\n"},
+		{total: 11158, maxDepth: 10000, want: "Showing 5 of about 11158 hosts. Use --limit (up to 10000) for more, or narrow the filter.\n"},
+	}
+	for _, tt := range tests {
+		buf.Reset()
+		PrintMoreHint(&buf, 5, tt.total, tt.maxDepth, "hosts")
+		if buf.String() != tt.want {
+			t.Errorf("total %d, depth %d: hint = %q, want %q", tt.total, tt.maxDepth, buf.String(), tt.want)
+		}
 	}
 }

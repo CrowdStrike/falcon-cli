@@ -15,7 +15,9 @@ message.
 When a command prints some of what you asked for but not all of it, it exits with `1` after printing what it has, and
 the error says what is missing:
 
-- `--all` stopped at an API's 10,000-result limit. `--max-results` stops early on purpose and exits `0`.
+- A `kubernetes` list command or `container-vulnerabilities list` got to the API's 10,000-result limit after the first
+  page: for `kubernetes detections` because its API reports no total, and for the others because more matched during
+  the walk. It prints the first 10,000, then fails.
 - `alerts list --query` was asked for more than 10,000 results while more match. It fails before it prints anything.
 - A `get` command was given IDs that match nothing (`hosts get`, `alerts get`, `rtr scripts get`,
   `rtr put-files get`).

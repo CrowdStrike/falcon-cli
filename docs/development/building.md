@@ -143,16 +143,30 @@ function, so that the walk returns the error for the user unchanged.
 
 In the command, pass `cmdutil.NewWalk(...).Page` as `WalkRequest.OnPage`. It
 warns on stderr before a walk of more than 10,000 results and draws the
-progress line. When the endpoint has a depth window (an offset plus limit that
-it can't go past), set it as both `WalkRequest.MaxDepth` and
-`Walk.MaxResults`, so that a walk past it fails after the first request.
+progress line. After the walk, call `err = walk.Done(err)`: it ends the
+progress line and turns a depth-window stop into the error for the user.
+
+When the endpoint has a depth window (an offset plus limit that it can't go
+past), set it once, as `WalkRequest.MaxDepth` in the API code. The command
+does not repeat it. A walk that needs more than the window, by the total on
+the first page, then fails after that one request with a `*falcon.DepthError`,
+and `walk.Done` makes it `cmdutil.ErrPastMaxResults` (exit status 1, nothing
+on stdout). A walk that gets to the window only later, because the API
+reports no total or the total grew, stops there with `falcon.ErrMaxOffset`;
+`walk.Done` makes it `cmdutil.ErrIncomplete`, so print the results, then
+return the error. Set `Walk.MaxSource` and `Walk.MaxFix` to change the words
+of that error. Export the window from the API package and pass it to
+`cmdutil.PrintMoreHint`, so the hint does not offer `--all` when more match
+than the window. `kubernetes` and `container-vulnerabilities list` are the
+examples.
 
 Check each endpoint live before you trust the spec: the largest page, the
 depth window, and where the next token and the total come back. Some differ
-from the spec.
+from the spec. For example, the container detections endpoint reports the
+size of the page as its total, so its fetch function returns 0 (no total).
 
 `falcon.PageOffset` and `falcon.PageToken` serve the commands that still take
-`--offset` and `--max-results`. Don't use them for a new command.
+`--offset`. Don't use them for a new command.
 
 ## Documentation
 
