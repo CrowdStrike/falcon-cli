@@ -56,6 +56,8 @@ View the RTR sessions of every user and API client in the CID, from the RTR audi
 
 List RTR sessions from the audit log, oldest first unless --sort is given. The log keeps about 90 days.
 
+--limit is the number of sessions to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no page token to pass between calls. When more sessions match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many. A walk of more than 10,000 sessions prints a warning on stderr and goes on; press Ctrl-C to stop it.
+
 --with-commands adds each session's command log (base command, full command line and working directory) to json, jsonl and toon output, and a COMMANDS count to the table. Command lines can hold sensitive arguments.
 
 Filterable fields include created_at, updated_at, deleted_at, user_id, origin, hostname (case-sensitive), aid, offline_queued and commands_queued. Sort by created_at, updated_at or deleted_at.
@@ -77,19 +79,19 @@ falcon rtr audit list --filter "created_at:>'now-1d'" --sort "created_at|desc"
 # Every session on one host, with the commands that were run
 falcon rtr audit list --filter "hostname:'web-01'" --all --with-commands --output json
 
-# Sessions started by API clients
-falcon rtr audit list --filter "user_id:'api-client-*'"
+# The first 500 sessions started by API clients
+falcon rtr audit list --filter "user_id:'api-client-*'" --limit 500
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit sets the page size |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `100` | Sessions per page, 1-1000 |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -421,7 +423,9 @@ The command exits `0` only when every host is `complete` or `queued`.
 instead, which holds the sessions of every user and API client in the CID for about 90 days. When the API reports that it
 could not list sessions, which happens intermittently, the CLI requests the page again, up to three tries in all.
 
-Without `--all`, `rtr audit list` prints only the first page, and a note on stderr says how many sessions match.
+`rtr audit list --limit N` returns N sessions (30 by default, the `page_size` setting), and `--all` returns every
+match. The CLI follows the API's page token itself, so `--limit` is no longer the page size. When more sessions match
+and stdout is a terminal or `AI_AGENT` is set, a note on stderr says how many. See [Pagination](../guides/pagination.md).
 
 ### Scripts and put-files
 

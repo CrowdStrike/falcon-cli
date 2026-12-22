@@ -21,9 +21,10 @@
 package iom
 
 import (
-	"context"
+	"errors"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/iom"
@@ -37,10 +38,8 @@ type listOptions struct {
 	Factory *factory.Factory
 
 	Filter string
-	Limit  int64
-	Offset int64
-	All    bool
 	Sort   string
+	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
 	Client cmdutil.ClientFilterOptions
@@ -54,25 +53,36 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 		Use:         "list",
 		Short:       "List IOM findings",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudDetectionsRead),
-		Long:        templates.LongDesc(`List IOM (Indicators of Misconfiguration) findings.`),
+		Long: templates.LongDesc(`
+            List IOM (Indicators of Misconfiguration) findings.
+
+            --limit is the number of findings to return (30 by default; set
+            page_size in the config to change it), and --all returns every
+            match. The CLI fetches the pages itself and stops as soon as it has
+            enough, so there is no page token to pass between calls. When more
+            findings match and stdout is a terminal or AI_AGENT is set, a
+            note on stderr says how many.
+
+            A walk of more than 10,000 findings prints a warning on stderr and
+            goes on; press Ctrl-C to stop it.`),
 		Example: templates.Examples(`
-            # List IOM findings
+            # The first IOM findings (30 by default; set page_size in the config to change it)
             falcon iom list
 
-            # Filter by severity
-            falcon iom list --filter "severity:'high'"
+            # The first 500 high-severity findings
+            falcon iom list --filter "severity:'high'" --limit 500
 
-            # Fetch every matching finding
-            falcon iom list --all --filter "severity:'high'"
+            # Every high-severity finding, as JSON lines
+            falcon iom list --all --filter "severity:'high'" --output jsonl
         `),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runList(cmd.Context(), opts)
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runList(cmd, opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
-	cmdutil.AddAllFlag(cmd, &opts.All, &opts.Limit)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -81,24 +91,24 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runList(ctx context.Context, opts *listOptions) error {
-	if !opts.All && opts.Limit > iom.MaxListLimit {
-		return cmdutil.FlagErrorf("--limit %d exceeds the maximum of %d for iom list", opts.Limit, iom.MaxListLimit)
-	}
-
+func runList(cmd *cobra.Command, opts *listOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	resources, err := iom.List(ctx, client, iom.ListParams{
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, iom.MaxQueryPage, "findings")
+	res, err := iom.List(cmd.Context(), client, iom.ListParams{
 		Filter: opts.Filter,
 		Sort:   opts.Sort,
-		Limit:  opts.Limit,
-		Offset: opts.Offset,
-		All:    opts.All,
-	})
-	if err != nil {
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	// This endpoint has no depth window, so ErrIncomplete does not happen
+	// now; the check keeps the command right if one is added.
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
@@ -129,8 +139,18 @@ func runList(ctx context.Context, opts *listOptions) error {
 		},
 	}
 
-	resources = output.FilterAndSort(resources, def, opts.Client.ToFilterOptions())
-
+	findings := output.FilterAndSort(res.Findings, def, opts.Client.ToFilterOptions())
 	printer := output.NewPrinter(output.Format(opts.Output), def, opts.Table.ToOutputTableOptions())
-	return printer.Print(opts.Factory.IOStreams.Out, resources)
+	if err := printer.Print(ios.Out, findings); err != nil {
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Findings), res.Total, 0, "findings")
+	}
+	return nil
 }

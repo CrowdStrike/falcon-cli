@@ -1,40 +1,18 @@
 # Pagination
 
-List commands return one page by default. Use `--limit` for the page size and `--offset` for where it starts, or pass
-`--all` to fetch every page:
+A list command pages for you. `--limit N` is the number of results to return, not the page size, and `--all` returns
+every result. The CLI fetches as many API pages as that takes and asks each page for no more than it still needs, so
+`--limit 5` is one small request. There is no page token to pass between calls, and no `--offset`, `--after` or
+`--max-results`. The default `--limit` is the `page_size` setting (30), and `--all` with `--limit` is an error.
 
-```bash
-# First 100 assets
-falcon cloud-assets list
-
-# Assets 100-199
-falcon cloud-assets list --offset 100
-
-# Every asset, then grep and sort across all of them
-falcon cloud-assets list --all --grep kubernetes --sort-by region
-```
-
-`alerts list`, `hosts list`, the `kubernetes` list commands, `container-vulnerabilities list` and the cloud list
-commands in [Commands that page for you](#commands-that-page-for-you) work differently.
-
-## `--all`
-
-- `--limit` sets the page size of each request. If you leave it out, the CLI uses the largest page the API accepts. A
-  `--limit` above that maximum is lowered to it.
-- `--offset` is not allowed.
-- The CLI fetches the full details for the matching IDs in batches of 100, with up to 4 requests at a time.
-- Client-side `--grep` and `--sort-by` apply to the combined results of every page.
-
-The [command reference](../commands/README.md) shows which commands take `--all`.
+`users list` and `rtr sessions list` still page the old way; see [Commands with --offset](#commands-with---offset).
 
 ## Commands that page for you
 
-`alerts list`, `hosts list`, the `kubernetes` list commands (`clusters`, `containers`, `images` and `detections`),
-`container-vulnerabilities list`, `risks list`, `iac list`, `suppression list`, `cloud-policies rules list`,
-`cloud-compliance controls list`, `cloud-registration aws list` and `cloud-groups list` page for you. `--limit N` is
-the number of results to return, not the page size, and `--all` returns every result. The CLI fetches as many API
-pages as that takes and asks each page for no more than it still needs, so `--limit 5` is one small request. There is
-no page token to pass between calls, and no `--offset`, `--after` or `--max-results`.
+`alerts list`, `hosts list`, `cloud-assets list`, `iom list`, `rtr audit list`, the `kubernetes` list commands
+(`clusters`, `containers`, `images` and `detections`), `container-vulnerabilities list`, `risks list`, `iac list`,
+`suppression list`, `cloud-policies rules list`, `cloud-compliance controls list`, `cloud-registration aws list` and
+`cloud-groups list` page for you.
 
 ```bash
 falcon hosts list --filter "platform_name:'Linux'" --limit 500
@@ -45,6 +23,9 @@ falcon hosts list --filter "platform_name:'Linux'" --all --output jsonl > linux-
 - When more results match than were returned, a note on stderr says "Showing N of about M", but only when stdout is a
   terminal or the `AI_AGENT` environment variable is set, as agent tools such as Claude Code do. A pipe or a file gets
   none, so `falcon alerts list --columns id --no-headers | falcon alerts get -` stays quiet.
+- Client-side `--grep` and `--sort-by` apply to every result the command fetched, so with `--all` they apply to every
+  match.
+- Commands that fetch IDs first get the full records in batches of 100 IDs, with up to 4 requests at a time.
 - `--all` needs no confirmation: a list only reads. When a walk will fetch more than 10,000 results, the CLI prints a
   warning on stderr after the first page and goes on, for example `warning: fetching about 1624640 alerts; press
   Ctrl-C to stop, or narrow the filter`. Narrow the filter first when you can.
@@ -71,4 +52,17 @@ falcon kubernetes containers --filter "cluster_name:'my-cluster'" --limit 500
 
 # Every critical vulnerability
 falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"
+```
+
+## Commands with `--offset`
+
+`users list` and `rtr sessions list` return one page. `--limit` is the page size (100 by default) and `--offset` is
+where the page starts. They have no `--all`.
+
+```bash
+# The first 100 users
+falcon users list
+
+# Users 100-199
+falcon users list --offset 100
 ```
