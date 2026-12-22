@@ -31,8 +31,9 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// maxQueryLimit is the largest page the rules queries endpoint returns.
-const maxQueryLimit = int64(500)
+// MaxPage is the largest page the rules queries endpoint returns. Live, it
+// rejects a larger limit with HTTP 400.
+const MaxPage = int64(500)
 
 // ListRulesParams selects the policy rules ListRules returns.
 type ListRulesParams struct {
@@ -40,38 +41,48 @@ type ListRulesParams struct {
 	Filter string
 	// Sort is an FQL sort expression.
 	Sort string
-	// Limit is the page size. With All, 0 means the API maximum.
+	// Limit is the number of rules to return. ListRules fetches as many pages
+	// of IDs as that takes. Values below 1 mean one full page. All overrides
+	// it.
 	Limit int64
-	// Offset is the first result to fetch.
-	Offset int64
-	// All fetches every page from Offset onwards instead of a single one.
+	// All returns every match.
 	All bool
 }
 
-// ListRules returns the policy rules matching p, in API order. It returns a
-// nil slice when the query matched no rule IDs, and a non-nil slice
-// otherwise.
-func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListRulesParams) ([]*models.ApimodelsRule, error) {
-	req := falcon.PageRequest{Offset: p.Offset, Limit: p.Limit, MaxLimit: maxQueryLimit, All: p.All}
-	ids, err := falcon.PageOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+// ListRules returns the policy rules matching p, in API order, and the
+// number of matches. It walks the rule IDs, then fetches the rules in
+// batches. onPage, when not nil, is called after every page of IDs with the
+// IDs fetched so far and the total; an error from it stops the walk and
+// ListRules returns it unchanged. On success the result is never nil.
+//
+// The endpoint has no known depth window: live, it accepts any offset.
+func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListRulesParams, onPage func(fetched, total int64) error) ([]*models.ApimodelsRule, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxPage
+	}
+	if p.All {
+		want = 0
+	}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		q := cloud_policies.NewQueryRuleParams().WithContext(ctx)
 		q.Limit = &limit
 		q.Offset = &offset
 		q.Filter = falcon.StringPtr(p.Filter)
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.CloudPolicies.QueryRule(q)
-		if err != nil || resp.Payload == nil {
-			return nil, 0, err
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "query policy rules")
+		}
+		if resp.Payload == nil {
+			return nil, 0, nil
 		}
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "query policy rules")
+		return nil, 0, err
 	}
-	if len(ids) == 0 {
-		return nil, nil
-	}
-
 	rules, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsRule, error) {
 		g := cloud_policies.NewGetRuleParams().WithContext(ctx)
 		g.Ids = batch
@@ -82,9 +93,9 @@ func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Lis
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get policy rules")
+		return nil, 0, falcon.HandleAPIError(err, "get policy rules")
 	}
-	return rules, nil
+	return rules, total, nil
 }
 
 // GetRules returns the policy rules with the given UUIDs in a single request.

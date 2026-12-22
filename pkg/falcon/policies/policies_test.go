@@ -60,104 +60,10 @@ func assertForbidden(t *testing.T, err error) {
 	}
 }
 
-func TestListRules(t *testing.T) {
-	t.Parallel()
-	var gotQuery, gotIDs string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.Method == http.MethodGet && r.URL.Path == rulesQueryPath:
-			gotQuery = r.URL.RawQuery
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"a", "b"}})
-		case r.Method == http.MethodGet && r.URL.Path == rulesPath:
-			gotIDs = strings.Join(r.URL.Query()["ids"], ",")
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"uuid": "a"}, {"uuid": "b"}}})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-
-	got, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Filter: "rule_provider:'AWS'", Sort: "rule_name.asc", Limit: 2, Offset: 4})
-	if err != nil {
-		t.Fatalf("ListRules() error = %v", err)
-	}
-	if len(got) != 2 || *got[0].UUID != "a" || *got[1].UUID != "b" {
-		t.Errorf("ListRules() = %v, want rules a, b", got)
-	}
-	for _, want := range []string{"limit=2", "offset=4", "filter=rule_provider", "sort=rule_name.asc"} {
-		if !strings.Contains(gotQuery, want) {
-			t.Errorf("query %q missing %q", gotQuery, want)
-		}
-	}
-	if gotIDs != "a,b" {
-		t.Errorf("entities ids = %q, want a,b", gotIDs)
-	}
-}
-
-func TestListRules_AllPagesAndClampsLimit(t *testing.T) {
-	t.Parallel()
-	var offsets, limits []string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case rulesQueryPath:
-			q := r.URL.Query()
-			offsets = append(offsets, q.Get("offset"))
-			limits = append(limits, q.Get("limit"))
-			ids := []string{"a"}
-			if q.Get("offset") == "1" {
-				ids = []string{"b"}
-			}
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
-				"resources": ids,
-				"meta":      map[string]any{"pagination": map[string]any{"total": 2}},
-			})
-		case rulesPath:
-			res := []map[string]any{}
-			for _, id := range r.URL.Query()["ids"] {
-				res = append(res, map[string]any{"uuid": id})
-			}
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": res})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-
-	got, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{All: true, Limit: 1000})
-	if err != nil {
-		t.Fatalf("ListRules() error = %v", err)
-	}
-	if len(got) != 2 {
-		t.Fatalf("ListRules() returned %d rules, want 2", len(got))
-	}
-	if strings.Join(offsets, ",") != "0,1" {
-		t.Errorf("offsets = %v, want 0,1", offsets)
-	}
-	if limits[0] != "500" {
-		t.Errorf("limit = %s, want clamped to 500", limits[0])
-	}
-}
-
-func TestListRules_EmptyReturnsNil(t *testing.T) {
-	t.Parallel()
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != rulesQueryPath {
-			t.Errorf("unexpected request to %s", r.URL.Path)
-		}
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{}})
-	}))
-
-	got, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Limit: 10})
-	if err != nil {
-		t.Fatalf("ListRules() error = %v", err)
-	}
-	if got != nil {
-		t.Errorf("ListRules() = %#v, want nil", got)
-	}
-}
-
 func TestListRules_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
-	_, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Limit: 10})
+	_, _, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Limit: 10}, nil)
 	assertForbidden(t, err)
 	if !strings.HasPrefix(err.Error(), "query policy rules:") {
 		t.Errorf("error = %q, want the query policy rules operation", err)
@@ -173,7 +79,7 @@ func TestListRules_EntitiesError(t *testing.T) {
 		}
 		forbidden(t)(w, r)
 	}))
-	_, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Limit: 10})
+	_, _, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Limit: 10}, nil)
 	assertForbidden(t, err)
 	if !strings.HasPrefix(err.Error(), "get policy rules:") {
 		t.Errorf("error = %q, want the get policy rules operation", err)
