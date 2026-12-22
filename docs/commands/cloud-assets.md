@@ -29,6 +29,10 @@ All commands also take the [global flags](README.md#global-flags).
 
 List CSPM cloud assets across your cloud accounts.
 
+--limit is the number of assets to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no page token to pass between calls. When more assets match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+
+A walk of more than 10,000 assets prints a warning on stderr and goes on; press Ctrl-C to stop it.
+
 ```
 falcon cloud-assets list [flags]
 ```
@@ -40,11 +44,11 @@ falcon cloud-assets list [flags]
 **Examples**
 
 ```bash
-# List cloud assets
+# The first cloud assets (30 by default; set page_size in the config to change it)
 falcon cloud-assets list
 
-# Filter by cloud provider
-falcon cloud-assets list --filter "cloud_provider:'aws'"
+# The first 500 AWS assets
+falcon cloud-assets list --filter "cloud_provider:'aws'" --limit 500
 
 # Show only specific columns
 falcon cloud-assets list --columns name,type,provider,region
@@ -55,23 +59,22 @@ falcon cloud-assets list --grep kubernetes --sort-by region
 # JSON output for jq
 falcon cloud-assets list --output jsonl | jq '.resource_type'
 
-# Fetch every AWS asset, not just the first page
-falcon cloud-assets list --all --filter "cloud_provider:'aws'"
+# Every AWS asset, then grep and sort across all of them
+falcon cloud-assets list --all --filter "cloud_provider:'aws'" --grep kubernetes --sort-by region
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--all` | bool |  | Fetch every page of results; --limit then sets the page size (default: the API maximum) |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |

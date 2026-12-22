@@ -37,8 +37,9 @@ import (
 )
 
 const (
-	// MaxAuditLimit is the largest page size the audit endpoint accepts.
-	MaxAuditLimit = int64(1000)
+	// MaxAuditPage is the largest page the audit endpoint returns. It
+	// rejects a larger limit with HTTP 400.
+	MaxAuditPage = int64(1000)
 	// auditTries is how many times one audit page is requested when the API
 	// reports that it could not list sessions, which happens intermittently.
 	auditTries = 3
@@ -55,9 +56,11 @@ type AuditParams struct {
 	Filter string
 	// Sort is an FQL sort expression (e.g. "created_at|desc").
 	Sort string
-	// Limit is the page size, 1 to MaxAuditLimit.
+	// Limit is the number of sessions to return. ListAudit fetches as many
+	// pages as that takes, and asks each page for no more than it still
+	// needs. Values below 1 mean MaxAuditPage. All overrides it.
 	Limit int64
-	// All fetches every page instead of only the first.
+	// All returns every matching session.
 	All bool
 	// WithCommands includes each session's command log. Command lines can
 	// hold sensitive arguments.
@@ -68,38 +71,45 @@ type AuditParams struct {
 type AuditResult struct {
 	// Sessions are the matching sessions. It is never nil.
 	Sessions []*models.DomainSession
-	// More reports that more sessions match than were returned.
-	More bool
 	// Total is the number of matching sessions the API reports, or 0.
 	Total int64
 }
 
 // ListAudit returns the RTR sessions of every user and API client in the
-// CID, from the RTR audit log.
-func ListAudit(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams) (AuditResult, error) {
-	res := AuditResult{Sessions: []*models.DomainSession{}}
-	for token := ""; ; {
-		page, err := auditPageWithRetry(ctx, c, p, token)
-		if err != nil {
-			return AuditResult{}, falcon.HandleAPIError(err, "RTRAuditSessions")
-		}
-		res.Sessions = append(res.Sessions, page.Resources...)
-		res.Total = falcon.Deref(page.Meta.Pagination.Total)
-		next := page.Meta.Pagination.Next
-		if next == "" || len(page.Resources) == 0 {
-			return res, nil
-		}
-		if !p.All {
-			res.More = true
-			return res, nil
-		}
-		token = next
+// CID, from the RTR audit log. It follows the API's page token itself, at
+// once. A page that fails with the API's intermittent "could not list active
+// sessions" error is requested again, up to three tries in all. onPage, when
+// not nil, is called after every page with the sessions fetched so far and
+// the total; an error from it stops the walk and ListAudit returns it
+// unchanged.
+func ListAudit(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams, onPage func(fetched, total int64) error) (AuditResult, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxAuditPage
 	}
+	if p.All {
+		want = 0
+	}
+	sessions, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxAuditPage, OnPage: onPage},
+		func(ctx context.Context, token string, limit int64) ([]*models.DomainSession, string, int64, error) {
+			page, err := auditPageWithRetry(ctx, c, p, token, limit)
+			if err != nil {
+				return nil, "", 0, falcon.HandleAPIError(err, "RTRAuditSessions")
+			}
+			return page.Resources, page.Meta.Pagination.Next, falcon.Deref(page.Meta.Pagination.Total), nil
+		})
+	if err != nil {
+		return AuditResult{}, err
+	}
+	return AuditResult{Sessions: sessions, Total: total}, nil
 }
 
-func auditPageWithRetry(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams, token string) (*auditPage, error) {
+// auditPageWithRetry fetches one page, and requests it again after
+// auditRetryDelay when it fails with transientAuditError, up to auditTries
+// tries in all.
+func auditPageWithRetry(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams, token string, limit int64) (*auditPage, error) {
 	for try := 1; ; try++ {
-		page, err := fetchAuditPage(ctx, c, p, token)
+		page, err := fetchAuditPage(ctx, c, p, token, limit)
 		if err == nil || try == auditTries || !strings.Contains(err.Error(), transientAuditError) {
 			return page, err
 		}
@@ -112,7 +122,8 @@ func auditPageWithRetry(ctx context.Context, c *client.CrowdStrikeAPISpecificati
 }
 
 // auditPage is the audit response body. The generated model has no field
-// for the next-page token, so the body is decoded here.
+// for the next-page token, meta.pagination.next, so the body is decoded
+// here.
 type auditPage struct {
 	Errors []*models.MsaAPIError `json:"errors"`
 	Meta   struct {
@@ -124,11 +135,11 @@ type auditPage struct {
 	Resources []*models.DomainSession `json:"resources"`
 }
 
-func fetchAuditPage(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams, token string) (*auditPage, error) {
+func fetchAuditPage(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams, token string, limit int64) (*auditPage, error) {
 	params := real_time_response_audit.NewRTRAuditSessionsParamsWithContext(ctx)
 	params.Filter = falcon.StringPtr(p.Filter)
 	params.Sort = falcon.StringPtr(p.Sort)
-	params.Limit = falcon.Ptr(strconv.FormatInt(p.Limit, 10))
+	params.Limit = falcon.Ptr(strconv.FormatInt(limit, 10))
 	// The next-page token goes in offset; a numeric offset is rejected.
 	params.Offset = falcon.StringPtr(token)
 	params.WithCommandInfo = falcon.Ptr(p.WithCommands)

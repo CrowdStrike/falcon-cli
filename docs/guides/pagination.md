@@ -4,18 +4,16 @@ List commands return one page by default. Use `--limit` for the page size and `-
 `--all` to fetch every page:
 
 ```bash
-# First 100 assets
-falcon cloud-assets list
+# The first 100 users
+falcon users list
 
-# Assets 100-199
-falcon cloud-assets list --offset 100
-
-# Every asset, then grep and sort across all of them
-falcon cloud-assets list --all --grep kubernetes --sort-by region
+# Users 100-199
+falcon users list --offset 100
 ```
 
-`alerts list`, `hosts list`, the `kubernetes` list commands, `container-vulnerabilities list` and the cloud list
-commands in [Commands that page for you](#commands-that-page-for-you) work differently.
+`alerts list`, `hosts list`, `cloud-assets list`, `iom list`, `rtr audit list`, the `kubernetes` list commands,
+`container-vulnerabilities list` and the cloud list commands in [Commands that page for you](#commands-that-page-for-you)
+work differently.
 
 ## `--all`
 
@@ -29,12 +27,13 @@ The [command reference](../commands/README.md) shows which commands take `--all`
 
 ## Commands that page for you
 
-`alerts list`, `hosts list`, the `kubernetes` list commands (`clusters`, `containers`, `images` and `detections`),
-`container-vulnerabilities list`, `risks list`, `iac list`, `suppression list`, `cloud-policies rules list`,
-`cloud-compliance controls list`, `cloud-registration aws list` and `cloud-groups list` page for you. `--limit N` is
-the number of results to return, not the page size, and `--all` returns every result. The CLI fetches as many API
-pages as that takes and asks each page for no more than it still needs, so `--limit 5` is one small request. There is
-no page token to pass between calls, and no `--offset`, `--after` or `--max-results`.
+`alerts list`, `hosts list`, `cloud-assets list`, `iom list`, `rtr audit list`, the `kubernetes` list commands
+(`clusters`, `containers`, `images` and `detections`), `container-vulnerabilities list`, `risks list`, `iac list`,
+`suppression list`, `cloud-policies rules list`, `cloud-compliance controls list`, `cloud-registration aws list` and
+`cloud-groups list` page for you. `--limit N` is the number of results to return, not the page size, and `--all`
+returns every result. The CLI fetches as many API pages as that takes and asks each page for no more than it still
+needs, so `--limit 5` is one small request. There is no page token to pass between calls, and no `--offset`, `--after`
+or `--max-results`.
 
 ```bash
 falcon hosts list --filter "platform_name:'Linux'" --limit 500

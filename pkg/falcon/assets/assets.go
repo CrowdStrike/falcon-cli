@@ -30,8 +30,9 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// maxQueryLimit is the largest page the assets queries endpoint returns.
-const maxQueryLimit = int64(1000)
+// MaxQueryPage is the largest page of IDs the assets queries endpoint
+// returns. It lowers a larger limit to this with no error.
+const MaxQueryPage = int64(1000)
 
 // ListParams selects the cloud assets List returns.
 type ListParams struct {
@@ -39,54 +40,43 @@ type ListParams struct {
 	Filter string
 	// Sort is an FQL sort expression.
 	Sort string
-	// Limit is the page size. With All, 0 means the API maximum.
+	// Limit is the number of assets to return. List fetches as many pages as
+	// that takes, and asks each page for no more than it still needs. Values
+	// below 1 mean MaxQueryPage. All overrides it.
 	Limit int64
-	// Offset is the first result of a single page. It is ignored with All.
-	Offset int64
-	// All fetches every page instead of a single one.
+	// All returns every matching asset.
 	All bool
 }
 
-// List returns the cloud assets matching p, in API order. It never returns a
-// nil slice on success.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.ResourcesCloudResource, error) {
-	// The queries endpoint pages with an after token; Offset only applies to
-	// a single page, as the API accepts one or the other.
-	queryPage := func(ctx context.Context, after string, limit int64) ([]string, string, error) {
-		q := cloud_security_assets.NewCloudSecurityAssetsQueriesParams().WithContext(ctx)
-		q.Limit = &limit
-		q.Filter = falcon.StringPtr(p.Filter)
-		q.Sort = falcon.StringPtr(p.Sort)
-		if p.All {
-			q.After = falcon.StringPtr(after)
-		} else {
-			q.Offset = &p.Offset
-		}
-		resp, err := c.CloudSecurityAssets.CloudSecurityAssetsQueries(q)
-		if err != nil || resp.Payload == nil {
-			return nil, "", err
-		}
-		var next string
-		if resp.Payload.Meta != nil {
-			next = resp.Payload.Meta.Next
-		}
-		return resp.Payload.Resources, next, nil
+// ListResult is the outcome of a List call.
+type ListResult struct {
+	// Resources is the asset records, in API order. It is never nil.
+	Resources []*models.ResourcesCloudResource
+	// Total is the number of assets that match the filter, as the API
+	// reports it.
+	Total int64
+}
+
+// List returns the cloud assets matching p. It walks the IDs with the API's
+// after token, which, unlike an offset, can go past 10,000 results, then
+// fetches the records in batches of falcon.MaxIDsPerRequest. onPage, when not
+// nil, is called after every page of IDs with the IDs fetched so far and the
+// total; an error from it stops the walk and List returns it unchanged.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) (ListResult, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxQueryPage
+	}
+	if p.All {
+		want = 0
 	}
 
-	var (
-		ids []string
-		err error
-	)
-	if p.All {
-		ids, err = falcon.PageToken(ctx, falcon.ClampLimit(p.Limit, maxQueryLimit), queryPage)
-	} else {
-		ids, _, err = queryPage(ctx, "", p.Limit)
-	}
+	ids, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxQueryPage, OnPage: onPage}, queryPage(c, p.Filter, p.Sort))
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "query cloud assets")
+		return ListResult{}, err
 	}
 	if len(ids) == 0 {
-		return []*models.ResourcesCloudResource{}, nil
+		return ListResult{Resources: []*models.ResourcesCloudResource{}, Total: total}, nil
 	}
 
 	resources, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ResourcesCloudResource, error) {
@@ -99,7 +89,37 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get cloud assets")
+		return ListResult{}, falcon.HandleAPIError(err, "get cloud assets")
 	}
-	return resources, nil
+	return ListResult{Resources: resources, Total: total}, nil
+}
+
+// queryPage returns a falcon.TokenWalkFunc that fetches one page of IDs from
+// GET /cloud-security-assets/queries/resources/v1. It pages with after, never
+// offset: the API rejects the two together, and an offset of 10,000 or more.
+// The next token is meta.next, and the total is meta.pagination.total.
+func queryPage(c *client.CrowdStrikeAPISpecification, filter, sort string) falcon.TokenWalkFunc[string] {
+	return func(ctx context.Context, after string, limit int64) ([]string, string, int64, error) {
+		q := cloud_security_assets.NewCloudSecurityAssetsQueriesParams().WithContext(ctx)
+		q.Limit = &limit
+		q.Filter = falcon.StringPtr(filter)
+		q.Sort = falcon.StringPtr(sort)
+		q.After = falcon.StringPtr(after)
+		resp, err := c.CloudSecurityAssets.CloudSecurityAssetsQueries(q)
+		if err != nil {
+			return nil, "", 0, falcon.HandleAPIError(err, "query cloud assets")
+		}
+		if resp.Payload == nil {
+			return nil, "", 0, nil
+		}
+		var next string
+		var total int64
+		if meta := resp.Payload.Meta; meta != nil {
+			next = meta.Next
+			if meta.Pagination != nil {
+				total = falcon.Deref(meta.Pagination.Total)
+			}
+		}
+		return resp.Payload.Resources, next, total, nil
+	}
 }

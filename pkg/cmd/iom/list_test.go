@@ -22,7 +22,6 @@ package iom
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
@@ -49,40 +48,5 @@ func TestList(t *testing.T) {
 		"iom-001,rule-abc,high,arn:aws:s3:::my-bucket,open,2025-06-01\n"
 	if out != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
-	}
-}
-
-// TestList_LimitCap checks that --limit above the page maximum fails without a
-// request, but is allowed as the page size with --all.
-func TestList_LimitCap(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		args    []string
-		wantErr bool
-	}{
-		{args: []string{"--limit", "101"}, wantErr: true},
-		{args: []string{"--limit", "101", "--all"}},
-	}
-	for _, tt := range tests {
-		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
-			t.Parallel()
-			rec := cmdtest.NewRecorder(iomAPI.Handler(t))
-			env := cmdtest.NewEnv(t, rec)
-
-			_, _, err := env.Run(NewIOMCmd(env.Factory), append([]string{"list"}, tt.args...)...)
-			if tt.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "exceeds the maximum of 100") {
-					t.Fatalf("list error = %v, want a limit error", err)
-				}
-				if n := len(rec.Requests("")); n != 0 {
-					t.Errorf("sent %d requests, want none", n)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("list error = %v", err)
-			}
-		})
 	}
 }

@@ -21,10 +21,13 @@
 package iom_test
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
@@ -36,54 +39,228 @@ const (
 	entitiesPath = "/cloud-security-evaluations/entities/ioms/v1"
 )
 
+// cursorAPI serves total IDs ("id-0", "id-1", ...) in pages linked by an
+// after token, as the live API does: the next token is meta.next, the total
+// is meta.pagination.total, and the last page still has a token, so the page
+// after it is empty. It records each query and each entities batch.
+type cursorAPI struct {
+	t     *testing.T
+	total int
+	// failAfter, when set, makes the page with that after token fail.
+	failAfter string
+	// noTotal leaves meta.pagination out.
+	noTotal bool
+
+	mu      sync.Mutex
+	limits  []string
+	afters  []string
+	offsets []string
+	filter  string
+	sort    string
+	batches [][]string
+}
+
+func (f *cursorAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	switch r.URL.Path {
+	case queryPath:
+		f.mu.Lock()
+		f.limits = append(f.limits, q.Get("limit"))
+		f.afters = append(f.afters, q.Get("after"))
+		if q.Has("offset") {
+			f.offsets = append(f.offsets, q.Get("offset"))
+		}
+		f.filter, f.sort = q.Get("filter"), q.Get("sort")
+		f.mu.Unlock()
+		if f.failAfter != "" && q.Get("after") == f.failAfter {
+			falcontest.WriteJSON(f.t, w, http.StatusInternalServerError, map[string]any{"errors": []any{}})
+			return
+		}
+		start := 0
+		if a := q.Get("after"); a != "" {
+			start, _ = strconv.Atoi(strings.TrimPrefix(a, "tok-"))
+		}
+		limit, _ := strconv.Atoi(q.Get("limit"))
+		ids := []string{}
+		for i := start; i < min(start+limit, f.total); i++ {
+			ids = append(ids, fmt.Sprintf("id-%d", i))
+		}
+		meta := map[string]any{"next": ""}
+		if len(ids) > 0 {
+			meta["next"] = fmt.Sprintf("tok-%d", start+len(ids))
+		}
+		if !f.noTotal {
+			meta["pagination"] = map[string]any{"limit": limit, "total": f.total}
+		}
+		falcontest.WriteJSON(f.t, w, http.StatusOK, map[string]any{"resources": ids, "meta": meta})
+	case entitiesPath:
+		ids := q["ids"]
+		f.mu.Lock()
+		f.batches = append(f.batches, ids)
+		f.mu.Unlock()
+		res := make([]map[string]any, 0, len(ids))
+		for _, id := range ids {
+			res = append(res, map[string]any{"id": id})
+		}
+		falcontest.WriteJSON(f.t, w, http.StatusOK, map[string]any{"resources": res})
+	default:
+		http.NotFound(w, r)
+	}
+}
+
 func TestList(t *testing.T) {
 	t.Parallel()
-	var gotQuery, gotIDs string
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case queryPath:
-			gotQuery = r.URL.RawQuery
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"a", "b"}})
-		case entitiesPath:
-			gotIDs = strings.Join(r.URL.Query()["ids"], ",")
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{"id": "a"}, {"id": "b"}}})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
+	tests := []struct {
+		name       string
+		total      int
+		params     iom.ListParams
+		wantN      int
+		wantLimits []string
+		wantAfters []string
+	}{
+		{
+			name: "one page asks for only what it needs", total: 5000,
+			params: iom.ListParams{Limit: 30}, wantN: 30,
+			wantLimits: []string{"30"}, wantAfters: []string{""},
+		},
+		{
+			name: "limit above one page", total: 5000,
+			params: iom.ListParams{Limit: 2500}, wantN: 2500,
+			wantLimits: []string{"1000", "1000", "500"}, wantAfters: []string{"", "tok-1000", "tok-2000"},
+		},
+		{
+			name: "limit above the matches stops on the empty page", total: 1200,
+			params: iom.ListParams{Limit: 5000}, wantN: 1200,
+			wantLimits: []string{"1000", "1000", "1000"}, wantAfters: []string{"", "tok-1000", "tok-1200"},
+		},
+		{
+			name: "all", total: 2100,
+			params: iom.ListParams{All: true, Limit: 7}, wantN: 2100,
+			wantLimits: []string{"1000", "1000", "1000", "1000"}, wantAfters: []string{"", "tok-1000", "tok-2000", "tok-2100"},
+		},
+		{
+			name: "zero limit is one full page", total: 5000,
+			params: iom.ListParams{}, wantN: 1000,
+			wantLimits: []string{"1000"}, wantAfters: []string{""},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			api := &cursorAPI{t: t, total: tt.total}
+			c := falcontest.NewClient(t, api)
 
-	got, err := iom.List(t.Context(), c, iom.ListParams{Filter: "severity:'high'", Limit: 2, Offset: 4})
+			got, err := iom.List(t.Context(), c, tt.params, nil)
+			if err != nil {
+				t.Fatalf("List() error = %v", err)
+			}
+			if len(got.Findings) != tt.wantN || got.Total != int64(tt.total) {
+				t.Errorf("List() = %d records, total %d; want %d, total %d", len(got.Findings), got.Total, tt.wantN, tt.total)
+			}
+			if tt.wantN > 0 && (got.Findings[0].ID != "id-0" || got.Findings[tt.wantN-1].ID != fmt.Sprintf("id-%d", tt.wantN-1)) {
+				t.Errorf("records are not in API order: first %s, last %s", got.Findings[0].ID, got.Findings[tt.wantN-1].ID)
+			}
+			if !slices.Equal(api.limits, tt.wantLimits) {
+				t.Errorf("limits = %v, want %v", api.limits, tt.wantLimits)
+			}
+			if !slices.Equal(api.afters, tt.wantAfters) {
+				t.Errorf("after tokens = %v, want %v", api.afters, tt.wantAfters)
+			}
+			// The API rejects offset together with after, and past 10,000.
+			if len(api.offsets) != 0 {
+				t.Errorf("sent offset %v, want after only", api.offsets)
+			}
+			for _, b := range api.batches {
+				if len(b) > 100 {
+					t.Errorf("entities batch of %d IDs, want at most 100", len(b))
+				}
+			}
+		})
+	}
+}
+
+func TestList_SendsFilterAndSort(t *testing.T) {
+	t.Parallel()
+	api := &cursorAPI{t: t, total: 3}
+	c := falcontest.NewClient(t, api)
+
+	if _, err := iom.List(t.Context(), c, iom.ListParams{Filter: "severity:'high'", Sort: "severity", Limit: 3}, nil); err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if api.filter != "severity:'high'" || api.sort != "severity" {
+		t.Errorf("filter, sort = %q, %q; want FILTER, SORT", api.filter, api.sort)
+	}
+}
+
+func TestList_OnPage(t *testing.T) {
+	t.Parallel()
+	api := &cursorAPI{t: t, total: 2500}
+	c := falcontest.NewClient(t, api)
+
+	var calls []string
+	_, err := iom.List(t.Context(), c, iom.ListParams{Limit: 1500}, func(fetched, total int64) error {
+		calls = append(calls, fmt.Sprintf("%d/%d", fetched, total))
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	if len(got) != 2 || got[0].ID != "a" || got[1].ID != "b" {
-		t.Errorf("List() = %v, want findings a, b", got)
+	if !slices.Equal(calls, []string{"1000/2500", "1500/2500"}) {
+		t.Errorf("onPage calls = %v, want 1000/2500, 1500/2500", calls)
 	}
-	for _, want := range []string{"limit=2", "offset=4", "filter=severity"} {
-		if !strings.Contains(gotQuery, want) {
-			t.Errorf("query %q missing %q", gotQuery, want)
-		}
+
+	stop := errors.New("stop")
+	api = &cursorAPI{t: t, total: 2500}
+	c = falcontest.NewClient(t, api)
+	if _, err := iom.List(t.Context(), c, iom.ListParams{All: true}, func(int64, int64) error { return stop }); !errors.Is(err, stop) {
+		t.Errorf("List() error = %v, want the onPage error", err)
 	}
-	if gotIDs != "a,b" {
-		t.Errorf("entities ids = %q, want a,b", gotIDs)
+	if len(api.limits) != 1 || len(api.batches) != 0 {
+		t.Errorf("%d queries and %d entities batches after onPage failed, want 1 and 0", len(api.limits), len(api.batches))
+	}
+}
+
+func TestList_NoTotal(t *testing.T) {
+	t.Parallel()
+	api := &cursorAPI{t: t, total: 3, noTotal: true}
+	c := falcontest.NewClient(t, api)
+
+	got, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10}, nil)
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if len(got.Findings) != 3 || got.Total != 0 {
+		t.Errorf("List() = %d records, total %d; want 3, total 0", len(got.Findings), got.Total)
 	}
 }
 
 func TestList_EmptySkipsEntities(t *testing.T) {
 	t.Parallel()
-	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != queryPath {
-			t.Errorf("unexpected request to %s", r.URL.Path)
-		}
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{}})
-	}))
+	api := &cursorAPI{t: t, total: 0}
+	c := falcontest.NewClient(t, api)
 
-	got, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10})
+	got, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10}, nil)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
-	if got == nil || len(got) != 0 {
-		t.Errorf("List() = %#v, want empty non-nil slice", got)
+	if got.Findings == nil || len(got.Findings) != 0 || len(api.batches) != 0 {
+		t.Errorf("List() = %#v after %d entities batches, want an empty non-nil slice and none", got.Findings, len(api.batches))
+	}
+}
+
+// TestList_LaterPageFails checks that a failed page returns an error and
+// fetches no entities, rather than returning the pages that did succeed.
+func TestList_LaterPageFails(t *testing.T) {
+	t.Parallel()
+	api := &cursorAPI{t: t, total: 2500, failAfter: "tok-1000"}
+	c := falcontest.NewClient(t, api)
+
+	got, err := iom.List(t.Context(), c, iom.ListParams{All: true}, nil)
+	if err == nil || !strings.Contains(err.Error(), "query IOM findings") {
+		t.Fatalf("List() = %d records, error %v; want an query IOM findings error", len(got.Findings), err)
+	}
+	if len(api.batches) != 0 {
+		t.Errorf("fetched %d entities batches after a failed page", len(api.batches))
 	}
 }
 
@@ -93,102 +270,24 @@ func TestList_APIError(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusForbidden, map[string]any{"errors": []map[string]any{{"code": 403, "message": "denied"}}})
 	}))
 
-	_, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10})
-	if err == nil || !strings.Contains(err.Error(), "access denied (HTTP 403)") {
+	_, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10}, nil)
+	if err == nil || !strings.Contains(err.Error(), "query IOM findings: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }
 
-// tokenPagedIOMs serves the ID query in two pages linked by an after token.
-// With failSecond, the second page returns HTTP 500.
-func tokenPagedIOMs(t *testing.T, failSecond bool) (http.Handler, *[]url.Values, *[][]string) {
-	var queries []url.Values
-	var batches [][]string
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case queryPath:
-			q := r.URL.Query()
-			queries = append(queries, q)
-			switch q.Get("after") {
-			case "":
-				falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"a", "b"}, "meta": map[string]any{"next": "tok-2"}})
-			case "tok-2":
-				if failSecond {
-					falcontest.WriteJSON(t, w, http.StatusInternalServerError, map[string]any{"errors": []any{}})
-					return
-				}
-				falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"c"}})
-			}
-		case entitiesPath:
-			ids := r.URL.Query()["ids"]
-			batches = append(batches, ids)
-			res := make([]map[string]any, 0, len(ids))
-			for _, id := range ids {
-				res = append(res, map[string]any{"id": id})
-			}
-			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": res})
-		default:
-			http.NotFound(w, r)
+func TestList_EntitiesAPIError(t *testing.T) {
+	t.Parallel()
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == queryPath {
+			falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{"a"}})
+			return
 		}
-	}), &queries, &batches
-}
+		falcontest.WriteJSON(t, w, http.StatusForbidden, map[string]any{"errors": []map[string]any{{"code": 403, "message": "denied"}}})
+	}))
 
-func TestList_AllFollowsToken(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		limit     int64
-		wantLimit string
-	}{
-		{name: "explicit page size", limit: 2, wantLimit: "2"},
-		{name: "zero uses the API maximum", limit: 0, wantLimit: "1000"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			h, queries, batches := tokenPagedIOMs(t, false)
-			c := falcontest.NewClient(t, h)
-
-			got, err := iom.List(t.Context(), c, iom.ListParams{All: true, Limit: tt.limit, Offset: 7})
-			if err != nil {
-				t.Fatalf("List() error = %v", err)
-			}
-			if len(got) != 3 || got[0].ID != "a" || got[2].ID != "c" {
-				t.Errorf("List() = %v, want findings a, b, c", got)
-			}
-			var afters []string
-			for _, q := range *queries {
-				afters = append(afters, q.Get("after"))
-				if q.Get("limit") != tt.wantLimit {
-					t.Errorf("limit = %q, want %q", q.Get("limit"), tt.wantLimit)
-				}
-				if q.Has("offset") {
-					t.Errorf("query %v sent offset with All", q)
-				}
-			}
-			if !slices.Equal(afters, []string{"", "tok-2"}) {
-				t.Errorf("after tokens = %q, want [\"\" tok-2]", afters)
-			}
-			if len(*batches) != 1 || !slices.Equal((*batches)[0], []string{"a", "b", "c"}) {
-				t.Errorf("entity batches = %q, want one batch of a, b, c", *batches)
-			}
-		})
-	}
-}
-
-// TestList_AllLaterPageFails checks that a failed page returns an error and
-// fetches no entities, rather than returning the pages that did succeed.
-func TestList_AllLaterPageFails(t *testing.T) {
-	t.Parallel()
-	h, _, batches := tokenPagedIOMs(t, true)
-	c := falcontest.NewClient(t, h)
-
-	got, err := iom.List(t.Context(), c, iom.ListParams{All: true, Limit: 2})
-	if err == nil {
-		t.Fatalf("List() = %v, want an error", got)
-	}
-	if len(*batches) != 0 {
-		t.Errorf("fetched entities %q after a failed page", *batches)
+	_, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10}, nil)
+	if err == nil || !strings.Contains(err.Error(), "get IOM findings: access denied (HTTP 403)") {
+		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }

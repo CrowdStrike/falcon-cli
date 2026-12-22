@@ -109,6 +109,9 @@ var _ = Describe("read-only commands", func() {
 // pagedForYou are the list commands whose --limit is the number of results.
 // They reject the removed paging flags before they call the API.
 var pagedForYou = []listCommand{
+	{label: "cloud-assets", args: []string{"cloud-assets", "list"}},
+	{label: "iom", args: []string{"iom", "list"}},
+	{label: "rtr", args: []string{"rtr", "audit", "list"}},
 	{label: "container-vulnerabilities", args: []string{"container-vulnerabilities", "list"}},
 	{label: "kubernetes", args: []string{"kubernetes", "clusters"}},
 	{label: "kubernetes", args: []string{"kubernetes", "containers"}},
@@ -149,6 +152,26 @@ var _ = Describe("iac", Label("iac"), func() {
 		Expect(res.Stderr).To(MatchRegexp(`this API matches about \d+ detections and can read only the first 10000, so --limit 10001 can't return them`))
 		Expect(res.Stdout).To(BeEmpty())
 	})
+})
+
+// pagedPastOnePage are the list commands whose API page is 1,000 results.
+// --limit 1001 must make two requests and still return at most 1,001.
+var pagedPastOnePage = []listCommand{
+	{label: "cloud-assets", args: []string{"cloud-assets", "list"}},
+	{label: "iom", args: []string{"iom", "list"}},
+	{label: "rtr", args: []string{"rtr", "audit", "list"}},
+}
+
+var _ = Describe("commands that page for you, past one page", func() {
+	for _, lc := range pagedPastOnePage {
+		name := strings.Join(lc.args, " ") + " "
+		It(name+"returns --limit results across two API pages", Label(lc.label, "pagination"), func(ctx SpecContext) {
+			list := falcon(append(append([]string{}, lc.args...), "--limit", "1001")...).records(ctx)
+			Expect(len(list)).To(BeNumerically("<=", 1001))
+			needData(len(list), 1001, name+"results")
+			Expect(list).To(HaveLen(1001))
+		})
+	}
 })
 
 var _ = Describe("users", Label("users"), func() {

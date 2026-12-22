@@ -22,6 +22,7 @@ package rtr_test
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -93,12 +94,12 @@ func TestListAudit_FirstPage(t *testing.T) {
 
 	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{
 		Filter: "hostname:'web'", Sort: "created_at|desc", Limit: 2, WithCommands: true,
-	})
+	}, nil)
 	if err != nil {
 		t.Fatalf("ListAudit() error = %v", err)
 	}
-	if sessionIDs(got) != "s1,s2" || !got.More || got.Total != 5 {
-		t.Errorf("ListAudit() = %s, More %v, Total %d, want s1,s2, true, 5", sessionIDs(got), got.More, got.Total)
+	if sessionIDs(got) != "s1,s2" || got.Total != 5 || len(s.queries) != 1 {
+		t.Errorf("ListAudit() = %s, Total %d after %d requests, want s1,s2, 5 after 1", sessionIDs(got), got.Total, len(s.queries))
 	}
 	q := s.queries[0]
 	for key, want := range map[string]string{
@@ -122,15 +123,60 @@ func TestListAudit_AllFollowsTokens(t *testing.T) {
 	}}
 	c := falcontest.NewClient(t, s)
 
-	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 2, All: true})
+	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{All: true}, nil)
 	if err != nil {
 		t.Fatalf("ListAudit() error = %v", err)
 	}
-	if sessionIDs(got) != "s1,s2,s3" || got.More {
-		t.Errorf("ListAudit() = %s, More %v, want s1,s2,s3 and no more", sessionIDs(got), got.More)
+	if sessionIDs(got) != "s1,s2,s3" || got.Total != 3 {
+		t.Errorf("ListAudit() = %s, Total %d, want s1,s2,s3, 3", sessionIDs(got), got.Total)
 	}
 	if got := s.queries[1].Get("offset"); got != "tok-2" {
 		t.Errorf("second page offset = %q, want the token tok-2", got)
+	}
+	for i, q := range s.queries {
+		if q.Get("limit") != "1000" {
+			t.Errorf("page %d limit = %q, want the 1000 maximum with All", i+1, q.Get("limit"))
+		}
+	}
+}
+
+// TestListAudit_LimitAcrossPages checks that a Limit above one page asks
+// each page for no more than it still needs, and stops at the Limit.
+func TestListAudit_LimitAcrossPages(t *testing.T) {
+	t.Parallel()
+	page := func(next string, n, from int) auditResponse {
+		ids := make([]string, n)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("s%d", from+i)
+		}
+		return auditResponse{http.StatusOK, auditBody(next, 5000, ids...)}
+	}
+	s := &auditServer{t: t, responses: []auditResponse{
+		page("tok-2", 1000, 0),
+		page("tok-3", 200, 1000),
+	}}
+	c := falcontest.NewClient(t, s)
+
+	var calls []string
+	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 1200}, func(fetched, total int64) error {
+		calls = append(calls, fmt.Sprintf("%d/%d", fetched, total))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ListAudit() error = %v", err)
+	}
+	if len(got.Sessions) != 1200 || got.Total != 5000 {
+		t.Errorf("ListAudit() = %d sessions, Total %d, want 1200, 5000", len(got.Sessions), got.Total)
+	}
+	var limits []string
+	for _, q := range s.queries {
+		limits = append(limits, q.Get("limit"))
+	}
+	if strings.Join(limits, ",") != "1000,200" {
+		t.Errorf("limits = %v, want 1000,200", limits)
+	}
+	if strings.Join(calls, ",") != "1000/5000,1200/5000" {
+		t.Errorf("onPage calls = %v", calls)
 	}
 }
 
@@ -139,11 +185,11 @@ func TestListAudit_EmptyResult(t *testing.T) {
 	s := &auditServer{t: t, responses: []auditResponse{{http.StatusOK, map[string]any{"resources": []any{}}}}}
 	c := falcontest.NewClient(t, s)
 
-	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10})
+	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10}, nil)
 	if err != nil {
 		t.Fatalf("ListAudit() error = %v", err)
 	}
-	if got.Sessions == nil || len(got.Sessions) != 0 || got.More {
+	if got.Sessions == nil || len(got.Sessions) != 0 {
 		t.Errorf("ListAudit() = %+v, want an empty non-nil result", got)
 	}
 }
@@ -163,12 +209,36 @@ func TestListAudit_RetriesTransientFailure(t *testing.T) {
 	}}
 	c := falcontest.NewClient(t, s)
 
-	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10})
+	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10}, nil)
 	if err != nil {
 		t.Fatalf("ListAudit() error = %v", err)
 	}
 	if sessionIDs(got) != "s1" || len(s.queries) != 3 {
 		t.Errorf("ListAudit() = %s after %d requests, want s1 after 3", sessionIDs(got), len(s.queries))
+	}
+}
+
+// TestListAudit_RetriesLaterPage checks that the retry works inside the walk:
+// a later page that fails once is requested again with the same token, and
+// the walk goes on.
+func TestListAudit_RetriesLaterPage(t *testing.T) {
+	t.Parallel()
+	s := &auditServer{t: t, responses: []auditResponse{
+		{http.StatusOK, auditBody("tok-2", 3, "s1", "s2")},
+		transient(http.StatusBadRequest),
+		{http.StatusOK, auditBody("", 3, "s3")},
+	}}
+	c := falcontest.NewClient(t, s)
+
+	got, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{All: true}, nil)
+	if err != nil {
+		t.Fatalf("ListAudit() error = %v", err)
+	}
+	if sessionIDs(got) != "s1,s2,s3" || len(s.queries) != 3 {
+		t.Errorf("ListAudit() = %s after %d requests, want s1,s2,s3 after 3", sessionIDs(got), len(s.queries))
+	}
+	if s.queries[1].Get("offset") != "tok-2" || s.queries[2].Get("offset") != "tok-2" {
+		t.Errorf("offsets = %q, %q; want tok-2 for the try and the retry", s.queries[1].Get("offset"), s.queries[2].Get("offset"))
 	}
 }
 
@@ -181,7 +251,7 @@ func TestListAudit_GivesUpAfterRetries(t *testing.T) {
 	}}
 	c := falcontest.NewClient(t, s)
 
-	_, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10})
+	_, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10}, nil)
 	if err == nil || !strings.Contains(err.Error(), "RTRAuditSessions: Falcon API server error") {
 		t.Errorf("ListAudit() error = %v, want the server error hint", err)
 	}
@@ -212,7 +282,7 @@ func TestListAudit_Errors(t *testing.T) {
 			s := &auditServer{t: t, responses: []auditResponse{tt.resp}}
 			c := falcontest.NewClient(t, s)
 
-			_, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10})
+			_, err := rtr.ListAudit(t.Context(), c, rtr.AuditParams{Limit: 10}, nil)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("ListAudit() error = %v, want it to contain %q", err, tt.want)
 			}

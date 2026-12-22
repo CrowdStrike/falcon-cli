@@ -21,11 +21,11 @@
 package rtr
 
 import (
-	"context"
-	"fmt"
+	"errors"
 	"strconv"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	falconrtr "github.com/crowdstrike/falcon-cli/pkg/falcon/rtr"
@@ -34,8 +34,6 @@ import (
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
-
-const defaultAuditLimit = int64(100)
 
 // NewCmdAudit represents the rtr audit command group.
 func NewCmdAudit(f *factory.Factory) *cobra.Command {
@@ -57,8 +55,7 @@ type auditListOptions struct {
 
 	Filter       string
 	Sort         string
-	Limit        int64
-	All          bool
+	Paging       cmdutil.ListPaging
 	WithCommands bool
 	Output       string
 	Table        cmdutil.TableFormattingOptions
@@ -77,6 +74,14 @@ func NewCmdAuditList(f *factory.Factory) *cobra.Command {
 			List RTR sessions from the audit log, oldest first unless --sort is
 			given. The log keeps about 90 days.
 
+			--limit is the number of sessions to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself and stops as soon as it has
+			enough, so there is no page token to pass between calls. When more
+			sessions match and stdout is a terminal or AI_AGENT is set, a
+			note on stderr says how many. A walk of more than 10,000 sessions
+			prints a warning on stderr and goes on; press Ctrl-C to stop it.
+
 			--with-commands adds each session's command log (base command, full
 			command line and working directory) to json, jsonl and toon output, and
 			a COMMANDS count to the table. Command lines can hold sensitive
@@ -92,20 +97,18 @@ func NewCmdAuditList(f *factory.Factory) *cobra.Command {
 			# Every session on one host, with the commands that were run
 			falcon rtr audit list --filter "hostname:'web-01'" --all --with-commands --output json
 
-			# Sessions started by API clients
-			falcon rtr audit list --filter "user_id:'api-client-*'"
+			# The first 500 sessions started by API clients
+			falcon rtr audit list --filter "user_id:'api-client-*'" --limit 500
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runAuditList(cmd.Context(), opts)
+			return runAuditList(cmd, opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmd.Flags().StringVar(&opts.Sort, "sort", "", "Sort expression (e.g. \"created_at|desc\")")
-	cmd.Flags().Int64Var(&opts.Limit, "limit", defaultAuditLimit,
-		fmt.Sprintf("Sessions per page, 1-%d", falconrtr.MaxAuditLimit))
-	cmd.Flags().BoolVar(&opts.All, "all", false, "Fetch every page of results; --limit sets the page size")
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmd.Flags().BoolVar(&opts.WithCommands, "with-commands", false, "Include each session's command log")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -113,10 +116,7 @@ func NewCmdAuditList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runAuditList(ctx context.Context, opts *auditListOptions) error {
-	if opts.Limit < 1 || opts.Limit > falconrtr.MaxAuditLimit {
-		return fmt.Errorf("--limit %d is out of range: must be between 1 and %d", opts.Limit, falconrtr.MaxAuditLimit)
-	}
+func runAuditList(cmd *cobra.Command, opts *auditListOptions) error {
 	if err := cmdutil.ValidateFQLFilter(opts.Filter); err != nil {
 		return err
 	}
@@ -125,31 +125,35 @@ func runAuditList(ctx context.Context, opts *auditListOptions) error {
 		return err
 	}
 
-	res, err := falconrtr.ListAudit(ctx, c, falconrtr.AuditParams{
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, falconrtr.MaxAuditPage, "sessions")
+	res, err := falconrtr.ListAudit(cmd.Context(), c, falconrtr.AuditParams{
 		Filter:       opts.Filter,
 		Sort:         opts.Sort,
-		Limit:        opts.Limit,
-		All:          opts.All,
+		Limit:        opts.Paging.Limit,
+		All:          opts.Paging.All,
 		WithCommands: opts.WithCommands,
-	})
-	if err != nil {
+	}, walk.Page)
+	err = walk.Done(err)
+	// This endpoint has no depth window, so ErrIncomplete does not happen
+	// now; the check keeps the command right if one is added.
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
 	def := auditTableDef(opts.WithCommands)
 	sessions := output.FilterAndSort(res.Sessions, def, opts.Client.ToFilterOptions())
 	printer := output.NewPrinter(output.Format(opts.Output), def, opts.Table.ToOutputTableOptions())
-	if err := printer.Print(opts.Factory.IOStreams.Out, sessions); err != nil {
+	if err := printer.Print(ios.Out, sessions); err != nil {
 		return err
 	}
-
-	if res.More {
-		total := ""
-		if res.Total > 0 {
-			total = fmt.Sprintf(" of %d", res.Total)
-		}
-		fmt.Fprintf(opts.Factory.IOStreams.ErrOut,
-			"\nShowing %d%s matching sessions. Pass --all to fetch the rest.\n", len(res.Sessions), total)
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Sessions), res.Total, 0, "sessions")
 	}
 	return nil
 }
