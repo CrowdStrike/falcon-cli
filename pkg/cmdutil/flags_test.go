@@ -65,10 +65,7 @@ func TestToOutputTableOptionsMaxColWidth(t *testing.T) {
 // listFlags is what a list command's RunE sees after the flag hooks ran.
 type listFlags struct {
 	filter string
-	limit  int64
-	offset int64
-	all    bool
-	max    int64
+	paging ListPaging
 	ran    bool
 }
 
@@ -87,9 +84,7 @@ func newListCmd(f *listFlags, innerPreRunErr error) *cobra.Command {
 		},
 	}
 	AddFilterFlag(cmd, &f.filter)
-	AddPaginationFlags(cmd, &f.limit, &f.offset, 100)
-	AddAllFlag(cmd, &f.all, &f.limit)
-	AddMaxResultsFlag(cmd, &f.max, &f.all)
+	AddListPagingFlags(cmd, &f.paging, func() int64 { return 30 })
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SilenceUsage = true
@@ -106,15 +101,13 @@ func TestListFlagHooks(t *testing.T) {
 		wantErr   string
 		wantLimit int64
 	}{
-		{name: "defaults", args: nil, wantLimit: 100},
-		{name: "valid filter", args: []string{"--filter", "severity:'high'"}, wantLimit: 100},
+		{name: "defaults", args: nil, wantLimit: 30},
+		{name: "valid filter", args: []string{"--filter", "severity:'high'", "--limit", "5"}, wantLimit: 5},
 		{name: "bare field is not FQL", args: []string{"--filter", "severity"}, wantErr: "invalid FQL filter"},
-		{name: "all without limit uses the API maximum", args: []string{"--all"}, wantLimit: 0},
-		{name: "all keeps an explicit limit as the page size", args: []string{"--all", "--limit", "25"}, wantLimit: 25},
-		{name: "all and offset are exclusive", args: []string{"--all", "--offset", "10"}, wantErr: "[all offset]"},
-		{name: "max-results with all", args: []string{"--all", "--max-results", "500"}, wantLimit: 0},
-		{name: "max-results needs all", args: []string{"--max-results", "500"}, wantErr: "--max-results needs --all"},
-		{name: "max-results must not be negative", args: []string{"--all", "--max-results", "-1"}, wantErr: "must not be negative"},
+		{name: "all", args: []string{"--all"}, wantLimit: 0},
+		{name: "all and limit are exclusive", args: []string{"--all", "--limit", "25"}, wantErr: "--all and --limit can't be used together"},
+		{name: "offset is gone", args: []string{"--offset", "10"}, wantErr: "unknown flag: --offset"},
+		{name: "max-results is gone", args: []string{"--all", "--max-results", "500"}, wantErr: "unknown flag: --max-results"},
 	}
 
 	for _, tt := range tests {
@@ -138,8 +131,8 @@ func TestListFlagHooks(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Execute() error = %v", err)
 			}
-			if f.limit != tt.wantLimit {
-				t.Errorf("limit = %d, want %d", f.limit, tt.wantLimit)
+			if f.paging.Limit != tt.wantLimit {
+				t.Errorf("limit = %d, want %d", f.paging.Limit, tt.wantLimit)
 			}
 		})
 	}
