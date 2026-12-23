@@ -23,6 +23,7 @@ package rtr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -192,46 +193,82 @@ func Execute(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Execu
 	return payload.Combined.Resources, nil
 }
 
+const (
+	// MaxSessionsPage is the largest page of session IDs ListSessions asks
+	// for. The API's error for a larger limit names 100 as the maximum,
+	// though live it accepts limits up to 1000.
+	MaxSessionsPage = int64(100)
+	// MaxSessionsDepth is the deepest offset+limit the sessions query
+	// accepts. Past it, the API fails with HTTP 400 "could not list active
+	// sessions" or returns an empty page with a total of 0.
+	MaxSessionsDepth = int64(10000)
+)
+
 // SessionsParams selects the sessions ListSessions returns.
 type SessionsParams struct {
 	// Filter is an FQL expression.
 	Filter string
 	// Sort is an FQL sort expression.
 	Sort string
-	// Limit is the page size.
+	// Limit is the number of sessions to return. ListSessions fetches as many
+	// pages as that takes. Values below 1 mean MaxSessionsPage. All overrides
+	// it.
 	Limit int64
-	// Offset is the number of sessions to skip.
-	Offset int64
+	// All returns every matching session.
+	All bool
 }
 
-// ListSessions returns the RTR sessions created by the calling API client.
-// The result is never nil.
-func ListSessions(ctx context.Context, c *client.CrowdStrikeAPISpecification, p SessionsParams) ([]*models.DomainSession, error) {
-	queryParams := real_time_response.NewRTRListAllSessionsParamsWithContext(ctx)
-	queryParams.Limit = &p.Limit
-	queryParams.Offset = falcon.Ptr(strconv.FormatInt(p.Offset, 10))
-	queryParams.Filter = falcon.StringPtr(p.Filter)
-	queryParams.Sort = falcon.StringPtr(p.Sort)
-
-	queryResp, err := c.RealTimeResponse.RTRListAllSessions(queryParams)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "RTRListAllSessions")
+// ListSessions returns the RTR sessions created by the calling API client,
+// in API order, and the number of matches the API reports. It walks the
+// session IDs with a numeric offset, at most MaxSessionsDepth deep, then
+// fetches the records in batches. onPage, when not nil, is called after every
+// page of IDs with the IDs fetched so far and the total; an error from it
+// stops the walk and ListSessions returns it unchanged. A walk past
+// MaxSessionsDepth returns a *falcon.DepthError or falcon.ErrMaxOffset, as
+// falcon.WalkOffset does. On success the result is never nil.
+func ListSessions(ctx context.Context, c *client.CrowdStrikeAPISpecification, p SessionsParams, onPage func(fetched, total int64) error) ([]*models.DomainSession, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxSessionsPage
 	}
-	if queryResp.Payload == nil || len(queryResp.Payload.Resources) == 0 {
-		return []*models.DomainSession{}, nil
+	if p.All {
+		want = 0
 	}
-
-	entityParams := real_time_response.NewRTRListSessionsParamsWithContext(ctx)
-	entityParams.Body = &models.MsaIdsRequest{Ids: queryResp.Payload.Resources}
-
-	entityResp, err := c.RealTimeResponse.RTRListSessions(entityParams)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "RTRListSessions")
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxSessionsPage, MaxDepth: MaxSessionsDepth, OnPage: onPage}
+	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+		params := real_time_response.NewRTRListAllSessionsParamsWithContext(ctx)
+		params.Limit = &limit
+		params.Offset = falcon.Ptr(strconv.FormatInt(offset, 10))
+		params.Filter = falcon.StringPtr(p.Filter)
+		params.Sort = falcon.StringPtr(p.Sort)
+		resp, err := c.RealTimeResponse.RTRListAllSessions(params)
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "RTRListAllSessions")
+		}
+		if resp.Payload == nil {
+			return nil, 0, nil
+		}
+		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+	})
+	if err != nil && !errors.Is(err, falcon.ErrMaxOffset) {
+		return nil, total, err
 	}
-	if entityResp.Payload == nil || entityResp.Payload.Resources == nil {
-		return []*models.DomainSession{}, nil
+	sessions, ferr := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.DomainSession, error) {
+		params := real_time_response.NewRTRListSessionsParamsWithContext(ctx)
+		params.Body = &models.MsaIdsRequest{Ids: batch}
+		resp, err := c.RealTimeResponse.RTRListSessions(params)
+		if err != nil {
+			return nil, falcon.HandleAPIError(err, "RTRListSessions")
+		}
+		if resp.Payload == nil {
+			return nil, nil
+		}
+		return resp.Payload.Resources, nil
+	})
+	if ferr != nil {
+		return nil, 0, ferr
 	}
-	return entityResp.Payload.Resources, nil
+	return sessions, total, err
 }
 
 // ErrorMessages formats API errors as "message (code N)" strings, skipping

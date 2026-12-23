@@ -54,7 +54,7 @@ func TestScripts(t *testing.T) {
 			t.Errorf("requests = %v", got)
 		}
 		q := rec.Requests(pathScriptsQuery)[0].Query
-		if q.Get("sort") != "created_timestamp|asc" || q.Get("limit") != "100" {
+		if q.Get("sort") != "created_timestamp|asc" || q.Get("limit") != "200" {
 			t.Errorf("query = %v", q)
 		}
 		var scripts []map[string]any
@@ -142,6 +142,22 @@ func TestPutFiles(t *testing.T) {
 		}
 		if slices.ContainsFunc(paths(rec), func(p string) bool { return strings.Contains(p, "put-file-contents") }) {
 			t.Errorf("list fetched put-file contents")
+		}
+	})
+
+	t.Run("list fails after one page when more match than the API can list", func(t *testing.T) {
+		t.Parallel()
+		env, rec := newRTREnv(t,
+			route{method: http.MethodGet, path: pathPutFilesQuery, fixture: "put_files_query_too_many.json"},
+			route{method: http.MethodGet, path: pathPutFilesGet, fixture: "put_files_entities.json"},
+		)
+		out, _, err := env.Run(NewRTRCmd(env.Factory), "put-files", "list")
+		if !errors.Is(err, cmdutil.ErrPastMaxResults) {
+			t.Fatalf("error = %v, want ErrPastMaxResults", err)
+		}
+		wantErr(t, err, "about 12000 put-files match and the API can list only the first 10000. Narrow --filter")
+		if got := paths(rec); out != "" || !slices.Equal(got, []string{pathPutFilesQuery}) {
+			t.Errorf("stdout = %q, requests = %v; want nothing after one query", out, got)
 		}
 	})
 

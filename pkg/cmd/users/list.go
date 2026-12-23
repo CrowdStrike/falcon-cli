@@ -21,9 +21,10 @@
 package users
 
 import (
-	"context"
+	"errors"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
@@ -32,13 +33,11 @@ import (
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
-// maxListLimit is the largest page size the users query endpoint accepts.
 type listOptions struct {
 	Factory *factory.Factory
 
 	Filter string
-	Limit  int64
-	Offset int64
+	Paging cmdutil.ListPaging
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
@@ -57,7 +56,15 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			List users in the Falcon customer account.
 
 			Supported --filter fields: first_name, last_name, name, uid (login email),
-			uuid, status, cid, factors, has_temporary_roles.`),
+			uuid, status, cid, factors, has_temporary_roles.
+
+			--limit is the number of users to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself and stops as soon as it has
+			enough, so there is no offset to pass between calls. When more users
+			match and stdout is a terminal or AI_AGENT is set, a note on stderr
+			says how many. A walk of more than 10,000 users prints a warning on
+			stderr and goes on; press Ctrl-C to stop it.`),
 		Example: templates.Examples(`
 			# List users
 			falcon users list
@@ -67,15 +74,18 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
 			# Sort by login email, descending
 			falcon users list --sort "uid|desc"
+
+			# Every active user, as JSON lines
+			falcon users list --filter "status:'active'" --all --output jsonl
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runList(cmd.Context(), opts)
+			return runList(cmd, opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmd.Flags().StringVar(&opts.Sort, "sort", "", "Sort expression (e.g. \"uid|asc\")")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -84,27 +94,39 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runList(ctx context.Context, opts *listOptions) error {
-	if opts.Limit < 1 || opts.Limit > users.MaxListLimit {
-		return cmdutil.FlagErrorf("--limit must be between 1 and %d, got %d", users.MaxListLimit, opts.Limit)
-	}
-
+func runList(cmd *cobra.Command, opts *listOptions) error {
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	list, err := users.List(ctx, client, users.ListParams{
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, users.MaxListPage, "users")
+	list, total, err := users.List(cmd.Context(), client, users.ListParams{
 		Filter: opts.Filter,
 		Sort:   opts.Sort,
-		Limit:  opts.Limit,
-		Offset: opts.Offset,
-	})
-	if err != nil {
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	// This endpoint has no depth window, so ErrIncomplete does not happen
+	// now; the check keeps the command right if one is added.
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
-	list = output.FilterAndSort(list, userTableDef, opts.Client.ToFilterOptions())
+	shown := output.FilterAndSort(list, userTableDef, opts.Client.ToFilterOptions())
 	printer := output.NewPrinter(output.Format(opts.Output), userTableDef, opts.Table.ToOutputTableOptions())
-	return printer.Print(opts.Factory.IOStreams.Out, list)
+	if perr := printer.Print(ios.Out, shown); perr != nil {
+		return perr
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(list), total, 0, "users")
+	}
+	return nil
 }

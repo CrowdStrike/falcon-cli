@@ -33,8 +33,10 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// MaxListLimit is the largest Limit List accepts.
-const MaxListLimit = int64(500)
+// MaxListPage is the largest page the users query endpoint returns. It
+// rejects a larger limit with HTTP 400. Live, it pages to any offset, so List
+// sets no depth window.
+const MaxListPage = int64(500)
 
 // emailsPerQuery caps how many uid clauses Lookup puts in one FQL filter.
 const emailsPerQuery = 100
@@ -54,41 +56,52 @@ type ListParams struct {
 	Filter string
 	// Sort is an FQL sort expression (e.g. "uid|asc").
 	Sort string
-	// Limit is the page size, at most MaxListLimit.
+	// Limit is the number of users to return. List fetches as many pages as
+	// that takes. Values below 1 mean MaxListPage. All overrides it.
 	Limit int64
-	// Offset is the first result to fetch.
-	Offset int64
+	// All returns every matching user.
+	All bool
 }
 
-// List returns one page of the users matching p. It never returns a nil
-// slice on success.
-func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams) ([]*models.DomainUser, error) {
-	qp := user_management.NewQueryUserV1Params().WithContext(ctx)
-	qp.Limit = &p.Limit
-	qp.Offset = &p.Offset
-	qp.Filter = falcon.StringPtr(p.Filter)
-	qp.Sort = falcon.StringPtr(p.Sort)
-
-	resp, err := c.UserManagement.QueryUserV1(qp)
+// List returns the users matching p, in API order, and the number of
+// matches the API reports. It walks the user IDs first, then fetches the
+// records in batches. onPage, when not nil, is called after every page of IDs
+// with the IDs fetched so far and the total; an error from it stops the walk
+// and List returns it unchanged. On success the result is never nil.
+func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.DomainUser, int64, error) {
+	want := p.Limit
+	if want < 1 {
+		want = MaxListPage
+	}
+	if p.All {
+		want = 0
+	}
+	req := falcon.WalkRequest{Want: want, MaxPage: MaxListPage, OnPage: onPage}
+	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+		qp := user_management.NewQueryUserV1Params().WithContext(ctx)
+		qp.Limit = &limit
+		qp.Offset = &offset
+		qp.Filter = falcon.StringPtr(p.Filter)
+		qp.Sort = falcon.StringPtr(p.Sort)
+		resp, err := c.UserManagement.QueryUserV1(qp)
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "QueryUserV1")
+		}
+		if resp.Payload == nil {
+			return nil, 0, nil
+		}
+		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "QueryUserV1")
+		return nil, 0, err
 	}
-	var ids []string
-	if resp.Payload != nil {
-		ids = resp.Payload.Resources
-	}
-	if len(ids) == 0 {
-		return []*models.DomainUser{}, nil
-	}
-
-	users, err := retrieve(ctx, c, ids)
+	users, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.DomainUser, error) {
+		return retrieve(ctx, c, batch)
+	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if users == nil {
-		users = []*models.DomainUser{}
-	}
-	return users, nil
+	return users, total, nil
 }
 
 // IsEmail reports whether ref is a login email rather than a UUID.

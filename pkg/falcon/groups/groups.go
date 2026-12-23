@@ -24,7 +24,6 @@ package groups
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,8 +39,6 @@ const (
 	// returns. The docs give 1-100; live, it lowers a larger limit to 100
 	// without an error.
 	MaxPage = int64(100)
-	// valuesPageLimit is the page size DistinctValues requests.
-	valuesPageLimit = 200
 )
 
 // ValueFields are the cloud group fields DistinctValues supports: the ones
@@ -222,36 +219,16 @@ func Delete(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []st
 // each group's first owner. It returns an empty slice when no group has a
 // value.
 func DistinctValues(ctx context.Context, c *client.CrowdStrikeAPISpecification, field string) ([]string, error) {
-	seen := map[string]struct{}{}
-	pageOffset := 0
-
-	for {
-		q := cloud_security.NewListCloudGroupsExternalParams().WithContext(ctx)
-		q.Limit = falcon.StringPtr(fmt.Sprintf("%d", valuesPageLimit))
-		if pageOffset > 0 {
-			q.Offset = falcon.StringPtr(fmt.Sprintf("%d", pageOffset))
-		}
-
-		resp, err := c.CloudSecurity.ListCloudGroupsExternal(q)
-		if err != nil {
-			return nil, falcon.HandleAPIError(err, "ListCloudGroupsExternal")
-		}
-		if resp.Payload == nil {
-			break
-		}
-
-		for _, g := range resp.Payload.Resources {
-			if v := fieldValue(g, field); v != "" {
-				seen[v] = struct{}{}
-			}
-		}
-
-		if len(resp.Payload.Resources) < valuesPageLimit {
-			break
-		}
-		pageOffset += len(resp.Payload.Resources)
+	all, _, err := List(ctx, c, ListParams{All: true}, nil)
+	if err != nil {
+		return nil, err
 	}
-
+	seen := map[string]struct{}{}
+	for _, g := range all {
+		if v := fieldValue(g, field); v != "" {
+			seen[v] = struct{}{}
+		}
+	}
 	values := make([]string, 0, len(seen))
 	for v := range seen {
 		values = append(values, v)

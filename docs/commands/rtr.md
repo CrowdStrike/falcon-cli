@@ -141,7 +141,7 @@ falcon rtr put-files get <put-file-id>
 
 ## falcon rtr put-files list
 
-List every RTR put-files that matches --filter. Names can repeat, so use the ID to refer to one. The list is sorted oldest first unless --sort is given.
+List every RTR put-files that matches --filter. Names can repeat, so use the ID to refer to one. The list is sorted oldest first unless --sort is given. The API can list only 10,000; when more match, the command fails and prints nothing, so narrow --filter.
 
 ```
 falcon rtr put-files list [flags]
@@ -298,7 +298,7 @@ falcon rtr scripts get <script-id> --show-content --output json
 
 ## falcon rtr scripts list
 
-List every RTR scripts that matches --filter. Names can repeat, so use the ID to refer to one. The list is sorted oldest first unless --sort is given.
+List every RTR scripts that matches --filter. Names can repeat, so use the ID to refer to one. The list is sorted oldest first unless --sort is given. The API can list only 10,000; when more match, the command fails and prints nothing, so narrow --filter.
 
 Private scripts are left out unless you pass --include-private. They include the private scripts of other users, so share the output with care. A --filter that names permission_type selects scripts by it instead.
 
@@ -350,6 +350,10 @@ View the Real Time Response sessions created by this API client.
 
 List Real Time Response sessions. The RTR API returns only the sessions created by the calling API client.
 
+--limit is the number of sessions to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no offset to pass between calls. When more sessions match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+
+The API can't page past 10,000 sessions. When more match than that, --all or a --limit above 10,000 fails after the first page and prints nothing; narrow --filter to see the rest.
+
 ```
 falcon rtr sessions list [flags]
 ```
@@ -366,20 +370,23 @@ falcon rtr sessions list --filter "deleted_at:null"
 
 # List sessions queued for offline hosts
 falcon rtr sessions list --filter "offline_queued:true+deleted_at:null"
+
+# Every open session, as JSON lines
+falcon rtr sessions list --filter "deleted_at:null" --all --output jsonl
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |

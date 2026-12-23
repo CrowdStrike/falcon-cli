@@ -5,14 +5,9 @@ every result. The CLI fetches as many API pages as that takes and asks each page
 `--limit 5` is one small request. There is no page token to pass between calls, and no `--offset`, `--after` or
 `--max-results`. The default `--limit` is the `page_size` setting (30), and `--all` with `--limit` is an error.
 
-`users list` and `rtr sessions list` still page the old way; see [Commands with --offset](#commands-with---offset).
-
 ## Commands that page for you
 
-`alerts list`, `hosts list`, `cloud-assets list`, `iom list`, `rtr audit list`, the `kubernetes` list commands
-(`clusters`, `containers`, `images` and `detections`), `container-vulnerabilities list`, `risks list`, `iac list`,
-`suppression list`, `cloud-policies rules list`, `cloud-compliance controls list`, `cloud-registration aws list` and
-`cloud-groups list` page for you.
+Every list command pages for you.
 
 ```bash
 falcon hosts list --filter "platform_name:'Linux'" --limit 500
@@ -36,11 +31,12 @@ falcon hosts list --filter "platform_name:'Linux'" --all --output jsonl > linux-
 
 ### The 10,000-result limit
 
-The `kubernetes` list commands, `container-vulnerabilities list` and `iac list` can't page past 10,000 results either,
-for any filter. When more than 10,000 match, `--all` or a `--limit` above 10,000 fails (exit status `1`) after the first
-page and prints nothing on stdout; narrow `--filter` to see the rest. `--limit 10000` or less returns the first results
-and exits `0`. When more than 10,000 match, the "Showing N of about M" note says `Use --limit (up to 10000) for more, or
-narrow the filter` instead of offering `--all`. The default `--limit` is the `page_size` setting (30).
+The `kubernetes` list commands, `container-vulnerabilities list`, `iac list` and `rtr sessions list` can't page past
+10,000 results either, for any filter. When more than 10,000 match, `--all` or a `--limit` above 10,000 fails (exit
+status `1`) after the first page and prints nothing on stdout; narrow `--filter` to see the rest. `--limit 10000` or
+less returns the first results and exits `0`. When more than 10,000 match, the "Showing N of about M" note says `Use
+--limit (up to 10000) for more, or narrow the filter` instead of offering `--all`. The default `--limit` is the
+`page_size` setting (30).
 
 `kubernetes detections` is different: its API does not report how many detections match, so it prints no "Showing N of
 about M" note and can't tell in advance that more than 10,000 match. When `--all` or a `--limit` above 10,000 gets to
@@ -54,15 +50,6 @@ falcon kubernetes containers --filter "cluster_name:'my-cluster'" --limit 500
 falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"
 ```
 
-## Commands with `--offset`
-
-`users list` and `rtr sessions list` return one page. `--limit` is the page size (100 by default) and `--offset` is
-where the page starts. They have no `--all`.
-
-```bash
-# The first 100 users
-falcon users list
-
-# Users 100-199
-falcon users list --offset 100
-```
+`rtr scripts list` and `rtr put-files list` have no `--limit` or `--all`: they always return every match. Their API
+can list only 10,000, so when more match, they fail (exit status `1`) after the first page and print nothing; narrow
+`--filter`.

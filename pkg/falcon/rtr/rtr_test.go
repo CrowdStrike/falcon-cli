@@ -234,14 +234,14 @@ func TestListSessions(t *testing.T) {
 		}
 	}))
 
-	got, err := rtr.ListSessions(t.Context(), c, rtr.SessionsParams{Filter: "deleted_at:null", Sort: "created_at.desc", Limit: 5, Offset: 10})
+	got, _, err := rtr.ListSessions(t.Context(), c, rtr.SessionsParams{Filter: "deleted_at:null", Sort: "created_at.desc", Limit: 5}, nil)
 	if err != nil {
 		t.Fatalf("ListSessions() error = %v", err)
 	}
 	if len(got) != 2 || *got[0].ID != "s1" {
 		t.Errorf("ListSessions() = %v, want sessions s1, s2", got)
 	}
-	for _, want := range []string{"limit=5", "offset=10", "filter=deleted_at", "sort=created_at.desc"} {
+	for _, want := range []string{"limit=5", "offset=0", "filter=deleted_at", "sort=created_at.desc"} {
 		if !strings.Contains(gotQuery, want) {
 			t.Errorf("query %q missing %q", gotQuery, want)
 		}
@@ -260,7 +260,7 @@ func TestListSessions_NoIDsSkipsEntities(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{}})
 	}))
 
-	got, err := rtr.ListSessions(t.Context(), c, rtr.SessionsParams{Limit: 10})
+	got, _, err := rtr.ListSessions(t.Context(), c, rtr.SessionsParams{Limit: 10}, nil)
 	if err != nil {
 		t.Fatalf("ListSessions() error = %v", err)
 	}
@@ -275,7 +275,7 @@ func TestListSessions_APIError(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusForbidden, forbidden)
 	}))
 
-	_, err := rtr.ListSessions(t.Context(), c, rtr.SessionsParams{Limit: 10})
+	_, _, err := rtr.ListSessions(t.Context(), c, rtr.SessionsParams{Limit: 10}, nil)
 	if err == nil || !strings.Contains(err.Error(), string(falcon.ScopeRTRRead)) {
 		t.Errorf("ListSessions() error = %v, want the scope hint", err)
 	}

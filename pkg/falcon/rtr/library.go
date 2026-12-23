@@ -33,9 +33,12 @@ import (
 )
 
 const (
-	// libraryPageSize is the most IDs the scripts and put-files queries
-	// return per page. Larger limits are accepted but silently cut to 100.
-	libraryPageSize = 100
+	// MaxLibraryPage is the largest page of IDs the scripts and put-files
+	// queries return. They reject a larger limit with HTTP 400.
+	MaxLibraryPage = int64(200)
+	// MaxLibraryDepth is the deepest offset+limit the scripts and put-files
+	// queries accept. Past it, they fail with HTTP 500.
+	MaxLibraryDepth = int64(10000)
 	// librarySort is sent when the caller gives no sort. Without a sort the
 	// queries can return the same ID on more than one page.
 	librarySort = "created_timestamp|asc"
@@ -184,13 +187,15 @@ type libraryQuery struct {
 }
 
 // queryLibraryIDs pages through a scripts or put-files query and returns
-// every ID, in API order.
+// every ID, in API order. When more match than MaxLibraryDepth, it returns a
+// *falcon.DepthError after the first page, or, when the API reports no total,
+// an error wrapping falcon.ErrMaxOffset at the window.
 func queryLibraryIDs(ctx context.Context, p LibraryParams, call func(context.Context, libraryQuery) (*models.BinservapiMsaPutFileResponse, error)) ([]string, error) {
 	sort := p.Sort
 	if sort == "" {
 		sort = librarySort
 	}
-	return falcon.PageOffset(ctx, falcon.PageRequest{All: true, Limit: libraryPageSize, MaxLimit: libraryPageSize},
+	ids, _, err := falcon.WalkOffset(ctx, falcon.WalkRequest{MaxPage: MaxLibraryPage, MaxDepth: MaxLibraryDepth},
 		func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 			payload, err := call(ctx, libraryQuery{
 				filter: falcon.StringPtr(p.Filter),
@@ -203,6 +208,10 @@ func queryLibraryIDs(ctx context.Context, p LibraryParams, call func(context.Con
 			}
 			return payload.Resources, falcon.MetaTotal(payload.Meta), nil
 		})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 // getLibraryFiles fetches files by ID in batches and returns them in the
