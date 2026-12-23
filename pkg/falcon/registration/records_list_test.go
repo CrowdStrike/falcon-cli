@@ -56,6 +56,16 @@ var recordsProviders = []recordsProvider{
 			return len(got), got[0].TenantID, got[len(got)-1].TenantID, total, nil
 		},
 	},
+	{
+		name: "gcp", path: "/cloud-connect-cspm-gcp/entities/account/v1", idField: "project_id", maxPage: registration.MaxGCPPage,
+		list: func(ctx context.Context, c *client.CrowdStrikeAPISpecification, limit int64, all bool) (int, string, string, int64, error) {
+			got, total, err := registration.ListGCPAccounts(ctx, c, registration.ListParams{Limit: limit, All: all}, nil)
+			if err != nil || len(got) == 0 {
+				return len(got), "", "", total, err
+			}
+			return len(got), got[0].ProjectID, got[len(got)-1].ProjectID, total, nil
+		},
+	},
 }
 
 // records serves total records of a provider by offset and limit, with the

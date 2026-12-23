@@ -281,7 +281,7 @@ func TestListGCPAccounts(t *testing.T) {
 		return http.StatusOK, resources(map[string]any{"project_id": "p1"})
 	})
 
-	got, err := registration.ListGCPAccounts(t.Context(), c, 25)
+	got, _, err := registration.ListGCPAccounts(t.Context(), c, registration.ListParams{Limit: 25}, nil)
 	if err != nil {
 		t.Fatalf("ListGCPAccounts() error = %v", err)
 	}
@@ -422,7 +422,7 @@ func TestAPIErrors(t *testing.T) {
 			return registration.DeleteAzureRegistrations(ctx, c, []string{"t1"})
 		}},
 		{"list GCP registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.ListGCPAccounts(ctx, c, 10)
+			_, _, err := registration.ListGCPAccounts(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
 		{"create GCP registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {

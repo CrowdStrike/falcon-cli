@@ -46,6 +46,7 @@ type listCommand struct {
 
 var listCommands = []listCommand{
 	{name: "azure", path: "/cloud-connect-cspm-azure/entities/account/v1", idField: "tenant_id", page: 500, noun: "tenants", newCmd: newCmdAzureList},
+	{name: "gcp", path: "/cloud-connect-cspm-gcp/entities/account/v1", idField: "project_id", page: 500, noun: "accounts", newCmd: newCmdGCPList},
 }
 
 // recordsAPI serves total records by offset and limit, with the total, and

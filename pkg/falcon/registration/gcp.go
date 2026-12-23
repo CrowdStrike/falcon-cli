@@ -31,23 +31,36 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// ListGCPAccounts returns up to limit registered GCP projects. It returns a
-// nil slice when the API sends no accounts payload, such as on a multi-status
-// response.
-func ListGCPAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, limit int64) ([]*models.DomainGCPAccountV1, error) {
-	params := cspm_registration.NewGetCSPMGCPAccountParams().WithContext(ctx)
-	params.Limit = &limit
+// MaxGCPPage is the largest page the GCP account endpoint returns. Live, it
+// lowers a larger limit to this without an error.
+const MaxGCPPage = int64(500)
 
-	// Migrating to CloudRegistrationGcpGetEntities changes the shape of the
-	// returned accounts; deferred to a separate change.
-	resp, _, err := c.CspmRegistration.GetCSPMGCPAccount(params) //nolint:staticcheck // SA1019: migration deferred
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "list GCP registrations")
-	}
-	if resp == nil || resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+// ListGCPAccounts returns the registered GCP accounts (projects and
+// organizations) selected by p, in API order, and the number of accounts.
+// onPage, when not nil, is called after every page with the accounts fetched
+// so far and the total; an error from it stops the walk and ListGCPAccounts
+// returns it unchanged. On success the result is never nil.
+//
+// It reads the legacy GetCSPMGCPAccount endpoint, which the spec marks
+// deprecated. The newer cloud-registration-gcp-get-entities endpoint does
+// not list the legacy registrations: a live check found 23 of 26 and 2 of 2
+// of these accounts missing from it. Move to it when legacy GCP registrations
+// are no longer supported. The endpoint has no known depth window: live, it
+// accepts any offset.
+func ListGCPAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.DomainGCPAccountV1, int64, error) {
+	return walkRecords(ctx, p, MaxGCPPage, onPage, func(ctx context.Context, offset, limit int64) ([]*models.DomainGCPAccountV1, int64, error) {
+		params := cspm_registration.NewGetCSPMGCPAccountParams().WithContext(ctx)
+		params.Limit = &limit
+		params.Offset = &offset
+		resp, _, err := c.CspmRegistration.GetCSPMGCPAccount(params) //nolint:staticcheck // SA1019: the replacement lacks legacy registrations (see above)
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "list GCP registrations")
+		}
+		if resp == nil || resp.Payload == nil {
+			return nil, 0, nil
+		}
+		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+	})
 }
 
 // GCPCreateParams describes the GCP registration CreateGCPRegistration
