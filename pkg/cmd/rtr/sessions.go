@@ -21,11 +21,12 @@
 package rtr
 
 import (
-	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	falconrtr "github.com/crowdstrike/falcon-cli/pkg/falcon/rtr"
@@ -51,8 +52,7 @@ type sessionsListOptions struct {
 	Factory *factory.Factory
 
 	Filter string
-	Limit  int64
-	Offset int64
+	Paging cmdutil.ListPaging
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
@@ -69,22 +69,36 @@ func NewCmdSessionsList(f *factory.Factory) *cobra.Command {
 		Annotations: cmdutil.Annotations(falcon.ScopeRTRRead),
 		Long: templates.LongDesc(`
 			List Real Time Response sessions. The RTR API returns only the sessions
-			created by the calling API client.`),
+			created by the calling API client.
+
+			--limit is the number of sessions to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			match. The CLI fetches the pages itself and stops as soon as it has
+			enough, so there is no offset to pass between calls. When more
+			sessions match and stdout is a terminal or AI_AGENT is set, a note on
+			stderr says how many.
+
+			The API can't page past 10,000 sessions. When more match than that,
+			--all or a --limit above 10,000 fails after the first page and prints
+			nothing; narrow --filter to see the rest.`),
 		Example: templates.Examples(`
 			# List open sessions
 			falcon rtr sessions list --filter "deleted_at:null"
 
 			# List sessions queued for offline hosts
 			falcon rtr sessions list --filter "offline_queued:true+deleted_at:null"
+
+			# Every open session, as JSON lines
+			falcon rtr sessions list --filter "deleted_at:null" --all --output jsonl
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runSessionsList(cmd.Context(), opts)
+			return runSessionsList(cmd, opts)
 		},
 	}
 
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
-	cmdutil.AddPaginationFlags(cmd, &opts.Limit, &opts.Offset, 100)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
@@ -112,27 +126,37 @@ var sessionTableDef = &output.TableDefinition{
 	},
 }
 
-func runSessionsList(ctx context.Context, opts *sessionsListOptions) error {
+func runSessionsList(cmd *cobra.Command, opts *sessionsListOptions) error {
 	falconClient, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
 	}
 
-	sessions, err := falconrtr.ListSessions(ctx, falconClient, falconrtr.SessionsParams{
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, falconrtr.MaxSessionsPage, "sessions")
+	sessions, total, err := falconrtr.ListSessions(cmd.Context(), falconClient, falconrtr.SessionsParams{
 		Filter: opts.Filter,
 		Sort:   opts.Sort,
-		Limit:  opts.Limit,
-		Offset: opts.Offset,
-	})
-	if err != nil {
+		Limit:  opts.Paging.Limit,
+		All:    opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
 	printer := output.NewPrinter(output.Format(opts.Output), sessionTableDef, opts.Table.ToOutputTableOptions())
-	sessions = output.FilterAndSort(sessions, sessionTableDef, opts.Client.ToFilterOptions())
-
-	if err := printer.Print(opts.Factory.IOStreams.Out, sessions); err != nil {
-		return fmt.Errorf("print sessions: %w", err)
+	shown := output.FilterAndSort(sessions, sessionTableDef, opts.Client.ToFilterOptions())
+	if perr := printer.Print(ios.Out, shown); perr != nil {
+		return fmt.Errorf("print sessions: %w", perr)
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(sessions), total, falconrtr.MaxSessionsDepth, "sessions")
 	}
 	return nil
 }
