@@ -825,3 +825,23 @@ func TestWalk_PageSizeMustBePositive(t *testing.T) {
 		})
 	}
 }
+
+func TestWant(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		limit int64
+		all   bool
+		want  int64
+	}{
+		{limit: 30, want: 30},
+		{limit: 1500, want: 1500},
+		{limit: 0, want: 500},
+		{limit: -1, want: 500},
+		{limit: 30, all: true, want: 0},
+		{limit: 0, all: true, want: 0},
+	} {
+		if got := Want(tt.limit, tt.all, 500); got != tt.want {
+			t.Errorf("Want(%d, %v, 500) = %d, want %d", tt.limit, tt.all, got, tt.want)
+		}
+	}
+}

@@ -87,13 +87,7 @@ type ListResult struct {
 // the window only later, because the matches grew, returns the alerts so far
 // with an error wrapping falcon.ErrMaxOffset.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) (*ListResult, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxPageSize
-	}
-	if p.All {
-		want = 0
-	}
+	want := falcon.Want(p.Limit, p.All, MaxPageSize)
 	if p.Query != "" {
 		return listByQuery(ctx, c, p, want, onPage)
 	}

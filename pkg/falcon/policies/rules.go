@@ -57,14 +57,7 @@ type ListRulesParams struct {
 //
 // The endpoint has no known depth window: live, it accepts any offset.
 func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListRulesParams, onPage func(fetched, total int64) error) ([]*models.ApimodelsRule, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxPage), MaxPage: MaxPage, OnPage: onPage}
 	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		q := cloud_policies.NewQueryRuleParams().WithContext(ctx)
 		q.Limit = &limit

@@ -56,14 +56,7 @@ type ListControlsParams struct {
 // The endpoint has no known depth window: live, it pages past 10,000 to the
 // last match.
 func ListControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListControlsParams, onPage func(fetched, total int64) error) ([]*models.ApimodelsControl, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxControlsPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxControlsPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxControlsPage), MaxPage: MaxControlsPage, OnPage: onPage}
 	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		q := cloud_policies.NewQueryComplianceControlsParams().WithContext(ctx)
 		q.Limit = &limit

@@ -83,14 +83,7 @@ type AuditResult struct {
 // the total; an error from it stops the walk and ListAudit returns it
 // unchanged.
 func ListAudit(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams, onPage func(fetched, total int64) error) (AuditResult, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxAuditPage
-	}
-	if p.All {
-		want = 0
-	}
-	sessions, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxAuditPage, OnPage: onPage},
+	sessions, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxAuditPage), MaxPage: MaxAuditPage, OnPage: onPage},
 		func(ctx context.Context, token string, limit int64) ([]*models.DomainSession, string, int64, error) {
 			page, err := auditPageWithRetry(ctx, c, p, token, limit)
 			if err != nil {

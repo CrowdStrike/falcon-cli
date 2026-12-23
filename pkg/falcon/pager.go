@@ -216,6 +216,20 @@ type WalkRequest struct {
 	OnPage func(fetched, total int64) error
 }
 
+// Want returns WalkRequest.Want for a list command's --limit and --all:
+// 0 (every result) with all, else limit, or one full page of page results
+// when limit is below 1.
+func Want(limit int64, all bool, page int64) int64 {
+	switch {
+	case all:
+		return 0
+	case limit < 1:
+		return page
+	default:
+		return limit
+	}
+}
+
 // TokenWalkFunc fetches up to limit results after the given page token; the
 // first page has an empty token. It returns the results, the token for the
 // next page (empty on the last page) and the total number of matches the API
