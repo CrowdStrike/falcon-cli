@@ -65,7 +65,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		q.Offset = &offset
 		resp, err := c.CloudPolicies.QuerySuppressionRules(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "query suppression rules")
+			return nil, 0, falcon.HandleAPIError(err, "QuerySuppressionRules")
 		}
 		if resp.Payload == nil {
 			return nil, 0, nil
@@ -79,7 +79,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		return getRules(ctx, c, batch)
 	})
 	if err != nil {
-		return nil, 0, falcon.HandleAPIError(err, "get suppression rules")
+		return nil, 0, falcon.HandleAPIError(err, "GetSuppressionRules")
 	}
 	return rules, total, nil
 }
@@ -89,7 +89,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsSuppressionRule, error) {
 	rules, err := getRules(ctx, c, ids)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get suppression rules")
+		return nil, falcon.HandleAPIError(err, "GetSuppressionRules")
 	}
 	return rules, nil
 }
@@ -180,7 +180,7 @@ func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Update
 
 	resp, err := c.CloudPolicies.UpdateSuppressionRule(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "update suppression rule")
+		return nil, falcon.HandleAPIError(err, "UpdateSuppressionRule")
 	}
 	if resp.Payload == nil || len(resp.Payload.Resources) == 0 {
 		return nil, nil

@@ -150,7 +150,7 @@ func TestList_APIError(t *testing.T) {
 	}))
 
 	_, _, err := risks.List(t.Context(), c, risks.ListParams{Limit: 10}, nil)
-	if err == nil || !strings.Contains(err.Error(), "list cloud risks: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "CombinedCloudRisks: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }

@@ -63,7 +63,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.CloudSecurity.CombinedCloudRisks(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "list cloud risks")
+			return nil, 0, falcon.HandleAPIError(err, "CombinedCloudRisks")
 		}
 		if resp.Payload == nil {
 			return nil, 0, nil

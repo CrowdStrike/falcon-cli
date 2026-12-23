@@ -128,8 +128,8 @@ type postureOps struct {
 }
 
 var (
-	frameworkOps = postureOps{query: "query compliance frameworks", summaries: "get compliance framework posture summaries", batch: MaxFrameworkIDs}
-	ruleOps      = postureOps{query: "query policy rules", summaries: "get compliance rule posture summaries", batch: MaxRuleIDs}
+	frameworkOps = postureOps{query: "QueryComplianceFrameworks", summaries: "CloudComplianceFrameworkPostureSummaries", batch: MaxFrameworkIDs}
+	ruleOps      = postureOps{query: "QueryRule", summaries: "CloudComplianceRulePostureSummaries", batch: MaxRuleIDs}
 )
 
 // postures walks the IDs that p selects with query, or takes p.IDs, then

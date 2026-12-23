@@ -83,7 +83,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return ListResult{}, falcon.HandleAPIError(err, "get IOM findings")
+		return ListResult{}, falcon.HandleAPIError(err, "CspmEvaluationsIomEntities")
 	}
 	return ListResult{Findings: findings, Total: total}, nil
 }
@@ -101,7 +101,7 @@ func queryPage(c *client.CrowdStrikeAPISpecification, filter, sort string) falco
 		q.After = falcon.StringPtr(after)
 		resp, err := c.CloudSecurityDetections.CspmEvaluationsIomQueries(q)
 		if err != nil {
-			return nil, "", 0, falcon.HandleAPIError(err, "query IOM findings")
+			return nil, "", 0, falcon.HandleAPIError(err, "CspmEvaluationsIomQueries")
 		}
 		if resp.Payload == nil {
 			return nil, "", 0, nil

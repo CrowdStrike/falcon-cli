@@ -84,7 +84,7 @@ func listCases() []listCase {
 			},
 		},
 		{
-			name: "detections", path: "/container-security/combined/detections/v1", idField: "detection_id", operation: "list container detections", maxPage: 100,
+			name: "detections", path: "/container-security/combined/detections/v1", idField: "detection_id", operation: "ReadCombinedDetections", maxPage: 100,
 			list: func(ctx context.Context, c *client.CrowdStrikeAPISpecification, p kubernetes.ListParams) ([]string, int64, error) {
 				got, total, err := kubernetes.ListDetections(ctx, c, kubernetes.DetectionsListParams{ListParams: p}, nil)
 				return ids(got, total, err, func(r *models.ModelsAPICombinedDetections) *string { return r.DetectionID })

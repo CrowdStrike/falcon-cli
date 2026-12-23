@@ -147,7 +147,7 @@ func ListDetections(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.ContainerDetections.ReadCombinedDetections(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "list container detections")
+			return nil, 0, falcon.HandleAPIError(err, "ReadCombinedDetections")
 		}
 		// Live, meta.pagination.total on this endpoint is the size of the
 		// page it returned, not the number of matches, so it is not passed

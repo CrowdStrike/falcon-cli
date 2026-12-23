@@ -30,9 +30,12 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// scopeRequirements maps the operation names passed to HandleAPIError to the
-// API scope a 403 means is missing. Each scope is the one the gofalcon
-// swagger lists for that operation.
+// scopeRequirements maps the operation names passed to HandleAPIError, the
+// gofalcon client method names, to the API scope a 403 means is missing,
+// by its Falcon console name. Each scope is the one the swagger security
+// block gives for that operation. TestScopeRequirementsMatchTheCalls checks
+// that every operation a HandleAPIError call passes is a key, and that every
+// key is passed.
 //
 // Note: ClusterCombined and ContainerCombined use the KubernetesProtection gofalcon
 // client but actually call /container-security/* endpoints, so they need
@@ -51,6 +54,9 @@ var scopeRequirements = map[string]Scope{
 	// Compliance
 	"QueryComplianceFrameworks":                ScopeCloudPoliciesRead,
 	"QueryComplianceControls":                  ScopeCloudPoliciesRead,
+	"GetComplianceControls":                    ScopeCloudPoliciesRead,
+	"CreateComplianceControl":                  ScopeCloudPoliciesWrite,
+	"DeleteComplianceControl":                  ScopeCloudPoliciesWrite,
 	"CloudComplianceFrameworkPostureSummaries": ScopeCloudAssetsRead,
 	"CloudComplianceRulePostureSummaries":      ScopeCloudAssetsRead,
 	// Suppression
@@ -58,6 +64,37 @@ var scopeRequirements = map[string]Scope{
 	"GetSuppressionRules":    ScopeCloudPoliciesRead,
 	"CreateSuppressionRule":  ScopeCloudPoliciesWrite,
 	"DeleteSuppressionRules": ScopeCloudPoliciesWrite,
+	"UpdateSuppressionRule":  ScopeCloudPoliciesWrite,
+	// Policy rules and overrides
+	"QueryRule":          ScopeCloudPoliciesRead,
+	"GetRule":            ScopeCloudPoliciesRead,
+	"CreateRuleMixin0":   ScopeCloudPoliciesWrite,
+	"UpdateRule":         ScopeCloudPoliciesWrite,
+	"DeleteRuleMixin0":   ScopeCloudPoliciesWrite,
+	"GetRuleOverride":    ScopeCloudPoliciesRead,
+	"CreateRuleOverride": ScopeCloudPoliciesWrite,
+	"DeleteRuleOverride": ScopeCloudPoliciesWrite,
+	// Cloud registration
+	"CloudRegistrationAwsQueryAccounts":         ScopeAWSRegistrationRead,
+	"CloudRegistrationAwsGetAccounts":           ScopeAWSRegistrationRead,
+	"CloudRegistrationAwsCreateAccount":         ScopeAWSRegistrationWrite,
+	"CloudRegistrationAwsUpdateAccount":         ScopeAWSRegistrationWrite,
+	"CloudRegistrationAwsDeleteAccount":         ScopeAWSRegistrationWrite,
+	"GetCSPMAzureAccount":                       ScopeCSPMRegistrationRead,
+	"CloudRegistrationAzureCreateRegistration":  ScopeAzureRegistrationWrite,
+	"CloudRegistrationAzureDeleteRegistration":  ScopeAzureRegistrationWrite,
+	"GetCSPMGCPAccount":                         ScopeCSPMRegistrationRead,
+	"CloudRegistrationGcpCreateRegistration":    ScopeGCPRegistrationWrite,
+	"CloudRegistrationGcpDeleteRegistration":    ScopeGCPRegistrationWrite,
+	"CloudSecurityRegistrationOciGetAccount":    ScopeOCIRegistrationRead,
+	"CloudSecurityRegistrationOciCreateAccount": ScopeOCIRegistrationWrite,
+	"CloudSecurityRegistrationOciDeleteAccount": ScopeOCIRegistrationWrite,
+	// Image assessment policies (CreatePolicies and UpdatePolicies are also
+	// FileVantage method names, with fim:write; these are the container ones)
+	"ReadPolicies":   ScopeContainerImageRead,
+	"CreatePolicies": ScopeContainerImageWrite,
+	"UpdatePolicies": ScopeContainerImageWrite,
+	"DeletePolicy":   ScopeContainerImageWrite,
 	// Cloud groups
 	"CreateCloudGroupExternal":    ScopeCloudGroupsWrite,
 	"UpdateCloudGroupExternal":    ScopeCloudGroupsWrite,
@@ -69,8 +106,9 @@ var scopeRequirements = map[string]Scope{
 	"ContainerCombined": ScopeContainerImageRead,
 	// Container images
 	"CombinedImageDetail": ScopeContainerImageRead,
-	// Vulnerabilities
+	// Vulnerabilities and container detections
 	"ReadCombinedVulnerabilities": ScopeContainerImageRead,
+	"ReadCombinedDetections":      ScopeContainerImageRead,
 	// Hosts (CombinedDevicesByFilter also resolves rtr run --filter targets)
 	"CombinedDevicesByFilter": ScopeHostsRead,
 	"PostDeviceDetailsV2":     ScopeHostsRead,
@@ -115,17 +153,17 @@ var cwppOperations = map[string]bool{
 	"ContainerCombined":           true,
 	"CombinedImageDetail":         true,
 	"ReadCombinedVulnerabilities": true,
+	"ReadCombinedDetections":      true,
 }
 
-// postureOperations are the operations of cloud-compliance frameworks and
-// rules. Their 404 may mean unknown IDs (seen live) or, maybe, a tenant
-// without the compliance posture feature (not seen: no such tenant was at
-// hand), so the error names both.
+// postureOperations are the posture summaries calls of cloud-compliance
+// frameworks and rules. Their 404 may mean unknown IDs (seen live) or, maybe,
+// a tenant without the compliance posture feature (not seen: no such tenant
+// was at hand), so the error names both. Their ID queries are not here:
+// live they answer 200 or 400, and QueryRule also serves cloud-policies.
 var postureOperations = map[string]bool{
-	"query compliance frameworks":                true,
-	"get compliance framework posture summaries": true,
-	"query policy rules":                         true,
-	"get compliance rule posture summaries":      true,
+	"CloudComplianceFrameworkPostureSummaries": true,
+	"CloudComplianceRulePostureSummaries":      true,
 }
 
 // PostureNotFound is the text of a 404 from a postureOperations operation.

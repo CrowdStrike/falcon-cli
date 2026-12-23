@@ -82,7 +82,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return ListResult{}, falcon.HandleAPIError(err, "get cloud assets")
+		return ListResult{}, falcon.HandleAPIError(err, "CloudSecurityAssetsEntitiesGet")
 	}
 	return ListResult{Resources: resources, Total: total}, nil
 }
@@ -100,7 +100,7 @@ func queryPage(c *client.CrowdStrikeAPISpecification, filter, sort string) falco
 		q.After = falcon.StringPtr(after)
 		resp, err := c.CloudSecurityAssets.CloudSecurityAssetsQueries(q)
 		if err != nil {
-			return nil, "", 0, falcon.HandleAPIError(err, "query cloud assets")
+			return nil, "", 0, falcon.HandleAPIError(err, "CloudSecurityAssetsQueries")
 		}
 		if resp.Payload == nil {
 			return nil, "", 0, nil

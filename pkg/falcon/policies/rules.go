@@ -66,7 +66,7 @@ func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Lis
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.CloudPolicies.QueryRule(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "query policy rules")
+			return nil, 0, falcon.HandleAPIError(err, "QueryRule")
 		}
 		if resp.Payload == nil {
 			return nil, 0, nil
@@ -86,7 +86,7 @@ func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Lis
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return nil, 0, falcon.HandleAPIError(err, "get policy rules")
+		return nil, 0, falcon.HandleAPIError(err, "GetRule")
 	}
 	return rules, total, nil
 }
@@ -97,7 +97,7 @@ func GetRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []
 	params.Ids = ids
 	resp, err := c.CloudPolicies.GetRule(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get policy rules")
+		return nil, falcon.HandleAPIError(err, "GetRule")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -138,7 +138,7 @@ func CreateRule(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Cr
 
 	resp, err := c.CloudPolicies.CreateRuleMixin0(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create policy rule")
+		return nil, falcon.HandleAPIError(err, "CreateRuleMixin0")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -181,7 +181,7 @@ func UpdateRule(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Up
 
 	resp, err := c.CloudPolicies.UpdateRule(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "update policy rule")
+		return nil, falcon.HandleAPIError(err, "UpdateRule")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -194,7 +194,7 @@ func DeleteRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids
 	params := cloud_policies.NewDeleteRuleMixin0Params().WithContext(ctx)
 	params.Ids = ids
 	if _, err := c.CloudPolicies.DeleteRuleMixin0(params); err != nil {
-		return falcon.HandleAPIError(err, "delete policy rules")
+		return falcon.HandleAPIError(err, "DeleteRuleMixin0")
 	}
 	return nil
 }

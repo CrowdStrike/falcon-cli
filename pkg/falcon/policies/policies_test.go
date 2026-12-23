@@ -65,8 +65,8 @@ func TestListRules_APIError(t *testing.T) {
 	c := falcontest.NewClient(t, forbidden(t))
 	_, _, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Limit: 10}, nil)
 	assertForbidden(t, err)
-	if !strings.HasPrefix(err.Error(), "query policy rules:") {
-		t.Errorf("error = %q, want the query policy rules operation", err)
+	if !strings.HasPrefix(err.Error(), "QueryRule:") {
+		t.Errorf("error = %q, want the QueryRule operation", err)
 	}
 }
 
@@ -81,8 +81,8 @@ func TestListRules_EntitiesError(t *testing.T) {
 	}))
 	_, _, err := policies.ListRules(t.Context(), c, policies.ListRulesParams{Limit: 10}, nil)
 	assertForbidden(t, err)
-	if !strings.HasPrefix(err.Error(), "get policy rules:") {
-		t.Errorf("error = %q, want the get policy rules operation", err)
+	if !strings.HasPrefix(err.Error(), "GetRule:") {
+		t.Errorf("error = %q, want the GetRule operation", err)
 	}
 }
 

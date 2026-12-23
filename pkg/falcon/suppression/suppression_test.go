@@ -63,7 +63,7 @@ func TestList_APIError(t *testing.T) {
 	c := falcontest.NewClient(t, forbiddenClient(t))
 
 	_, _, err := suppression.List(t.Context(), c, suppression.ListParams{Limit: 10}, nil)
-	if err == nil || !strings.Contains(err.Error(), "query suppression rules: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "QuerySuppressionRules: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }
@@ -96,7 +96,7 @@ func TestGet_APIError(t *testing.T) {
 	c := falcontest.NewClient(t, forbiddenClient(t))
 
 	_, err := suppression.Get(t.Context(), c, []string{"a"})
-	if err == nil || !strings.Contains(err.Error(), "get suppression rules: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "GetSuppressionRules: access denied (HTTP 403)") {
 		t.Fatalf("Get() error = %v, want a 403 access denied message", err)
 	}
 }
@@ -229,7 +229,7 @@ func TestUpdate_APIError(t *testing.T) {
 	c := falcontest.NewClient(t, forbiddenClient(t))
 
 	_, err := suppression.Update(t.Context(), c, suppression.UpdateParams{ID: "r1"})
-	if err == nil || !strings.Contains(err.Error(), "update suppression rule: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "UpdateSuppressionRule: access denied (HTTP 403)") {
 		t.Fatalf("Update() error = %v, want a 403 access denied message", err)
 	}
 }

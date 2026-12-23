@@ -61,7 +61,7 @@ func ListAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification,
 		q.Offset = &offset
 		resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsQueryAccounts(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "query AWS accounts")
+			return nil, 0, falcon.HandleAPIError(err, "CloudRegistrationAwsQueryAccounts")
 		}
 		if resp == nil || resp.Payload == nil {
 			return nil, 0, nil
@@ -81,7 +81,7 @@ func ListAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification,
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return nil, 0, falcon.HandleAPIError(err, "get AWS accounts")
+		return nil, 0, falcon.HandleAPIError(err, "CloudRegistrationAwsGetAccounts")
 	}
 	return resources, total, nil
 }
@@ -94,7 +94,7 @@ func GetAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 	params.Ids = ids
 	resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsGetAccounts(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get AWS accounts")
+		return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsGetAccounts")
 	}
 	if resp == nil || resp.Payload == nil {
 		return nil, nil
@@ -124,7 +124,7 @@ func CreateAWSAccount(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	}
 	resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsCreateAccount(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create AWS account registration")
+		return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsCreateAccount")
 	}
 	if resp == nil || resp.Payload == nil {
 		return nil, nil
@@ -152,7 +152,7 @@ func UpdateAWSAccount(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	}
 	resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsUpdateAccount(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "update AWS account registration")
+		return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsUpdateAccount")
 	}
 	if resp == nil || resp.Payload == nil {
 		return nil, nil
@@ -166,7 +166,7 @@ func DeleteAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecificatio
 	params := cloud_aws_registration.NewCloudRegistrationAwsDeleteAccountParams().WithContext(ctx)
 	params.Ids = ids
 	if _, _, err := c.CloudAwsRegistration.CloudRegistrationAwsDeleteAccount(params); err != nil {
-		return falcon.HandleAPIError(err, "delete AWS account registration")
+		return falcon.HandleAPIError(err, "CloudRegistrationAwsDeleteAccount")
 	}
 	return nil
 }
