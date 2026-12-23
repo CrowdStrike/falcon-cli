@@ -27,6 +27,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
@@ -252,28 +253,39 @@ func TestDelete_APIError(t *testing.T) {
 	}
 }
 
+// TestDistinctValues checks that every group is read. Like the API, the fake
+// lowers any limit above 100 to 100, so a walk that stops on a page shorter
+// than the limit it asked for would miss the value on the last page.
 func TestDistinctValues(t *testing.T) {
 	t.Parallel()
+	const total = 137
+	var mu sync.Mutex
 	var queries []string
 	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != combinedPath {
 			t.Errorf("unexpected request to %s", r.URL.Path)
 		}
+		mu.Lock()
 		queries = append(queries, r.URL.RawQuery)
-		var resources []map[string]any
-		if r.URL.Query().Get("offset") == "" {
-			// A full first page forces a second request.
-			for i := range 200 {
-				env := "prod"
-				if i%2 == 1 {
-					env = ""
-				}
-				resources = append(resources, map[string]any{"id": strconv.Itoa(i), "environment": env, "owners": []string{"o" + strconv.Itoa(i%3)}})
+		mu.Unlock()
+		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		limit = min(limit, 100)
+		resources := []map[string]any{}
+		for i := offset; i < min(offset+limit, total); i++ {
+			env := "prod"
+			switch {
+			case i == total-1:
+				env = "dev"
+			case i%2 == 1:
+				env = ""
 			}
-		} else {
-			resources = []map[string]any{{"id": "last", "environment": "dev"}}
+			resources = append(resources, map[string]any{"id": strconv.Itoa(i), "environment": env})
 		}
-		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": resources})
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+			"resources": resources,
+			"meta":      map[string]any{"pagination": map[string]any{"total": total}},
+		})
 	}))
 
 	got, err := groups.DistinctValues(t.Context(), c, "environment")
@@ -283,8 +295,8 @@ func TestDistinctValues(t *testing.T) {
 	if !slices.Equal(got, []string{"dev", "prod"}) {
 		t.Errorf("DistinctValues() = %q, want [dev prod]", got)
 	}
-	if len(queries) != 2 || queries[0] != "limit=200" || !strings.Contains(queries[1], "offset=200") {
-		t.Errorf("queries = %q, want limit=200 then offset=200", queries)
+	if len(queries) != 2 || queries[0] != "limit=100" || queries[1] != "limit=100&offset=100" {
+		t.Errorf("queries = %q, want limit=100, then offset=100", queries)
 	}
 }
 
