@@ -56,14 +56,7 @@ type ListControlsParams struct {
 // The endpoint has no known depth window: live, it pages past 10,000 to the
 // last match.
 func ListControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListControlsParams, onPage func(fetched, total int64) error) ([]*models.ApimodelsControl, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxControlsPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxControlsPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxControlsPage), MaxPage: MaxControlsPage, OnPage: onPage}
 	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		q := cloud_policies.NewQueryComplianceControlsParams().WithContext(ctx)
 		q.Limit = &limit
@@ -72,7 +65,7 @@ func ListControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, p 
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.CloudPolicies.QueryComplianceControls(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "query compliance controls")
+			return nil, 0, falcon.HandleAPIError(err, "QueryComplianceControls")
 		}
 		if resp.Payload == nil {
 			return nil, 0, nil
@@ -92,7 +85,7 @@ func ListControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, p 
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return nil, 0, falcon.HandleAPIError(err, "get compliance controls")
+		return nil, 0, falcon.HandleAPIError(err, "GetComplianceControls")
 	}
 	return resources, total, nil
 }
@@ -104,7 +97,7 @@ func GetControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids
 	params.Ids = ids
 	resp, err := c.CloudPolicies.GetComplianceControls(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get compliance controls")
+		return nil, falcon.HandleAPIError(err, "GetComplianceControls")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -137,7 +130,7 @@ func CreateControl(ctx context.Context, c *client.CrowdStrikeAPISpecification, p
 	}
 	resp, err := c.CloudPolicies.CreateComplianceControl(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create compliance control")
+		return nil, falcon.HandleAPIError(err, "CreateComplianceControl")
 	}
 	if resp.Payload == nil || len(resp.Payload.Resources) == 0 {
 		return nil, nil
@@ -150,7 +143,7 @@ func DeleteControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 	params := cloud_policies.NewDeleteComplianceControlParams().WithContext(ctx)
 	params.Ids = ids
 	if _, err := c.CloudPolicies.DeleteComplianceControl(params); err != nil {
-		return falcon.HandleAPIError(err, "delete compliance controls")
+		return falcon.HandleAPIError(err, "DeleteComplianceControl")
 	}
 	return nil
 }

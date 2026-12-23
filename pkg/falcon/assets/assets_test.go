@@ -256,8 +256,8 @@ func TestList_LaterPageFails(t *testing.T) {
 	c := falcontest.NewClient(t, api)
 
 	got, err := assets.List(t.Context(), c, assets.ListParams{All: true}, nil)
-	if err == nil || !strings.Contains(err.Error(), "query cloud assets") {
-		t.Fatalf("List() = %d records, error %v; want an query cloud assets error", len(got.Resources), err)
+	if err == nil || !strings.Contains(err.Error(), "CloudSecurityAssetsQueries") {
+		t.Fatalf("List() = %d records, error %v; want a CloudSecurityAssetsQueries error", len(got.Resources), err)
 	}
 	if len(api.batches) != 0 {
 		t.Errorf("fetched %d entities batches after a failed page", len(api.batches))
@@ -271,7 +271,7 @@ func TestList_APIError(t *testing.T) {
 	}))
 
 	_, err := assets.List(t.Context(), c, assets.ListParams{Limit: 10}, nil)
-	if err == nil || !strings.Contains(err.Error(), "query cloud assets: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "CloudSecurityAssetsQueries: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }
@@ -287,7 +287,7 @@ func TestList_EntitiesAPIError(t *testing.T) {
 	}))
 
 	_, err := assets.List(t.Context(), c, assets.ListParams{Limit: 10}, nil)
-	if err == nil || !strings.Contains(err.Error(), "get cloud assets: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "CloudSecurityAssetsEntitiesGet: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }

@@ -54,7 +54,7 @@ func ListGCPAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification,
 		params.Offset = &offset
 		resp, _, err := c.CspmRegistration.GetCSPMGCPAccount(params) //nolint:staticcheck // SA1019: the replacement lacks legacy registrations (see above)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "list GCP registrations")
+			return nil, 0, falcon.HandleAPIError(err, "GetCSPMGCPAccount")
 		}
 		if resp == nil || resp.Payload == nil {
 			return nil, 0, nil
@@ -90,7 +90,7 @@ func CreateGCPRegistration(ctx context.Context, c *client.CrowdStrikeAPISpecific
 	}
 	resp, err := c.CloudGoogleCloudRegistration.CloudRegistrationGcpCreateRegistration(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create GCP registration")
+		return nil, falcon.HandleAPIError(err, "CloudRegistrationGcpCreateRegistration")
 	}
 	if resp == nil || resp.Payload == nil {
 		return nil, nil
@@ -104,7 +104,7 @@ func DeleteGCPRegistrations(ctx context.Context, c *client.CrowdStrikeAPISpecifi
 	params := cloud_google_cloud_registration.NewCloudRegistrationGcpDeleteRegistrationParams().WithContext(ctx)
 	params.Ids = strings.Join(ids, ",")
 	if _, err := c.CloudGoogleCloudRegistration.CloudRegistrationGcpDeleteRegistration(params); err != nil {
-		return falcon.HandleAPIError(err, "delete GCP registration")
+		return falcon.HandleAPIError(err, "CloudRegistrationGcpDeleteRegistration")
 	}
 	return nil
 }

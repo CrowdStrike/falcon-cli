@@ -36,7 +36,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification) ([]*models
 	params := image_assessment_policies.NewReadPoliciesParams().WithContext(ctx)
 	resp, err := c.ImageAssessmentPolicies.ReadPolicies(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "list image assessment policies")
+		return nil, falcon.HandleAPIError(err, "ReadPolicies")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -63,7 +63,7 @@ func Create(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Create
 
 	resp, err := c.ImageAssessmentPolicies.CreatePolicies(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create image assessment policy")
+		return nil, falcon.HandleAPIError(err, "CreatePolicies")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -97,7 +97,7 @@ func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Update
 
 	resp, err := c.ImageAssessmentPolicies.UpdatePolicies(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "update image assessment policy")
+		return nil, falcon.HandleAPIError(err, "UpdatePolicies")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -110,7 +110,7 @@ func Delete(ctx context.Context, c *client.CrowdStrikeAPISpecification, id strin
 	params := image_assessment_policies.NewDeletePolicyParams().WithContext(ctx)
 	params.ID = id
 	if _, err := c.ImageAssessmentPolicies.DeletePolicy(params); err != nil {
-		return falcon.HandleAPIError(err, "delete image assessment policy")
+		return falcon.HandleAPIError(err, "DeletePolicy")
 	}
 	return nil
 }

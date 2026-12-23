@@ -64,15 +64,7 @@ type ListResult struct {
 // nil, is called after every page of IDs with the IDs fetched so far and the
 // total; an error from it stops the walk and List returns it unchanged.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) (ListResult, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxQueryPage
-	}
-	if p.All {
-		want = 0
-	}
-
-	ids, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxQueryPage, OnPage: onPage}, queryPage(c, p.Filter, p.Sort))
+	ids, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxQueryPage), MaxPage: MaxQueryPage, OnPage: onPage}, queryPage(c, p.Filter, p.Sort))
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -90,7 +82,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		return resp.Payload.Resources, nil
 	})
 	if err != nil {
-		return ListResult{}, falcon.HandleAPIError(err, "get IOM findings")
+		return ListResult{}, falcon.HandleAPIError(err, "CspmEvaluationsIomEntities")
 	}
 	return ListResult{Findings: findings, Total: total}, nil
 }
@@ -108,7 +100,7 @@ func queryPage(c *client.CrowdStrikeAPISpecification, filter, sort string) falco
 		q.After = falcon.StringPtr(after)
 		resp, err := c.CloudSecurityDetections.CspmEvaluationsIomQueries(q)
 		if err != nil {
-			return nil, "", 0, falcon.HandleAPIError(err, "query IOM findings")
+			return nil, "", 0, falcon.HandleAPIError(err, "CspmEvaluationsIomQueries")
 		}
 		if resp.Payload == nil {
 			return nil, "", 0, nil

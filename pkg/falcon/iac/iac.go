@@ -63,14 +63,7 @@ type ListParams struct {
 // because the matches grew, returns the results so far with an error
 // wrapping falcon.ErrMaxOffset.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.ModelsAPIDetectionResponse, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, MaxDepth: MaxDepth, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxPage), MaxPage: MaxPage, MaxDepth: MaxDepth, OnPage: onPage}
 	return falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.ModelsAPIDetectionResponse, int64, error) {
 		q := cspg_iacapi.NewCombinedDetectionsParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)

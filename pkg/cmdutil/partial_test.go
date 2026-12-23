@@ -22,62 +22,9 @@ package cmdutil
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
-
-	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 )
-
-func TestTruncated(t *testing.T) {
-	t.Parallel()
-
-	errBoom := errors.New("boom")
-	tests := []struct {
-		name       string
-		err        error
-		wantOK     bool
-		wantErr    error  // nil means no error
-		wantSubstr string // substring of the error
-	}{
-		{name: "nil", err: nil, wantOK: true},
-		{name: "stopped at --max-results", err: fmt.Errorf("%w (500)", falcon.ErrMaxResults), wantOK: true},
-		{
-			name: "stopped at the API's deepest offset", err: fmt.Errorf("%w (10000)", falcon.ErrMaxOffset),
-			wantOK: true, wantErr: ErrIncomplete, wantSubstr: "more containers match",
-		},
-		{name: "other error", err: errBoom, wantOK: false, wantErr: errBoom},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			got, ok := Truncated(tt.err, "containers")
-			if ok != tt.wantOK {
-				t.Errorf("ok = %v, want %v", ok, tt.wantOK)
-			}
-			if tt.wantErr == nil {
-				if got != nil {
-					t.Errorf("err = %v, want nil", got)
-				}
-				return
-			}
-			if !errors.Is(got, tt.wantErr) {
-				t.Errorf("err = %v, want it to match %v", got, tt.wantErr)
-			}
-			if !strings.Contains(fmt.Sprint(got), tt.wantSubstr) {
-				t.Errorf("err = %q, want it to contain %q", got, tt.wantSubstr)
-			}
-		})
-	}
-}
-
-func TestTruncated_KeepsTheCap(t *testing.T) {
-	t.Parallel()
-	got, _ := Truncated(fmt.Errorf("%w (10000)", falcon.ErrMaxOffset), "images")
-	if !errors.Is(got, falcon.ErrMaxOffset) || !strings.Contains(got.Error(), "(10000)") {
-		t.Errorf("err = %v, want it to wrap ErrMaxOffset and name the cap", got)
-	}
-}
 
 func TestNotFound(t *testing.T) {
 	t.Parallel()

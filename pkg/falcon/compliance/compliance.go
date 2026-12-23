@@ -128,8 +128,8 @@ type postureOps struct {
 }
 
 var (
-	frameworkOps = postureOps{query: "query compliance frameworks", summaries: "get compliance framework posture summaries", batch: MaxFrameworkIDs}
-	ruleOps      = postureOps{query: "query policy rules", summaries: "get compliance rule posture summaries", batch: MaxRuleIDs}
+	frameworkOps = postureOps{query: "QueryComplianceFrameworks", summaries: "CloudComplianceFrameworkPostureSummaries", batch: MaxFrameworkIDs}
+	ruleOps      = postureOps{query: "QueryRule", summaries: "CloudComplianceRulePostureSummaries", batch: MaxRuleIDs}
 )
 
 // postures walks the IDs that p selects with query, or takes p.IDs, then
@@ -164,12 +164,5 @@ func walkIDs(ctx context.Context, p PosturesParams, onPage func(fetched, total i
 	if len(p.IDs) > 0 {
 		return p.IDs, 0, nil
 	}
-	want := p.Limit
-	if want < 1 {
-		want = MaxIDsPage
-	}
-	if p.All {
-		want = 0
-	}
-	return falcon.WalkOffset(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxIDsPage, OnPage: onPage}, query)
+	return falcon.WalkOffset(ctx, falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxIDsPage), MaxPage: MaxIDsPage, OnPage: onPage}, query)
 }

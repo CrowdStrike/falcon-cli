@@ -134,8 +134,8 @@ func TestListAWSAccounts_EntitiesError(t *testing.T) {
 	})
 
 	_, _, err := registration.ListAWSAccounts(t.Context(), c, registration.AWSListParams{Limit: 10}, nil)
-	if err == nil || !strings.HasPrefix(err.Error(), "get AWS accounts: access denied (HTTP 403)") {
-		t.Fatalf("ListAWSAccounts() error = %v, want a get AWS accounts 403", err)
+	if err == nil || !strings.HasPrefix(err.Error(), "CloudRegistrationAwsGetAccounts: access denied (HTTP 403)") {
+		t.Fatalf("ListAWSAccounts() error = %v, want a CloudRegistrationAwsGetAccounts 403", err)
 	}
 }
 
@@ -393,56 +393,56 @@ func TestAPIErrors(t *testing.T) {
 		operation string
 		call      func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error
 	}{
-		{"query AWS accounts", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationAwsQueryAccounts", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, _, err := registration.ListAWSAccounts(ctx, c, registration.AWSListParams{Limit: 10}, nil)
 			return err
 		}},
-		{"get AWS accounts", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationAwsGetAccounts", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.GetAWSAccounts(ctx, c, []string{"111"})
 			return err
 		}},
-		{"create AWS account registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationAwsCreateAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.CreateAWSAccount(ctx, c, registration.AWSCreateParams{AccountID: "111"})
 			return err
 		}},
-		{"update AWS account registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationAwsUpdateAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.UpdateAWSAccount(ctx, c, registration.AWSUpdateParams{AccountID: "111"})
 			return err
 		}},
-		{"delete AWS account registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationAwsDeleteAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			return registration.DeleteAWSAccounts(ctx, c, []string{"111"})
 		}},
-		{"list Azure registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"GetCSPMAzureAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, _, err := registration.ListAzureAccounts(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
-		{"create Azure registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationAzureCreateRegistration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.CreateAzureRegistration(ctx, c, "t1")
 			return err
 		}},
-		{"delete Azure registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationAzureDeleteRegistration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			return registration.DeleteAzureRegistrations(ctx, c, []string{"t1"})
 		}},
-		{"list GCP registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"GetCSPMGCPAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, _, err := registration.ListGCPAccounts(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
-		{"create GCP registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationGcpCreateRegistration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.CreateGCPRegistration(ctx, c, registration.GCPCreateParams{EntityID: "1"})
 			return err
 		}},
-		{"delete GCP registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudRegistrationGcpDeleteRegistration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			return registration.DeleteGCPRegistrations(ctx, c, []string{"a"})
 		}},
-		{"list OCI registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudSecurityRegistrationOciGetAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, _, err := registration.ListOCITenancies(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
-		{"create OCI registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudSecurityRegistrationOciCreateAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.CreateOCITenancy(ctx, c, registration.OCICreateParams{TenancyOCID: "ocid1"})
 			return err
 		}},
-		{"delete OCI registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
+		{"CloudSecurityRegistrationOciDeleteAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			return registration.DeleteOCITenancies(ctx, c, []string{"r1"})
 		}},
 	}

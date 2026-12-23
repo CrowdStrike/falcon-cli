@@ -264,27 +264,27 @@ func TestFrameworkPostures_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 	_, _, err := compliance.FrameworkPostures(t.Context(), c, compliance.PosturesParams{}, nil)
-	wantForbidden(t, err, "query compliance frameworks")
+	wantForbidden(t, err, "QueryComplianceFrameworks")
 
 	_, _, err = compliance.FrameworkPostures(t.Context(), c, compliance.PosturesParams{IDs: []string{"x"}}, nil)
-	wantForbidden(t, err, "get compliance framework posture summaries")
+	wantForbidden(t, err, "CloudComplianceFrameworkPostureSummaries")
 }
 
 func TestRulePostures_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 	_, _, err := compliance.RulePostures(t.Context(), c, compliance.PosturesParams{Limit: 10}, nil)
-	wantForbidden(t, err, "query policy rules")
+	wantForbidden(t, err, "QueryRule")
 
 	_, _, err = compliance.RulePostures(t.Context(), c, compliance.PosturesParams{IDs: []string{"x"}}, nil)
-	wantForbidden(t, err, "get compliance rule posture summaries")
+	wantForbidden(t, err, "CloudComplianceRulePostureSummaries")
 }
 
 func TestListControls_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 	_, _, err := compliance.ListControls(t.Context(), c, compliance.ListControlsParams{Limit: 10}, nil)
-	wantForbidden(t, err, "query compliance controls")
+	wantForbidden(t, err, "QueryComplianceControls")
 }
 
 func TestGetControls(t *testing.T) {
@@ -314,7 +314,7 @@ func TestGetControls_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 	_, err := compliance.GetControls(t.Context(), c, []string{"a"})
-	wantForbidden(t, err, "get compliance controls")
+	wantForbidden(t, err, "GetComplianceControls")
 }
 
 func TestCreateControl(t *testing.T) {
@@ -349,7 +349,7 @@ func TestCreateControl_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 	_, err := compliance.CreateControl(t.Context(), c, compliance.CreateControlParams{Name: "x"})
-	wantForbidden(t, err, "create compliance control")
+	wantForbidden(t, err, "CreateComplianceControl")
 }
 
 func TestDeleteControls(t *testing.T) {
@@ -374,5 +374,5 @@ func TestDeleteControls(t *testing.T) {
 func TestDeleteControls_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
-	wantForbidden(t, compliance.DeleteControls(t.Context(), c, []string{"a"}), "delete compliance controls")
+	wantForbidden(t, compliance.DeleteControls(t.Context(), c, []string{"a"}), "DeleteComplianceControl")
 }

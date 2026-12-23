@@ -63,14 +63,7 @@ type ListParams struct {
 //
 // The endpoint has no known depth window: live, it accepts any offset.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.AssetgroupmanagerV1CloudGroup, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxPage), MaxPage: MaxPage, OnPage: onPage}
 	return falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.AssetgroupmanagerV1CloudGroup, int64, error) {
 		q := cloud_security.NewListCloudGroupsExternalParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)

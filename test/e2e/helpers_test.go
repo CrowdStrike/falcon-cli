@@ -250,9 +250,10 @@ func redact(s string) string {
 }
 
 // unavailable are the messages the CLI prints when the API client lacks a
-// scope or the tenant lacks a feature. Tenants differ in both, and neither
-// is a fault in the CLI.
-var unavailable = []string{"access denied (HTTP 403)", "feature not available (HTTP 404)"}
+// scope or the tenant may lack a feature. Tenants differ in both, and
+// neither is a fault in the CLI. The second is only in the 404 text of
+// cloud-compliance frameworks and rules, so other 404s still fail.
+var unavailable = []string{"access denied (HTTP 403)", "or check that the tenant has the Cloud Security compliance posture feature"}
 
 // skipIfUnavailable skips the spec when res failed because the tenant or
 // the API client can't use the API. With FALCON_E2E_STRICT=1 it fails the
