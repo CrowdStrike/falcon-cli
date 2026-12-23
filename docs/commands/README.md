@@ -29,6 +29,7 @@ Each page below is also in the terminal: `falcon <command> --help`.
 | Command | Description |
 |---------|-------------|
 | [`falcon alerts`](alerts.md) | Work with alerts from every Falcon product |
+| [`falcon flight-control`](flight-control.md) | List and describe Flight Control (MSSP) child CIDs |
 | [`falcon hosts`](hosts.md) | Query and contain Falcon sensor hosts |
 | [`falcon maintenance-token`](maintenance-token.md) | Reveal sensor maintenance (uninstall) tokens |
 | [`falcon rtr`](rtr.md) | Run Real Time Response commands on hosts |
@@ -58,7 +59,7 @@ Every command takes these flags.
 | `-r, --cloud` | string | `autodiscover` | The Falcon API Cloud Region |
 | `--config` | string |  | config file (default is $HOME/.falcon/config.yaml) |
 | `--gcp-project-id` | string |  | GCP project whose Secret Manager holds the settings |
-| `-m, --member-cid` | string |  | The Falcon API member CID |
+| `-m, --member-cid` | string |  | Flight Control (MSSP) child CID to act on |
 | `--oci-compartment-id` | string |  | OCID of the compartment of --oci-vault-name |
 | `--oci-vault-name` | string |  | OCI Vault that holds the settings |
 | `-p, --profile` | string |  | Use a specific profile from your config file |

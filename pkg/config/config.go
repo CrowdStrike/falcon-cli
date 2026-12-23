@@ -44,7 +44,8 @@ type Config struct {
 	ClientID string `yaml:"client_id"`
 	// The Falcon API client secret.
 	ClientSecret string `yaml:"client_secret"`
-	// The Falcon API base URL.
+	// The Flight Control (MSSP) child CID to act on. When set, the parent
+	// API client's token is scoped to this child CID.
 	MemberCID string `yaml:"member_cid,omitempty"`
 	// The Falcon API cloud region.
 	Cloud string `yaml:"cloud,omitempty"`
@@ -213,7 +214,7 @@ func (c Config) APIConfig(_ string) *falcon.ApiConfig {
 	cfg := &falcon.ApiConfig{
 		ClientId:          c.ClientID,
 		ClientSecret:      c.ClientSecret,
-		MemberCID:         c.MemberCID,
+		MemberCID:         NormalizeCID(c.MemberCID),
 		Cloud:             falcon.Cloud(c.Cloud),
 		Context:           context.Background(),
 		UserAgentOverride: fmt.Sprintf("falcon-cli/%s", version.Version),

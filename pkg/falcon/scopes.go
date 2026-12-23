@@ -46,6 +46,7 @@ const (
 	ScopeCSPMRegistrationRead      Scope = "CSPM registration: Read"                         // cspm-registration:read
 	ScopeContainerImageRead        Scope = "Falcon Container Image: Read"                    // falcon-container-image:read
 	ScopeContainerImageWrite       Scope = "Falcon Container Image: Write"                   // falcon-container-image:write
+	ScopeFlightControlRead         Scope = "Flight Control: Read"                            // mssp:read
 	ScopeHostsRead                 Scope = "Hosts: Read"                                     // devices:read
 	ScopeHostsWrite                Scope = "Hosts: Write"                                    // devices:write
 	ScopeIaCRead                   Scope = "Infrastructure as Code (IaC): Read"              // iac:read

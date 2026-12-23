@@ -81,6 +81,7 @@ var readOnly = []listCommand{
 	{label: "rtr", args: []string{"rtr", "audit", "list"}, limit: "2"},
 	{label: "rtr", args: []string{"rtr", "scripts", "list"}},
 	{label: "rtr", args: []string{"rtr", "put-files", "list"}},
+	{label: "flight-control", args: []string{"flight-control", "list"}},
 }
 
 var _ = Describe("read-only commands", func() {
