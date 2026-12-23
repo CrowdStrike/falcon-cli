@@ -140,8 +140,6 @@ func TestValidationSkipsAPI(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{name: "list limit above maximum", args: []string{"list", "--limit", "501"}, wantErr: "between 1 and 500"},
-		{name: "list limit zero", args: []string{"list", "--limit", "0"}, wantErr: "between 1 and 500"},
 		{name: "get without a user", args: []string{"get"}, wantErr: "requires at least 1 arg"},
 		{name: "create without names", args: []string{"create", "--email", "c@example.com"}, wantErr: "required flag(s)"},
 		{name: "create with a bad email", args: []string{"create", "--email", "carol", "--first-name", "C", "--last-name", "C"}, wantErr: "not an email address"},

@@ -215,14 +215,14 @@ func TestList(t *testing.T) {
 		dir.ServeHTTP(w, r)
 	}))
 
-	got, err := List(t.Context(), c, ListParams{Filter: "last_name:'Doe'", Sort: "uid|desc", Limit: 10, Offset: 5})
+	got, _, err := List(t.Context(), c, ListParams{Filter: "last_name:'Doe'", Sort: "uid|desc", Limit: 10}, nil)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}
 	if !slices.Equal(uuidsOf(got), []string{alice.UUID, bob.UUID}) {
 		t.Errorf("List() = %v, want alice, bob", uuidsOf(got))
 	}
-	for _, want := range []string{"limit=10", "offset=5", "sort=uid%7Cdesc", "filter=last_name"} {
+	for _, want := range []string{"limit=10", "offset=0", "sort=uid%7Cdesc", "filter=last_name"} {
 		if !strings.Contains(gotQuery, want) {
 			t.Errorf("query %q missing %q", gotQuery, want)
 		}
@@ -238,7 +238,7 @@ func TestList_EmptySkipsRetrieve(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []string{}})
 	}))
 
-	got, err := List(t.Context(), c, ListParams{Limit: 10})
+	got, _, err := List(t.Context(), c, ListParams{Limit: 10}, nil)
 	if err != nil {
 		t.Fatalf("List() error = %v", err)
 	}

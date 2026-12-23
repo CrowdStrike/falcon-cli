@@ -156,6 +156,8 @@ List users in the Falcon customer account.
 
 Supported --filter fields: first_name, last_name, name, uid (login email), uuid, status, cid, factors, has_temporary_roles.
 
+--limit is the number of users to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself and stops as soon as it has enough, so there is no offset to pass between calls. When more users match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many. A walk of more than 10,000 users prints a warning on stderr and goes on; press Ctrl-C to stop it.
+
 ```
 falcon users list [flags]
 ```
@@ -175,20 +177,23 @@ falcon users list --filter "last_name:'Doe'"
 
 # Sort by login email, descending
 falcon users list --sort "uid|desc"
+
+# Every active user, as JSON lines
+falcon users list --filter "status:'active'" --all --output jsonl
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--limit` | int64 | `100` | Maximum number of results to return |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
-| `--offset` | int64 |  | Starting offset for results |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "uid\|asc") |
 | `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
