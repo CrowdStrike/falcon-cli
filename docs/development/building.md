@@ -136,9 +136,9 @@ The API function writes only a function that fetches one page. The walk is
 `falcon.WalkOffset` or `falcon.WalkToken` in `pkg/falcon/pager.go`, and it
 owns the rules: each request asks only for the results it still needs, and the
 walk stops at `--limit`, on the last page or on an empty page. Set
-`WalkRequest.Want` to `falcon.Want(limit, all, MaxPage)` (0 with `--all`) and
-`MaxPage` to the largest page the endpoint accepts. Call `falcon.HandleAPIError` inside the fetch
-function, so that the walk returns the error for the user unchanged.
+`WalkRequest.Want` to `falcon.Want(limit, all, MaxPage)` and `MaxPage` to the
+largest page the endpoint accepts. Call `falcon.HandleAPIError` inside the
+fetch function, so that the walk returns the error for the user unchanged.
 `alerts.List` and `hosts.List` are the examples.
 
 In the command, pass `cmdutil.NewWalk(...).Page` as `WalkRequest.OnPage`. It

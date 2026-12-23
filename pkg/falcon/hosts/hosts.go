@@ -84,7 +84,6 @@ type ListResult struct {
 // fetched so far and the total; an error from it stops the walk and List
 // returns it unchanged.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) (ListResult, error) {
-
 	devices, total, err := falcon.WalkToken(ctx, falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxListLimit), MaxPage: MaxListLimit, OnPage: onPage}, combinedPage(c, p.Filter, p.Sort, p.Fields))
 	if err != nil {
 		return ListResult{}, err

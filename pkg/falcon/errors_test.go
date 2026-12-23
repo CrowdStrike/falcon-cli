@@ -170,16 +170,17 @@ func TestHandleAPIError_KeepsChainForPlainErrors(t *testing.T) {
 }
 
 // indirectOperations names the HandleAPIError calls whose operation is not a
-// string literal at the call, by file and argument, with the literals the
-// argument takes. A new indirect call fails the test until it is added here.
+// string literal at the call, by file, enclosing function and argument, with
+// the literals the argument takes. A new indirect call fails the test until
+// it is added here.
 var indirectOperations = map[string][]string{
-	// rtr.InitBatch: const op = "BatchInitSessions".
-	"rtr/rtr.go op#1": {"BatchInitSessions"},
-	// rtr.Execute: op := p.Level.Operation(); rtr's TestLevel checks the names.
-	"rtr/rtr.go op#2": {"BatchCmd", "BatchActiveResponderCmd", "BatchAdminCmd"},
-	// compliance.postures: frameworkOps and ruleOps.
-	"compliance/compliance.go ops.query":     {"QueryComplianceFrameworks", "QueryRule"},
-	"compliance/compliance.go ops.summaries": {"CloudComplianceFrameworkPostureSummaries", "CloudComplianceRulePostureSummaries"},
+	// const op = "BatchInitSessions".
+	"rtr/rtr.go InitBatch op": {"BatchInitSessions"},
+	// op := p.Level.Operation(); rtr's TestLevel checks the names.
+	"rtr/rtr.go Execute op": {"BatchCmd", "BatchActiveResponderCmd", "BatchAdminCmd"},
+	// frameworkOps and ruleOps.
+	"compliance/compliance.go postures ops.query":     {"QueryComplianceFrameworks", "QueryRule"},
+	"compliance/compliance.go postures ops.summaries": {"CloudComplianceFrameworkPostureSummaries", "CloudComplianceRulePostureSummaries"},
 }
 
 // handleAPIErrorOperations returns the operation of every HandleAPIError call
@@ -189,7 +190,6 @@ var indirectOperations = map[string][]string{
 func handleAPIErrorOperations(t *testing.T) map[string][]string {
 	t.Helper()
 	ops := map[string][]string{} // operation -> call sites
-	seen := map[string]int{}     // file + argument -> count, for op#N
 	for _, dir := range []string{".", "../cmd", "../cmdutil"} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -201,35 +201,37 @@ func handleAPIErrorOperations(t *testing.T) map[string][]string {
 				return err
 			}
 			rel := filepath.ToSlash(path)
-			ast.Inspect(file, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok || len(call.Args) != 2 || !isHandleAPIError(call.Fun) {
+			for _, decl := range file.Decls {
+				fn := "" // the enclosing function; "" outside one
+				if f, ok := decl.(*ast.FuncDecl); ok {
+					fn = f.Name.Name
+				}
+				ast.Inspect(decl, func(n ast.Node) bool {
+					call, ok := n.(*ast.CallExpr)
+					if !ok || len(call.Args) != 2 || !isHandleAPIError(call.Fun) {
+						return true
+					}
+					where := fmt.Sprintf("%s:%d", rel, fset.Position(call.Pos()).Line)
+					if lit, ok := call.Args[1].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						op, _ := strconv.Unquote(lit.Value)
+						ops[op] = append(ops[op], where)
+						return true
+					}
+					if rel == "errors.go" {
+						return true // HandleAPIError itself and its helpers
+					}
+					arg := types.ExprString(call.Args[1])
+					key := strings.Join([]string{strings.TrimPrefix(rel, "./"), fn, arg}, " ")
+					names, ok := indirectOperations[key]
+					if !ok {
+						t.Errorf("%s passes %s to HandleAPIError in %s; pass a gofalcon operation name, or list %q in indirectOperations", where, arg, fn, key)
+					}
+					for _, op := range names {
+						ops[op] = append(ops[op], where)
+					}
 					return true
-				}
-				where := fmt.Sprintf("%s:%d", rel, fset.Position(call.Pos()).Line)
-				if lit, ok := call.Args[1].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-					op, _ := strconv.Unquote(lit.Value)
-					ops[op] = append(ops[op], where)
-					return true
-				}
-				if rel == "errors.go" {
-					return true // HandleAPIError itself and its helpers
-				}
-				arg := types.ExprString(call.Args[1])
-				key := strings.TrimPrefix(rel, "./") + " " + arg
-				seen[key]++
-				if arg == "op" {
-					key = fmt.Sprintf("%s#%d", key, seen[key])
-				}
-				names, ok := indirectOperations[key]
-				if !ok {
-					t.Errorf("%s passes %s to HandleAPIError; pass a gofalcon operation name, or list it in indirectOperations", where, arg)
-				}
-				for _, op := range names {
-					ops[op] = append(ops[op], where)
-				}
-				return true
-			})
+				})
+			}
 			return nil
 		})
 		if err != nil {

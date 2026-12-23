@@ -89,8 +89,10 @@ var scopeRequirements = map[string]Scope{
 	"CloudSecurityRegistrationOciGetAccount":    ScopeOCIRegistrationRead,
 	"CloudSecurityRegistrationOciCreateAccount": ScopeOCIRegistrationWrite,
 	"CloudSecurityRegistrationOciDeleteAccount": ScopeOCIRegistrationWrite,
-	// Image assessment policies (CreatePolicies and UpdatePolicies are also
-	// FileVantage method names, with fim:write; these are the container ones)
+	// Image assessment policies. The table is keyed by method name only:
+	// CreatePolicies and UpdatePolicies are also FileVantage methods
+	// (fim:write), and CombinedDetections above is also a network-scan
+	// method (network-scan:read). These are the container and IaC ones.
 	"ReadPolicies":   ScopeContainerImageRead,
 	"CreatePolicies": ScopeContainerImageWrite,
 	"UpdatePolicies": ScopeContainerImageWrite,
