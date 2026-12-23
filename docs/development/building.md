@@ -165,8 +165,9 @@ depth window, and where the next token and the total come back. Some differ
 from the spec. For example, the container detections endpoint reports the
 size of the page as its total, so its fetch function returns 0 (no total).
 
-`falcon.PageOffset` and `falcon.PageToken` serve the commands that still take
-`--offset`. Don't use them for a new command.
+No list command takes `--offset` now. `falcon.PageOffset` and
+`falcon.PageToken` have no callers left in the list commands; don't use them
+for a new command.
 
 ## Documentation
 

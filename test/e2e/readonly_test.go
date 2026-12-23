@@ -21,6 +21,7 @@
 package e2e_test
 
 import (
+	"slices"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -124,6 +125,8 @@ var pagedForYou = []listCommand{
 	{label: "cloud-compliance", args: []string{"cloud-compliance", "controls", "list"}},
 	{label: "cloud-registration", args: []string{"cloud-registration", "aws", "list"}},
 	{label: "cloud-groups", args: []string{"cloud-groups", "list"}},
+	{label: "users", args: []string{"users", "list"}},
+	{label: "rtr", args: []string{"rtr", "sessions", "list"}},
 }
 
 var _ = Describe("commands that page for you", func() {
@@ -185,8 +188,37 @@ var _ = Describe("users", Label("users"), func() {
 		Expect(str(got[0], "uuid")).To(Equal(uuid))
 	})
 
+	// The users query returns at most 500 IDs a page, so --limit 501 takes
+	// two pages and --all every user, each one once.
+	It("pages past one API page, and --all returns every user once", Label("pagination"), func(ctx SpecContext) {
+		all := field(falcon("users", "list", "--all", "--output", "json").records(ctx), "uuid")
+		needData(len(all), 501, "users")
+		sorted := slices.Sorted(slices.Values(all))
+		Expect(slices.Compact(sorted)).To(HaveLen(len(all)), "--all lists each user once")
+		Expect(falcon("users", "list", "--limit", "501").records(ctx)).To(HaveLen(501))
+	})
+
 	It("reports an unknown email as one error line", func(ctx SpecContext) {
 		falcon("users", "get", "nobody-"+e2ePrefix+"@example.com").fails(ctx, "user not found")
+	})
+})
+
+var _ = Describe("cloud-groups values", Label("cloud-groups"), func() {
+	// The values come from every group, not only the first page of 100.
+	It("lists every owner that cloud-groups list --all has", func(ctx SpecContext) {
+		groups := falcon("cloud-groups", "list", "--all", "--output", "json").records(ctx)
+		needData(len(groups), 101, "cloud groups")
+		want := map[string]bool{}
+		for _, g := range groups {
+			if owners, _ := g["owners"].([]any); len(owners) > 0 {
+				if o, _ := owners[0].(string); o != "" {
+					want[o] = true
+				}
+			}
+		}
+		// Stdout is a header, one value a line, then a usage line.
+		res := falcon("cloud-groups", "values", "--field", "owner").ok(ctx)
+		Expect(lines(res.Stdout)).To(HaveLen(len(want) + 2))
 	})
 })
 
