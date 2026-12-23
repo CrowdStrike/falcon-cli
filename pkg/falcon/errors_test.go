@@ -224,3 +224,20 @@ func TestScopeRequirementsKeysAreUsed(t *testing.T) {
 		}
 	}
 }
+
+// TestHandleAPIError_PostureNotFound checks that a 404 from cloud-compliance
+// frameworks or rules names both causes: unknown IDs, which is what the API
+// answers live, or a tenant without the posture feature. Other operations
+// keep the short text.
+func TestHandleAPIError_PostureNotFound(t *testing.T) {
+	t.Parallel()
+	for op, want := range map[string]string{
+		"get compliance rule posture summaries": "get compliance rule posture summaries: " + PostureNotFound,
+		"query policy rules":                    "query policy rules: " + PostureNotFound,
+		"get compliance controls":               "get compliance controls: resource not found (HTTP 404)",
+	} {
+		if got := HandleAPIError(runtime.NewAPIError("op", nil, 404), op).Error(); got != want {
+			t.Errorf("HandleAPIError(404, %q) = %q, want %q", op, got, want)
+		}
+	}
+}

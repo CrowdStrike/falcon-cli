@@ -117,19 +117,19 @@ var cwppOperations = map[string]bool{
 	"ReadCombinedVulnerabilities": true,
 }
 
-// featureRequirements maps operations to features that must be tenant-provisioned.
-// Keys are the human-readable operation strings passed to HandleAPIError.
-var featureRequirements = map[string]string{
-	// Compliance posture — both the ID-discovery query and the posture summary fetch
-	// return 404 when the Compliance posture feature is not provisioned.
-	"query compliance frameworks":                "CSPM Compliance posture feature (contact your Falcon admin to enable)",
-	"get compliance framework posture summaries": "CSPM Compliance posture feature (contact your Falcon admin to enable)",
-	"query compliance controls":                  "CSPM Compliance posture feature (contact your Falcon admin to enable)",
-	"get compliance rule posture summaries":      "CSPM Compliance posture feature (contact your Falcon admin to enable)",
-	// Legacy gofalcon operation-name keys kept for backward compatibility.
-	"CloudComplianceFrameworkPostureSummaries": "CSPM Compliance posture feature (contact your Falcon admin to enable)",
-	"CloudComplianceRulePostureSummaries":      "CSPM Compliance posture feature (contact your Falcon admin to enable)",
+// postureOperations are the operations of cloud-compliance frameworks and
+// rules. Their 404 may mean unknown IDs (seen live) or, maybe, a tenant
+// without the compliance posture feature (not seen: no such tenant was at
+// hand), so the error names both.
+var postureOperations = map[string]bool{
+	"query compliance frameworks":                true,
+	"get compliance framework posture summaries": true,
+	"query policy rules":                         true,
+	"get compliance rule posture summaries":      true,
 }
+
+// PostureNotFound is the text of a 404 from a postureOperations operation.
+const PostureNotFound = "resource not found (HTTP 404). Check the IDs, or check that the tenant has the Cloud Security compliance posture feature"
 
 // filterHints provides known filter field names for APIs whose 400 responses
 // do not include a machine-readable field list. Keyed by the operation string
@@ -229,8 +229,8 @@ func HandleAPIError(err error, operation string) error {
 			operation)
 
 	case code == 404:
-		if feature, ok := featureRequirements[operation]; ok {
-			return fmt.Errorf("%s: feature not available (HTTP 404)\n  Requires: %s", operation, feature)
+		if postureOperations[operation] {
+			return fmt.Errorf("%s: %s", operation, PostureNotFound)
 		}
 		return fmt.Errorf("%s: resource not found (HTTP 404)", operation)
 
