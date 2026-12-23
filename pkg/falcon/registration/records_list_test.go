@@ -66,6 +66,16 @@ var recordsProviders = []recordsProvider{
 			return len(got), got[0].ProjectID, got[len(got)-1].ProjectID, total, nil
 		},
 	},
+	{
+		name: "oci", path: "/cloud-security-registration-oci/combined/accounts/v1", idField: "registration_id", maxPage: registration.MaxOCIPage,
+		list: func(ctx context.Context, c *client.CrowdStrikeAPISpecification, limit int64, all bool) (int, string, string, int64, error) {
+			got, total, err := registration.ListOCITenancies(ctx, c, registration.ListParams{Limit: limit, All: all}, nil)
+			if err != nil || len(got) == 0 {
+				return len(got), "", "", total, err
+			}
+			return len(got), *got[0].RegistrationID, *got[len(got)-1].RegistrationID, total, nil
+		},
+	},
 }
 
 // records serves total records of a provider by offset and limit, with the

@@ -29,19 +29,33 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// ListOCITenancies returns the registered OCI tenancies. It returns a nil
-// slice when the API sends no tenancies payload, such as on a no-content or
-// multi-status response.
-func ListOCITenancies(ctx context.Context, c *client.CrowdStrikeAPISpecification) ([]*models.DomainOCITenancyV1, error) {
-	params := cloud_oci_registration.NewCloudSecurityRegistrationOciGetAccountParams().WithContext(ctx)
-	resp, _, _, err := c.CloudOciRegistration.CloudSecurityRegistrationOciGetAccount(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "list OCI registrations")
-	}
-	if resp == nil || resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+// MaxOCIPage is the largest page the OCI accounts endpoint returns. The spec
+// says 10,000, but live a limit above 1,000 is rejected with HTTP 400.
+const MaxOCIPage = int64(1000)
+
+// ListOCITenancies returns the registered OCI tenancies selected by p, in API
+// order, and the number of tenancies. onPage, when not nil, is called after
+// every page with the tenancies fetched so far and the total; an error from
+// it stops the walk and ListOCITenancies returns it unchanged. On success the
+// result is never nil, also when the API answers with no content, as it does
+// when no tenancy is registered.
+//
+// The endpoint pages by offset; its next_token is not supported. It has no
+// known depth window.
+func ListOCITenancies(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.DomainOCITenancyV1, int64, error) {
+	return walkRecords(ctx, p, MaxOCIPage, onPage, func(ctx context.Context, offset, limit int64) ([]*models.DomainOCITenancyV1, int64, error) {
+		params := cloud_oci_registration.NewCloudSecurityRegistrationOciGetAccountParams().WithContext(ctx)
+		params.Limit = &limit
+		params.Offset = &offset
+		resp, _, _, err := c.CloudOciRegistration.CloudSecurityRegistrationOciGetAccount(params)
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "list OCI registrations")
+		}
+		if resp == nil || resp.Payload == nil {
+			return nil, 0, nil
+		}
+		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+	})
 }
 
 // OCICreateParams describes the OCI tenancy CreateOCITenancy registers.

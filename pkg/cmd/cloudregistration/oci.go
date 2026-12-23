@@ -21,9 +21,11 @@
 package cloudregistration
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
@@ -80,35 +82,75 @@ var ociAccountTableDef = &output.TableDefinition{
 	},
 }
 
+// ociListOptions are the flags of oci list.
+type ociListOptions struct {
+	Paging cmdutil.ListPaging
+	Output string
+	Table  cmdutil.TableFormattingOptions
+}
+
 func newCmdOCIList(f *factory.Factory) *cobra.Command {
-	var out string
+	opts := &ociListOptions{}
 
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List registered OCI tenancies",
 		Annotations: cmdutil.Annotations(falcon.ScopeOCIRegistrationRead),
-		Long:        templates.LongDesc(`List all OCI tenancies registered with Falcon Cloud Security.`),
+		Long: templates.LongDesc(`
+			List the OCI tenancies registered with Falcon Cloud Security.
+
+			--limit is the number of tenancies to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			one. The CLI fetches the pages itself. When more tenancies are
+			registered and stdout is a terminal or AI_AGENT is set, a note on
+			stderr says how many.`),
+		Example: templates.Examples(`
+            # The first tenancies (30 by default; set page_size in the config to change it)
+            falcon cloud-registration oci list
+
+            # Every registered tenancy, as JSON
+            falcon cloud-registration oci list --all --output json
+        `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			tenancies, err := registration.ListOCITenancies(cmd.Context(), client)
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(out), ociAccountTableDef)
-			if tenancies == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, tenancies)
+			return runOCIList(cmd, f, opts)
 		},
 	}
 
-	cmdutil.AddOutputFlag(cmd, &out)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	return cmd
+}
+
+func runOCIList(cmd *cobra.Command, f *factory.Factory, opts *ociListOptions) error {
+	client, err := f.FalconClient()
+	if err != nil {
+		return err
+	}
+	ios := f.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, registration.MaxOCIPage, "tenancies")
+	resources, total, err := registration.ListOCITenancies(cmd.Context(), client, registration.ListParams{
+		Limit: opts.Paging.Limit,
+		All:   opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
+		return err
+	}
+
+	if err := output.NewPrinter(output.Format(opts.Output), ociAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, resources); err != nil {
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(resources), total, 0, "tenancies")
+	}
+	return nil
 }
 
 func newCmdOCICreate(f *factory.Factory) *cobra.Command {
