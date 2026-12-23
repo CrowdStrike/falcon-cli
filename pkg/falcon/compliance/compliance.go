@@ -32,95 +32,139 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// FrameworkPosturesParams selects the framework posture summaries
-// FrameworkPostures returns.
-type FrameworkPosturesParams struct {
-	// Filter is an FQL expression applied to both framework discovery and the
-	// posture summaries.
+const (
+	// MaxIDsPage is the largest page the framework and policy rule queries
+	// return. Live, both reject a larger limit with HTTP 400.
+	MaxIDsPage = int64(500)
+	// MaxFrameworkIDs is the most IDs the framework posture summaries
+	// endpoint takes in one request. Live, 21 gives HTTP 400.
+	MaxFrameworkIDs = 20
+	// MaxRuleIDs is the most IDs the rule posture summaries endpoint takes
+	// in one request. Live, 351 gives HTTP 400.
+	MaxRuleIDs = 350
+)
+
+// PosturesParams selects the posture summaries FrameworkPostures and
+// RulePostures return.
+type PosturesParams struct {
+	// Filter is an FQL expression for the ID query: framework fields
+	// (compliance_framework_*) or policy rule fields (rule_*). The posture
+	// summaries get no filter.
 	Filter string
-	// IDs are the frameworks to summarize. When empty, the available
-	// framework IDs are discovered first.
-	IDs []string
-}
-
-// FrameworkPostures returns the compliance posture summaries of the
-// frameworks selected by p. It returns an empty, non-nil slice when no
-// framework matches or the API returns no payload.
-func FrameworkPostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p FrameworkPosturesParams) ([]*models.ComplianceFrameworkSummary, error) {
-	ids := p.IDs
-	if len(ids) == 0 {
-		qp := cloud_policies.NewQueryComplianceFrameworksParams().WithContext(ctx)
-		qp.Filter = falcon.StringPtr(p.Filter)
-		qr, err := c.CloudPolicies.QueryComplianceFrameworks(qp)
-		if err != nil {
-			return nil, falcon.HandleAPIError(err, "query compliance frameworks")
-		}
-		if qr.Payload != nil {
-			ids = qr.Payload.Resources
-		}
-	}
-	if len(ids) == 0 {
-		return []*models.ComplianceFrameworkSummary{}, nil
-	}
-
-	params := cloud_security_compliance.NewCloudComplianceFrameworkPostureSummariesParams().WithContext(ctx)
-	params.Filter = falcon.StringPtr(p.Filter)
-	params.Ids = ids
-	res, err := c.CloudSecurityCompliance.CloudComplianceFrameworkPostureSummaries(params, repeatedIDs(ids))
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get compliance framework posture summaries")
-	}
-	if res.Payload == nil {
-		return []*models.ComplianceFrameworkSummary{}, nil
-	}
-	return res.Payload.Resources, nil
-}
-
-// RulePosturesParams selects the rule posture summaries RulePostures returns.
-type RulePosturesParams struct {
-	// Filter is an FQL expression applied to both rule discovery and the
-	// posture summaries.
-	Filter string
-	// Limit is the maximum number of rule IDs to discover when IDs is empty.
+	// Limit is the number of summaries to return. The walk fetches as many
+	// pages of IDs as that takes. Values below 1 mean one full page. All
+	// overrides it.
 	Limit int64
-	// IDs are the rules to summarize. When empty, up to Limit rule IDs are
-	// discovered first.
+	// All returns every match.
+	All bool
+	// IDs, when set, are the frameworks or rules to summarize. Then there is
+	// no ID query, and Filter, Limit and All are not used.
 	IDs []string
 }
 
-// RulePostures returns the compliance posture summaries of the rules
-// selected by p. It returns an empty, non-nil slice when no rule matches or
-// the API returns no payload.
-func RulePostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p RulePosturesParams) ([]*models.ComplianceRulePostureSummary, error) {
-	ids := p.IDs
-	if len(ids) == 0 {
-		// The posture endpoint takes policy rule IDs. Compliance control IDs
-		// are a different set, and it answers them with HTTP 404.
-		qp := cloud_policies.NewQueryRuleParams().WithContext(ctx)
-		qp.Filter = falcon.StringPtr(p.Filter)
-		limit := p.Limit
-		qp.Limit = &limit
-		qr, err := c.CloudPolicies.QueryRule(qp)
+// FrameworkPostures returns the posture summaries of the compliance
+// frameworks that p selects, and the number of frameworks that match (0 with
+// p.IDs). It walks the framework IDs, then fetches the summaries in batches
+// of MaxFrameworkIDs. onPage, when not nil, is called after every page of
+// IDs with the IDs fetched so far and the total; an error from it stops the
+// walk and FrameworkPostures returns it unchanged. On success the result is
+// never nil.
+//
+// The query has no known depth window; live, it accepts any offset.
+func FrameworkPostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p PosturesParams, onPage func(fetched, total int64) error) ([]*models.ComplianceFrameworkSummary, int64, error) {
+	query := func(ctx context.Context, offset, limit int64) (*models.CommonQueryResponse, error) {
+		q := cloud_policies.NewQueryComplianceFrameworksParams().WithContext(ctx).WithLimit(&limit).WithOffset(&offset).WithFilter(falcon.StringPtr(p.Filter))
+		resp, err := c.CloudPolicies.QueryComplianceFrameworks(q)
 		if err != nil {
-			return nil, falcon.HandleAPIError(err, "query policy rules")
+			return nil, err
 		}
-		if qr.Payload != nil {
-			ids = qr.Payload.Resources
+		return resp.Payload, nil
+	}
+	summaries := func(ctx context.Context, ids []string) ([]*models.ComplianceFrameworkSummary, error) {
+		q := cloud_security_compliance.NewCloudComplianceFrameworkPostureSummariesParams().WithContext(ctx).WithIds(ids)
+		resp, err := c.CloudSecurityCompliance.CloudComplianceFrameworkPostureSummaries(q, repeatedIDs(ids))
+		if err != nil || resp.Payload == nil {
+			return nil, err
 		}
+		return resp.Payload.Resources, nil
 	}
-	if len(ids) == 0 {
-		return []*models.ComplianceRulePostureSummary{}, nil
-	}
+	return postures(ctx, p, onPage, "frameworks", query, MaxFrameworkIDs, summaries)
+}
 
-	params := cloud_security_compliance.NewCloudComplianceRulePostureSummariesParams().WithContext(ctx)
-	params.Filter = falcon.StringPtr(p.Filter)
-	params.Ids = ids
-	res, err := c.CloudSecurityCompliance.CloudComplianceRulePostureSummaries(params, repeatedIDs(ids))
+// RulePostures returns the posture summaries of the policy rules that p
+// selects, and the number of rules that match (0 with p.IDs). It walks the
+// rule IDs with the policy rules query, then fetches the summaries in
+// batches of MaxRuleIDs. The posture endpoint takes policy rule IDs;
+// compliance control IDs are a different set, and it answers them with HTTP
+// 404. onPage is as for FrameworkPostures. On success the result is never
+// nil.
+//
+// The query has no known depth window; live, it accepts any offset.
+func RulePostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p PosturesParams, onPage func(fetched, total int64) error) ([]*models.ComplianceRulePostureSummary, int64, error) {
+	query := func(ctx context.Context, offset, limit int64) (*models.CommonQueryResponse, error) {
+		q := cloud_policies.NewQueryRuleParams().WithContext(ctx).WithLimit(&limit).WithOffset(&offset).WithFilter(falcon.StringPtr(p.Filter))
+		resp, err := c.CloudPolicies.QueryRule(q)
+		if err != nil {
+			return nil, err
+		}
+		return resp.Payload, nil
+	}
+	summaries := func(ctx context.Context, ids []string) ([]*models.ComplianceRulePostureSummary, error) {
+		q := cloud_security_compliance.NewCloudComplianceRulePostureSummariesParams().WithContext(ctx).WithIds(ids)
+		resp, err := c.CloudSecurityCompliance.CloudComplianceRulePostureSummaries(q, repeatedIDs(ids))
+		if err != nil || resp.Payload == nil {
+			return nil, err
+		}
+		return resp.Payload.Resources, nil
+	}
+	return postures(ctx, p, onPage, "rules", query, MaxRuleIDs, summaries)
+}
+
+// postures walks the IDs that p selects with query, or takes p.IDs, then
+// fetches their summaries in batches of batch IDs. kind, "frameworks" or
+// "rules", names the calls in errors.
+func postures[T any](ctx context.Context, p PosturesParams, onPage func(fetched, total int64) error, kind string,
+	query func(ctx context.Context, offset, limit int64) (*models.CommonQueryResponse, error),
+	batch int, summaries func(ctx context.Context, ids []string) ([]T, error),
+) ([]T, int64, error) {
+	queryOp, summaryOp := "query compliance frameworks", "get compliance framework posture summaries"
+	if kind == "rules" {
+		queryOp, summaryOp = "query policy rules", "get compliance rule posture summaries"
+	}
+	ids, total, err := walkIDs(ctx, p, onPage, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+		resp, err := query(ctx, offset, limit)
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, queryOp)
+		}
+		if resp == nil {
+			return nil, 0, nil
+		}
+		return resp.Resources, falcon.MetaTotal(resp.Meta), nil
+	})
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get compliance rule posture summaries")
+		return nil, 0, err
 	}
-	if res.Payload == nil {
-		return []*models.ComplianceRulePostureSummary{}, nil
+	got, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: batch}, summaries)
+	if err != nil {
+		return nil, 0, falcon.HandleAPIError(err, summaryOp)
 	}
-	return res.Payload.Resources, nil
+	if got == nil {
+		got = []T{}
+	}
+	return got, total, nil
+}
+
+// walkIDs returns p.IDs, or walks query for the IDs that p selects.
+func walkIDs(ctx context.Context, p PosturesParams, onPage func(fetched, total int64) error, query falcon.OffsetPageFunc[string]) ([]string, int64, error) {
+	if len(p.IDs) > 0 {
+		return p.IDs, 0, nil
+	}
+	want := p.Limit
+	if want < 1 {
+		want = MaxIDsPage
+	}
+	if p.All {
+		want = 0
+	}
+	return falcon.WalkOffset(ctx, falcon.WalkRequest{Want: want, MaxPage: MaxIDsPage, OnPage: onPage}, query)
 }

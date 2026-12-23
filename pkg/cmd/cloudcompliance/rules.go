@@ -36,31 +36,30 @@ import (
 var (
 	rulesShortDesc = `Show compliance posture summaries by rule`
 	rulesLongDesc  = templates.LongDesc(`
-        Show compliance posture summaries for individual compliance rules.
+        Show compliance posture summaries for individual policy rules.
 
-        When --ids is omitted, available rule IDs are discovered automatically.`)
+        --limit is the number of rules to return (30 by default; set
+        page_size in the config to change it), and --all returns every
+        match. The CLI fetches the pages itself. When more rules match and
+        stdout is a terminal or AI_AGENT is set, a note on stderr says how
+        many.
+
+        --filter selects the rules. It accepts the policy rule fields
+        (rule_*), such as rule_provider, rule_severity and
+        rule_compliance_framework. It does not accept posture fields such as
+        cloud_provider. --ids returns the given rules, so it can't be used
+        with --filter, --limit or --all.`)
 	rulesExamples = templates.Examples(`
-        # Show posture for all available rules
+        # The first rules (30 by default; set page_size in the config to change it)
         falcon cloud-compliance rules
 
         # Show posture for specific rules
-        falcon cloud-compliance rules --ids 1a2b3c4d --ids 5e6f7g8h
+        falcon cloud-compliance rules --ids <uuid> --ids <uuid>
 
-        # Filter rule summaries with FQL
-        falcon cloud-compliance rules --filter "cloud_provider:'azure'"
+        # Every Azure rule
+        falcon cloud-compliance rules --all --filter "rule_provider:'Azure'"
     `)
 )
-
-type rulesOptions struct {
-	factory *factory.Factory
-
-	filter string
-	limit  int64
-	ids    []string
-	output string
-	Table  cmdutil.TableFormattingOptions
-	Client cmdutil.ClientFilterOptions
-}
 
 var rulesTable = &output.TableDefinition{
 	Headers: []string{"RULE_ID", "TITLE", "PROVIDER", "PASS", "FAIL", "SCORE"},
@@ -81,7 +80,7 @@ var rulesTable = &output.TableDefinition{
 
 // NewCmdRules represents the compliance rules command.
 func NewCmdRules(f *factory.Factory) *cobra.Command {
-	opts := &rulesOptions{factory: f, limit: 100}
+	opts := &posturesOptions{}
 
 	cmd := &cobra.Command{
 		Use:   "rules",
@@ -92,38 +91,25 @@ func NewCmdRules(f *factory.Factory) *cobra.Command {
 		),
 		Long:    rulesLongDesc,
 		Example: rulesExamples,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runRules(cmd.Context(), opts)
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runPostures(cmd.Context(), f, opts, rulesList)
 		},
 	}
 
-	cmdutil.AddFilterFlag(cmd, &opts.filter)
-	cmdutil.AddIDsFlag(cmd, &opts.ids, false)
-	cmd.Flags().Int64Var(&opts.limit, "limit", 100, "Maximum rule IDs to discover when --ids is omitted")
-	cmdutil.AddOutputFlag(cmd, &opts.output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
-
+	addPosturesFlags(cmd, opts)
 	return cmd
 }
 
-func runRules(ctx context.Context, opts *rulesOptions) error {
-	client, err := opts.factory.FalconClient()
-	if err != nil {
-		return err
-	}
-
-	resources, err := compliance.RulePostures(ctx, client, compliance.RulePosturesParams{
-		Filter: opts.filter,
-		Limit:  opts.limit,
-		IDs:    opts.ids,
-	})
-	if err != nil {
-		return err
-	}
-
-	resources = output.FilterAndSort(resources, rulesTable, opts.Client.ToFilterOptions())
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.output), rulesTable, tableOpts)
-	return printer.Print(opts.factory.IOStreams.Out, resources)
+var rulesList = posturesList[*models.ComplianceRulePostureSummary]{
+	noun:    "rules",
+	pageMax: compliance.MaxIDsPage,
+	table:   rulesTable,
+	list: func(ctx context.Context, f *factory.Factory, p compliance.PosturesParams, onPage func(fetched, total int64) error) ([]*models.ComplianceRulePostureSummary, int64, error) {
+		client, err := f.FalconClient()
+		if err != nil {
+			return nil, 0, err
+		}
+		return compliance.RulePostures(ctx, client, p, onPage)
+	},
 }
