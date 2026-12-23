@@ -6,7 +6,7 @@ message.
 | Code | Meaning |
 |------|---------|
 | `0` | Success, including a list with no results |
-| `1` | The command failed: an API or network error, an unreadable config file, or a usage error such as an unknown flag or command, a missing or invalid argument, an invalid `--filter`, or a flag value out of range |
+| `1` | The command failed: an API or network error, an unreadable config file, a write command refused by [read-only mode](write-commands.md#read-only-mode), or a usage error such as an unknown flag or command, a missing or invalid argument, an invalid `--filter`, or a flag value out of range |
 | `2` | Cancelled: Ctrl-C, or no at a confirmation prompt |
 | `4` | Authentication failed: no credentials are configured, the OS keychain has no secret for a section with `credential_store: keychain`, or the API refused the client ID and secret |
 

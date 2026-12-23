@@ -509,3 +509,34 @@ func TestRun_Failures(t *testing.T) {
 		}
 	})
 }
+
+// TestRun_ReadOnlyMode checks which levels read-only mode lets rtr run use:
+// read-only, its default, and any level with --dry-run.
+func TestRun_ReadOnlyMode(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		args        []string
+		wantRefused bool
+	}{
+		{args: nil},
+		{args: []string{"--level", "read-only"}},
+		{args: []string{"--level", "Read-Only"}},
+		{args: []string{"--level", "active-responder"}, wantRefused: true},
+		{args: []string{"--level", "admin"}, wantRefused: true},
+		{args: []string{"--level", "admin", "--dry-run"}},
+		// An invalid level is refused too; without read-only mode, runRun
+		// reports it.
+		{args: []string{"--level", "bogus"}, wantRefused: true},
+	}
+	for _, tt := range tests {
+		env, _ := newRTREnv(t)
+		cmd := NewCmdRun(env.Factory)
+		if err := cmd.ParseFlags(tt.args); err != nil {
+			t.Fatal(err)
+		}
+		err := cmdutil.CheckReadOnly(cmd)
+		if got := errors.Is(err, cmdutil.ErrReadOnly); got != tt.wantRefused {
+			t.Errorf("CheckReadOnly with %v = %v, want refused = %v", tt.args, err, tt.wantRefused)
+		}
+	}
+}

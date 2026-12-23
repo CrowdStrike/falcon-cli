@@ -19,3 +19,28 @@ each one, and they include `create`, `update` and `delete` in every command grou
 falcon cloud-groups delete --ids <id> --dry-run
 falcon cloud-groups delete --ids <id> --yes
 ```
+
+## Read-only mode
+
+Read-only mode refuses every write command before it reads credentials or sends a request, and exits `1`. Turn it on
+with any of:
+
+- `--read-only` on the command line
+- `FALCON_READ_ONLY=true` in the environment
+- `read_only: true` in a profile, or in the `falcon` section so that every profile inherits it
+
+The usual precedence applies, so `--read-only=false` or `FALCON_READ_ONLY=false` turns it off for one command. Read
+commands (`list`, `get`, ...) run as usual. Two kinds of write command still run:
+
+- **`--dry-run`**, which sends no change.
+- **`rtr run --level read-only`**, the default level. `active-responder` and `admin` are refused.
+
+```bash
+export FALCON_READ_ONLY=true
+falcon hosts contain <device-id> --dry-run   # prints the plan
+falcon hosts contain <device-id> --yes       # Error: falcon hosts contain changes tenant state, and read-only mode is on ...
+```
+
+> [!NOTE]
+> Read-only mode is a guardrail against mistakes, not a security boundary: anyone who runs the CLI can turn it off. To
+> make sure a client can't change anything, give its API client only Read scopes.

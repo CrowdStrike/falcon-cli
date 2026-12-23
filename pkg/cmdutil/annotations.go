@@ -34,6 +34,12 @@ const (
 	// --dry-run. AddWriteFlags sets it.
 	AnnotationWrite = "falcon-cli/write"
 
+	// AnnotationReadOnlyIf names a flag value, as "<flag>=<value>", with
+	// which a write command only reads, such as "level=read-only" on rtr
+	// run. Read-only mode lets the command run when the flag has that value,
+	// ignoring case. Set it with ReadOnlyIf.
+	AnnotationReadOnlyIf = "falcon-cli/read-only-if"
+
 	// AnnotationScopes holds the API scopes a command needs, one per line,
 	// as the Falcon console names them, such as "Hosts: Read". A scope that
 	// only some flags need says which, such as "Hosts: Read (with --filter)".

@@ -303,6 +303,16 @@ func TestConventions(t *testing.T) {
 			if slices.Contains(writeVerbs, c.Name()) && !isWrite {
 				t.Errorf("%q changes tenant state but has no --yes/--dry-run; use cmdutil.AddWriteFlags", c.Name())
 			}
+			// A read-only exemption names a flag of a write command.
+			if spec, ok := c.Annotations[cmdutil.AnnotationReadOnlyIf]; ok {
+				flag, _, _ := strings.Cut(spec, "=")
+				if !isWrite {
+					t.Errorf("%s is set on a command that is not a write command", cmdutil.AnnotationReadOnlyIf)
+				}
+				if c.LocalFlags().Lookup(flag) == nil {
+					t.Errorf("%s names --%s, which the command doesn't have", cmdutil.AnnotationReadOnlyIf, flag)
+				}
+			}
 			if !isWrite {
 				return
 			}
