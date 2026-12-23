@@ -38,28 +38,31 @@ var (
 	frameworksLongDesc  = templates.LongDesc(`
         Show compliance posture summaries grouped by compliance framework.
 
-        When --ids is omitted, available framework IDs are discovered automatically.`)
+        --limit is the number of frameworks to return (30 by default; set
+        page_size in the config to change it), and --all returns every
+        match. The CLI fetches the pages itself. When more frameworks match
+        and stdout is a terminal or AI_AGENT is set, a note on stderr says
+        how many.
+
+        --filter selects the frameworks. It accepts the framework fields
+        compliance_framework_name, compliance_framework_version and
+        compliance_framework_authority. It does not accept posture fields
+        such as cloud_provider. --ids returns the given frameworks, so it
+        can't be used with --filter, --limit or --all.`)
 	frameworksExamples = templates.Examples(`
-        # Show posture for all available frameworks
+        # The first frameworks (30 by default; set page_size in the config to change it)
         falcon cloud-compliance frameworks
 
-        # Show posture for specific frameworks
-        falcon cloud-compliance frameworks --ids cis-aws --ids nist-800-53
+        # Every framework
+        falcon cloud-compliance frameworks --all
 
-        # Filter by cloud provider
-        falcon cloud-compliance frameworks --filter "cloud_provider:'aws'"
+        # Show posture for specific frameworks
+        falcon cloud-compliance frameworks --ids <uuid> --ids <uuid>
+
+        # Every CIS framework
+        falcon cloud-compliance frameworks --all --filter "compliance_framework_authority:'CIS'"
     `)
 )
-
-type frameworksOptions struct {
-	factory *factory.Factory
-
-	filter string
-	ids    []string
-	output string
-	Table  cmdutil.TableFormattingOptions
-	Client cmdutil.ClientFilterOptions
-}
 
 var frameworksTable = &output.TableDefinition{
 	Headers: []string{"FRAMEWORK", "SCORE", "PASS", "FAIL", "TOTAL"},
@@ -85,7 +88,7 @@ var frameworksTable = &output.TableDefinition{
 
 // NewCmdFrameworks represents the compliance frameworks command.
 func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
-	opts := &frameworksOptions{factory: f}
+	opts := &posturesOptions{}
 
 	cmd := &cobra.Command{
 		Use:   "frameworks",
@@ -96,36 +99,25 @@ func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
 		),
 		Long:    frameworksLongDesc,
 		Example: frameworksExamples,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFrameworks(cmd.Context(), opts)
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runPostures(cmd.Context(), f, opts, frameworksList)
 		},
 	}
 
-	cmdutil.AddFilterFlag(cmd, &opts.filter)
-	cmdutil.AddIDsFlag(cmd, &opts.ids, false)
-	cmdutil.AddOutputFlag(cmd, &opts.output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
-
+	addPosturesFlags(cmd, opts)
 	return cmd
 }
 
-func runFrameworks(ctx context.Context, opts *frameworksOptions) error {
-	client, err := opts.factory.FalconClient()
-	if err != nil {
-		return err
-	}
-
-	resources, err := compliance.FrameworkPostures(ctx, client, compliance.FrameworkPosturesParams{
-		Filter: opts.filter,
-		IDs:    opts.ids,
-	})
-	if err != nil {
-		return err
-	}
-
-	resources = output.FilterAndSort(resources, frameworksTable, opts.Client.ToFilterOptions())
-	tableOpts := opts.Table.ToOutputTableOptions()
-	printer := output.NewPrinter(output.Format(opts.output), frameworksTable, tableOpts)
-	return printer.Print(opts.factory.IOStreams.Out, resources)
+var frameworksList = posturesList[*models.ComplianceFrameworkSummary]{
+	noun:    "frameworks",
+	pageMax: compliance.MaxIDsPage,
+	table:   frameworksTable,
+	list: func(ctx context.Context, f *factory.Factory, p compliance.PosturesParams, onPage func(fetched, total int64) error) ([]*models.ComplianceFrameworkSummary, int64, error) {
+		client, err := f.FalconClient()
+		if err != nil {
+			return nil, 0, err
+		}
+		return compliance.FrameworkPostures(ctx, client, p, onPage)
+	},
 }

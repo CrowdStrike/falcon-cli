@@ -162,7 +162,9 @@ falcon cloud-compliance controls list --all --filter "compliance_control_authori
 
 Show compliance posture summaries grouped by compliance framework.
 
-When --ids is omitted, available framework IDs are discovered automatically.
+--limit is the number of frameworks to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more frameworks match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+
+--filter selects the frameworks. It accepts the framework fields compliance_framework_name, compliance_framework_version and compliance_framework_authority. It does not accept posture fields such as cloud_provider. --ids returns the given frameworks, so it can't be used with --filter, --limit or --all.
 
 ```
 falcon cloud-compliance frameworks [flags]
@@ -176,24 +178,29 @@ falcon cloud-compliance frameworks [flags]
 **Examples**
 
 ```bash
-# Show posture for all available frameworks
+# The first frameworks (30 by default; set page_size in the config to change it)
 falcon cloud-compliance frameworks
 
-# Show posture for specific frameworks
-falcon cloud-compliance frameworks --ids cis-aws --ids nist-800-53
+# Every framework
+falcon cloud-compliance frameworks --all
 
-# Filter by cloud provider
-falcon cloud-compliance frameworks --filter "cloud_provider:'aws'"
+# Show posture for specific frameworks
+falcon cloud-compliance frameworks --ids <uuid> --ids <uuid>
+
+# Every CIS framework
+falcon cloud-compliance frameworks --all --filter "compliance_framework_authority:'CIS'"
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -202,9 +209,11 @@ falcon cloud-compliance frameworks --filter "cloud_provider:'aws'"
 
 ## falcon cloud-compliance rules
 
-Show compliance posture summaries for individual compliance rules.
+Show compliance posture summaries for individual policy rules.
 
-When --ids is omitted, available rule IDs are discovered automatically.
+--limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+
+--filter selects the rules. It accepts the policy rule fields (rule_*), such as rule_provider, rule_severity and rule_compliance_framework. It does not accept posture fields such as cloud_provider. --ids returns the given rules, so it can't be used with --filter, --limit or --all.
 
 ```
 falcon cloud-compliance rules [flags]
@@ -218,25 +227,26 @@ falcon cloud-compliance rules [flags]
 **Examples**
 
 ```bash
-# Show posture for all available rules
+# The first rules (30 by default; set page_size in the config to change it)
 falcon cloud-compliance rules
 
 # Show posture for specific rules
-falcon cloud-compliance rules --ids 1a2b3c4d --ids 5e6f7g8h
+falcon cloud-compliance rules --ids <uuid> --ids <uuid>
 
-# Filter rule summaries with FQL
-falcon cloud-compliance rules --filter "cloud_provider:'azure'"
+# Every Azure rule
+falcon cloud-compliance rules --all --filter "rule_provider:'Azure'"
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
-| `--limit` | int64 | `100` | Maximum rule IDs to discover when --ids is omitted |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |

@@ -61,7 +61,7 @@ var readOnly = []listCommand{
 	{label: "cloud-registration", args: []string{"cloud-registration", "azure", "list"}, limit: "2"},
 	{label: "cloud-registration", args: []string{"cloud-registration", "gcp", "list"}, limit: "2"},
 	{label: "cloud-registration", args: []string{"cloud-registration", "oci", "list"}},
-	{label: "cloud-compliance", args: []string{"cloud-compliance", "frameworks"}},
+	{label: "cloud-compliance", args: []string{"cloud-compliance", "frameworks"}, limit: "2"},
 	{label: "cloud-compliance", args: []string{"cloud-compliance", "rules"}, limit: "2"},
 	{
 		label: "cloud-policies", args: []string{"cloud-policies", "rules", "list"}, limit: "2",
@@ -123,6 +123,8 @@ var pagedForYou = []listCommand{
 	{label: "suppression", args: []string{"suppression", "list"}},
 	{label: "cloud-policies", args: []string{"cloud-policies", "rules", "list"}},
 	{label: "cloud-compliance", args: []string{"cloud-compliance", "controls", "list"}},
+	{label: "cloud-compliance", args: []string{"cloud-compliance", "frameworks"}},
+	{label: "cloud-compliance", args: []string{"cloud-compliance", "rules"}},
 	{label: "cloud-registration", args: []string{"cloud-registration", "aws", "list"}},
 	{label: "cloud-groups", args: []string{"cloud-groups", "list"}},
 	{label: "users", args: []string{"users", "list"}},
