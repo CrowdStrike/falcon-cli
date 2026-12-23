@@ -230,7 +230,7 @@ func TestListAzureAccounts(t *testing.T) {
 		return http.StatusOK, resources(map[string]any{"tenant_id": "t1"})
 	})
 
-	got, err := registration.ListAzureAccounts(t.Context(), c, 25)
+	got, _, err := registration.ListAzureAccounts(t.Context(), c, registration.ListParams{Limit: 25}, nil)
 	if err != nil {
 		t.Fatalf("ListAzureAccounts() error = %v", err)
 	}
@@ -411,7 +411,7 @@ func TestAPIErrors(t *testing.T) {
 			return registration.DeleteAWSAccounts(ctx, c, []string{"111"})
 		}},
 		{"list Azure registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.ListAzureAccounts(ctx, c, 10)
+			_, _, err := registration.ListAzureAccounts(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
 		{"create Azure registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {

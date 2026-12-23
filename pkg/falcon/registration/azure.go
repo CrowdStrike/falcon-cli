@@ -30,23 +30,34 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// ListAzureAccounts returns up to limit registered Azure tenants. It returns a
-// nil slice when the API sends no accounts payload, such as on a multi-status
-// response.
-func ListAzureAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, limit int64) ([]*models.RegistrationAzureAccountV1Ext, error) {
-	params := cspm_registration.NewGetCSPMAzureAccountParams().WithContext(ctx)
-	params.Limit = &limit
+// MaxAzurePage is the largest page the Azure account endpoint returns. Live,
+// it lowers a larger limit to this without an error.
+const MaxAzurePage = int64(500)
 
-	// The replacement (cloud-security-registration-azure GET) requires a
-	// tenant or registration ID and cannot list all tenants.
-	resp, _, err := c.CspmRegistration.GetCSPMAzureAccount(params) //nolint:staticcheck // SA1019: no list-all replacement yet
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "list Azure registrations")
-	}
-	if resp == nil || resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+// ListAzureAccounts returns the registered Azure tenants selected by p, in API
+// order, and the number of tenants. onPage, when not nil, is called after
+// every page with the tenants fetched so far and the total; an error from it
+// stops the walk and ListAzureAccounts returns it unchanged. On success the
+// result is never nil.
+//
+// It reads the legacy GetCSPMAzureAccount endpoint. The spec marks it
+// deprecated, but its replacement, cloud-registration-azure-get-registration,
+// gets one registration by tenant_id or registration_id and cannot list
+// them. The endpoint has no known depth window: live, it accepts any offset.
+func ListAzureAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.RegistrationAzureAccountV1Ext, int64, error) {
+	return walkRecords(ctx, p, MaxAzurePage, onPage, func(ctx context.Context, offset, limit int64) ([]*models.RegistrationAzureAccountV1Ext, int64, error) {
+		params := cspm_registration.NewGetCSPMAzureAccountParams().WithContext(ctx)
+		params.Limit = &limit
+		params.Offset = &offset
+		resp, _, err := c.CspmRegistration.GetCSPMAzureAccount(params) //nolint:staticcheck // SA1019: no list-all replacement (see above)
+		if err != nil {
+			return nil, 0, falcon.HandleAPIError(err, "list Azure registrations")
+		}
+		if resp == nil || resp.Payload == nil {
+			return nil, 0, nil
+		}
+		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
+	})
 }
 
 // CreateAzureRegistration registers the Azure tenant with the given ID and

@@ -21,9 +21,11 @@
 package cloudregistration
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
@@ -79,37 +81,75 @@ var azureAccountTableDef = &output.TableDefinition{
 	},
 }
 
+// azureListOptions are the flags of azure list.
+type azureListOptions struct {
+	Paging cmdutil.ListPaging
+	Output string
+	Table  cmdutil.TableFormattingOptions
+}
+
 func newCmdAzureList(f *factory.Factory) *cobra.Command {
-	var out string
-	var limit int64
+	opts := &azureListOptions{}
 
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List registered Azure tenants",
 		Annotations: cmdutil.Annotations(falcon.ScopeCSPMRegistrationRead),
-		Long:        templates.LongDesc(`List all Azure tenants registered with Falcon Cloud Security.`),
+		Long: templates.LongDesc(`
+			List the Azure tenants registered with Falcon Cloud Security.
+
+			--limit is the number of tenants to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			one. The CLI fetches the pages itself. When more tenants are
+			registered and stdout is a terminal or AI_AGENT is set, a note on
+			stderr says how many.`),
+		Example: templates.Examples(`
+            # The first tenants (30 by default; set page_size in the config to change it)
+            falcon cloud-registration azure list
+
+            # Every registered tenant, as JSON
+            falcon cloud-registration azure list --all --output json
+        `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			accounts, err := registration.ListAzureAccounts(cmd.Context(), client, limit)
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(out), azureAccountTableDef)
-			if accounts == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, accounts)
+			return runAzureList(cmd, f, opts)
 		},
 	}
 
-	cmd.Flags().Int64Var(&limit, "limit", 100, "Maximum number of results")
-	cmdutil.AddOutputFlag(cmd, &out)
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	return cmd
+}
+
+func runAzureList(cmd *cobra.Command, f *factory.Factory, opts *azureListOptions) error {
+	client, err := f.FalconClient()
+	if err != nil {
+		return err
+	}
+	ios := f.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, registration.MaxAzurePage, "tenants")
+	resources, total, err := registration.ListAzureAccounts(cmd.Context(), client, registration.ListParams{
+		Limit: opts.Paging.Limit,
+		All:   opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
+		return err
+	}
+
+	if err := output.NewPrinter(output.Format(opts.Output), azureAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, resources); err != nil {
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(resources), total, 0, "tenants")
+	}
+	return nil
 }
 
 func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
