@@ -88,7 +88,7 @@ func FrameworkPostures(ctx context.Context, c *client.CrowdStrikeAPISpecificatio
 		}
 		return resp.Payload.Resources, nil
 	}
-	return postures(ctx, p, onPage, "frameworks", query, MaxFrameworkIDs, summaries)
+	return postures(ctx, p, onPage, frameworkOps, query, summaries)
 }
 
 // RulePostures returns the posture summaries of the policy rules that p
@@ -117,24 +117,31 @@ func RulePostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p 
 		}
 		return resp.Payload.Resources, nil
 	}
-	return postures(ctx, p, onPage, "rules", query, MaxRuleIDs, summaries)
+	return postures(ctx, p, onPage, ruleOps, query, summaries)
 }
 
+// postureOps names the two calls of a posture list in errors, and gives
+// the most IDs the summaries call takes.
+type postureOps struct {
+	query, summaries string
+	batch            int
+}
+
+var (
+	frameworkOps = postureOps{query: "query compliance frameworks", summaries: "get compliance framework posture summaries", batch: MaxFrameworkIDs}
+	ruleOps      = postureOps{query: "query policy rules", summaries: "get compliance rule posture summaries", batch: MaxRuleIDs}
+)
+
 // postures walks the IDs that p selects with query, or takes p.IDs, then
-// fetches their summaries in batches of batch IDs. kind, "frameworks" or
-// "rules", names the calls in errors.
-func postures[T any](ctx context.Context, p PosturesParams, onPage func(fetched, total int64) error, kind string,
+// fetches their summaries in batches of ops.batch IDs.
+func postures[T any](ctx context.Context, p PosturesParams, onPage func(fetched, total int64) error, ops postureOps,
 	query func(ctx context.Context, offset, limit int64) (*models.CommonQueryResponse, error),
-	batch int, summaries func(ctx context.Context, ids []string) ([]T, error),
+	summaries func(ctx context.Context, ids []string) ([]T, error),
 ) ([]T, int64, error) {
-	queryOp, summaryOp := "query compliance frameworks", "get compliance framework posture summaries"
-	if kind == "rules" {
-		queryOp, summaryOp = "query policy rules", "get compliance rule posture summaries"
-	}
 	ids, total, err := walkIDs(ctx, p, onPage, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		resp, err := query(ctx, offset, limit)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, queryOp)
+			return nil, 0, falcon.HandleAPIError(err, ops.query)
 		}
 		if resp == nil {
 			return nil, 0, nil
@@ -144,12 +151,10 @@ func postures[T any](ctx context.Context, p PosturesParams, onPage func(fetched,
 	if err != nil {
 		return nil, 0, err
 	}
-	got, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: batch}, summaries)
+	// FetchBatched never returns nil on success, so no match prints [].
+	got, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: ops.batch}, summaries)
 	if err != nil {
-		return nil, 0, falcon.HandleAPIError(err, summaryOp)
-	}
-	if got == nil {
-		got = []T{}
+		return nil, 0, falcon.HandleAPIError(err, ops.summaries)
 	}
 	return got, total, nil
 }
