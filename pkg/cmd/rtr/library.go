@@ -146,7 +146,9 @@ func newCmdLibraryList(f *factory.Factory, kind libraryKind, example string) *co
 
 	long := fmt.Sprintf(`
 		List every RTR %s that matches --filter. Names can repeat, so use the
-		ID to refer to one. The list is sorted oldest first unless --sort is given.`, kind.noun)
+		ID to refer to one. The list is sorted oldest first unless --sort is given.
+		The API can list only 10,000; when more match, the command fails and
+		prints nothing, so narrow --filter.`, kind.noun)
 	if kind.noun == scriptsKind.noun {
 		long += `
 
@@ -188,12 +190,37 @@ func runLibraryList(ctx context.Context, kind libraryKind, opts *libraryListOpti
 	}
 	files, err := kind.list(ctx, c, opts)
 	if err != nil {
-		return err
+		return libraryListError(err, kind.noun)
 	}
 	files = output.FilterAndSort(files, libraryTableDef, opts.Client.ToFilterOptions())
 	printer := output.NewPrinter(output.Format(opts.Output), libraryTableDef, opts.Table.ToOutputTableOptions())
 	return printer.Print(opts.Factory.IOStreams.Out, files)
 }
+
+// libraryListError turns a library too deep for the API to list in full
+// into the error for the user. These commands always list every match, so
+// the advice is to narrow --filter. Any other error is returned unchanged.
+// It does not use cmdutil.Walk.Done: that message always names --all and adds
+// "or set --limit to N or less", and these commands have neither flag.
+func libraryListError(err error, noun string) error {
+	if depth, ok := errors.AsType[*falcon.DepthError](err); ok {
+		return &libraryDepthError{msg: fmt.Sprintf("about %d %s match and the API can list only the first %d. Narrow --filter",
+			depth.Total, noun, depth.Depth)}
+	}
+	if errors.Is(err, falcon.ErrMaxOffset) {
+		return &libraryDepthError{msg: fmt.Sprintf("the API can list only the first %d %s, so more may match. Narrow --filter",
+			falconrtr.MaxLibraryDepth, noun)}
+	}
+	return err
+}
+
+// libraryDepthError is the error for a library past the API's depth
+// window. Its message is only the sentence for the user, and errors.Is
+// matches cmdutil.ErrPastMaxResults.
+type libraryDepthError struct{ msg string }
+
+func (e *libraryDepthError) Error() string        { return e.msg }
+func (e *libraryDepthError) Is(target error) bool { return target == cmdutil.ErrPastMaxResults }
 
 type libraryGetOptions struct {
 	Factory *factory.Factory

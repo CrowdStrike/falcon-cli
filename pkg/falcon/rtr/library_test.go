@@ -21,6 +21,7 @@
 package rtr_test
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -180,8 +181,8 @@ func TestListScripts(t *testing.T) {
 			var filters []string
 			for _, q := range s.queries {
 				filters = append(filters, q.Get("filter"))
-				if q.Get("sort") != "created_timestamp|asc" || q.Get("limit") != "100" {
-					t.Errorf("query sort, limit = %q, %q, want created_timestamp|asc, 100", q.Get("sort"), q.Get("limit"))
+				if q.Get("sort") != "created_timestamp|asc" || q.Get("limit") != "200" {
+					t.Errorf("query sort, limit = %q, %q, want created_timestamp|asc, 200", q.Get("sort"), q.Get("limit"))
 				}
 			}
 			if strings.Join(filters, "|") != strings.Join(tt.wantFilters, "|") {
@@ -275,6 +276,39 @@ func TestGetPutFiles_DropsContent(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Content != "" {
 		t.Errorf("GetPutFiles() = %+v, want one put-file without content", got)
+	}
+}
+
+// TestLibrary_PastTheWindow checks that a library with more files than the
+// queries can page to fails after the first page, before any request past
+// offset+limit 10,000 (which the API answers with HTTP 500).
+func TestLibrary_PastTheWindow(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var queries []string
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != putFilesQueryPath {
+			t.Errorf("unexpected request to %s", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		q := r.URL.Query()
+		mu.Lock()
+		queries = append(queries, q.Get("limit")+"@"+q.Get("offset"))
+		mu.Unlock()
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{
+			"meta":      map[string]any{"pagination": map[string]any{"total": 10001}},
+			"resources": []string{"f1", "f2"},
+		})
+	}))
+
+	_, err := rtr.ListPutFiles(t.Context(), c, rtr.LibraryParams{})
+	var depth *falcon.DepthError
+	if !errors.As(err, &depth) || depth.Depth != rtr.MaxLibraryDepth || depth.Total != 10001 {
+		t.Fatalf("ListPutFiles() error = %v, want a *falcon.DepthError for 10001 of 10000", err)
+	}
+	if strings.Join(queries, ",") != "200@0" {
+		t.Errorf("queries (limit@offset) = %v, want one", queries)
 	}
 }
 
