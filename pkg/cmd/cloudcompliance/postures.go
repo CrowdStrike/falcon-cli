@@ -23,6 +23,8 @@ package cloudcompliance
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -66,6 +68,12 @@ func addPosturesFlags(cmd *cobra.Command, opts *posturesOptions) {
 	paging := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
 		if cmd.Flags().Changed("ids") {
+			// An empty --ids, as from an empty $IDS in a script, must not
+			// fall back to the query and print unrelated results.
+			opts.IDs = slices.DeleteFunc(opts.IDs, func(id string) bool { return strings.TrimSpace(id) == "" })
+			if len(opts.IDs) == 0 {
+				return cmdutil.FlagErrorf("--ids needs at least one ID")
+			}
 			for _, name := range []string{"filter", "limit", "all"} {
 				if cmd.Flags().Changed(name) {
 					return cmdutil.FlagErrorf("--ids and --%s can't be used together: --ids returns those IDs", name)

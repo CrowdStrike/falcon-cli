@@ -194,6 +194,8 @@ func TestPostures_InvalidFlagsSkipAPI(t *testing.T) {
 			{[]string{"--ids", "a", "--filter", "rule_provider:'AWS'"}, "--ids and --filter can't be used together"},
 			{[]string{"--ids", "a", "--limit", "5"}, "--ids and --limit can't be used together"},
 			{[]string{"--ids", "a", "--all"}, "--ids and --all can't be used together"},
+			{[]string{"--ids", ""}, "--ids needs at least one ID"},
+			{[]string{"--ids", " , "}, "--ids needs at least one ID"},
 			{[]string{"extra"}, "unknown command \"extra\""},
 		} {
 			t.Run(pc.name+"/"+strings.Join(tt.args, " "), func(t *testing.T) {
