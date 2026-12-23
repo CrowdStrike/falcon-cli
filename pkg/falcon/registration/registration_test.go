@@ -230,7 +230,7 @@ func TestListAzureAccounts(t *testing.T) {
 		return http.StatusOK, resources(map[string]any{"tenant_id": "t1"})
 	})
 
-	got, err := registration.ListAzureAccounts(t.Context(), c, 25)
+	got, _, err := registration.ListAzureAccounts(t.Context(), c, registration.ListParams{Limit: 25}, nil)
 	if err != nil {
 		t.Fatalf("ListAzureAccounts() error = %v", err)
 	}
@@ -281,7 +281,7 @@ func TestListGCPAccounts(t *testing.T) {
 		return http.StatusOK, resources(map[string]any{"project_id": "p1"})
 	})
 
-	got, err := registration.ListGCPAccounts(t.Context(), c, 25)
+	got, _, err := registration.ListGCPAccounts(t.Context(), c, registration.ListParams{Limit: 25}, nil)
 	if err != nil {
 		t.Fatalf("ListGCPAccounts() error = %v", err)
 	}
@@ -337,14 +337,16 @@ func TestListOCITenancies(t *testing.T) {
 		return http.StatusOK, resources(map[string]any{"registration_id": "r1"})
 	})
 
-	got, err := registration.ListOCITenancies(t.Context(), c)
+	got, _, err := registration.ListOCITenancies(t.Context(), c, registration.ListParams{Limit: 25}, nil)
 	if err != nil {
 		t.Fatalf("ListOCITenancies() error = %v", err)
 	}
 	if len(got) != 1 || got[0].RegistrationID == nil || *got[0].RegistrationID != "r1" {
 		t.Errorf("ListOCITenancies() = %v, want registration r1", got)
 	}
-	only(t, rec, http.MethodGet, ociListPath)
+	if q := only(t, rec, http.MethodGet, ociListPath).query; !strings.Contains(q, "limit=25") {
+		t.Errorf("query = %q, want limit=25", q)
+	}
 }
 
 func TestCreateOCITenancy(t *testing.T) {
@@ -411,7 +413,7 @@ func TestAPIErrors(t *testing.T) {
 			return registration.DeleteAWSAccounts(ctx, c, []string{"111"})
 		}},
 		{"list Azure registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.ListAzureAccounts(ctx, c, 10)
+			_, _, err := registration.ListAzureAccounts(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
 		{"create Azure registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
@@ -422,7 +424,7 @@ func TestAPIErrors(t *testing.T) {
 			return registration.DeleteAzureRegistrations(ctx, c, []string{"t1"})
 		}},
 		{"list GCP registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.ListGCPAccounts(ctx, c, 10)
+			_, _, err := registration.ListGCPAccounts(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
 		{"create GCP registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
@@ -433,7 +435,7 @@ func TestAPIErrors(t *testing.T) {
 			return registration.DeleteGCPRegistrations(ctx, c, []string{"a"})
 		}},
 		{"list OCI registrations", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.ListOCITenancies(ctx, c)
+			_, _, err := registration.ListOCITenancies(ctx, c, registration.ListParams{Limit: 10}, nil)
 			return err
 		}},
 		{"create OCI registration", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {

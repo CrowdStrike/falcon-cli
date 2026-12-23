@@ -43,7 +43,7 @@ falcon cloud-registration aws delete --ids <id>
 | [`falcon cloud-registration gcp`](#falcon-cloud-registration-gcp) | Manage GCP account registrations |
 | [`falcon cloud-registration gcp create`](#falcon-cloud-registration-gcp-create) | Register a GCP project |
 | [`falcon cloud-registration gcp delete`](#falcon-cloud-registration-gcp-delete) | Delete GCP registrations |
-| [`falcon cloud-registration gcp list`](#falcon-cloud-registration-gcp-list) | List registered GCP projects |
+| [`falcon cloud-registration gcp list`](#falcon-cloud-registration-gcp-list) | List registered GCP accounts |
 | [`falcon cloud-registration oci`](#falcon-cloud-registration-oci) | Manage OCI account registrations |
 | [`falcon cloud-registration oci create`](#falcon-cloud-registration-oci-create) | Register an OCI tenancy |
 | [`falcon cloud-registration oci delete`](#falcon-cloud-registration-oci-delete) | Delete OCI registrations |
@@ -300,7 +300,9 @@ falcon cloud-registration azure delete --tenant-ids <uuid>
 
 ## falcon cloud-registration azure list
 
-List all Azure tenants registered with Falcon Cloud Security.
+List the Azure tenants registered with Falcon Cloud Security.
+
+--limit is the number of tenants to return (30 by default; set page_size in the config to change it), and --all returns every one. The CLI fetches the pages itself. When more tenants are registered and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon cloud-registration azure list [flags]
@@ -310,11 +312,26 @@ falcon cloud-registration azure list [flags]
 
 - CSPM registration: Read
 
+**Examples**
+
+```bash
+# The first tenants (30 by default; set page_size in the config to change it)
+falcon cloud-registration azure list
+
+# Every registered tenant, as JSON
+falcon cloud-registration azure list --all --output json
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--limit` | int64 | `100` | Maximum number of results |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
+| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-registration gcp
@@ -383,7 +400,9 @@ falcon cloud-registration gcp delete [flags]
 
 ## falcon cloud-registration gcp list
 
-List all GCP projects registered with Falcon Cloud Security.
+List the GCP accounts (projects and organizations) registered with Falcon Cloud Security.
+
+--limit is the number of accounts to return (30 by default; set page_size in the config to change it), and --all returns every one. The CLI fetches the pages itself. When more accounts are registered and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon cloud-registration gcp list [flags]
@@ -393,11 +412,26 @@ falcon cloud-registration gcp list [flags]
 
 - CSPM registration: Read
 
+**Examples**
+
+```bash
+# The first accounts (30 by default; set page_size in the config to change it)
+falcon cloud-registration gcp list
+
+# Every registered account, as JSON
+falcon cloud-registration gcp list --all --output json
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--limit` | int64 | `100` | Maximum number of results |
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
+| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-registration oci
@@ -466,7 +500,9 @@ falcon cloud-registration oci delete [flags]
 
 ## falcon cloud-registration oci list
 
-List all OCI tenancies registered with Falcon Cloud Security.
+List the OCI tenancies registered with Falcon Cloud Security.
+
+--limit is the number of tenancies to return (30 by default; set page_size in the config to change it), and --all returns every one. The CLI fetches the pages itself. When more tenancies are registered and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
 
 ```
 falcon cloud-registration oci list [flags]
@@ -476,10 +512,26 @@ falcon cloud-registration oci list [flags]
 
 - Cloud Security OCI Registration: Read
 
+**Examples**
+
+```bash
+# The first tenancies (30 by default; set page_size in the config to change it)
+falcon cloud-registration oci list
+
+# Every registered tenancy, as JSON
+falcon cloud-registration oci list --all --output json
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
+| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 <!-- END GENERATED -->
