@@ -32,6 +32,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudpolicies"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/cloudregistration"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/containervulnerabilities"
+	"github.com/crowdstrike/falcon-cli/pkg/cmd/flightcontrol"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/hosts"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/iac"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/imageassessment"
@@ -90,7 +91,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	cmd.PersistentFlags().StringP("cid", "f", "", "The Falcon Customer ID (CID)")
 	cmd.PersistentFlags().StringP("client-id", "u", "", "The Falcon API Oauth client ID")
 	cmd.PersistentFlags().StringP("client-secret", "s", "", "The Falcon API Oauth client secret")
-	cmd.PersistentFlags().StringP("member-cid", "m", "", "The Falcon API member CID")
+	cmd.PersistentFlags().StringP("member-cid", "m", "", "Flight Control (MSSP) child CID to act on")
 	cmd.PersistentFlags().StringP("cloud", "r", "autodiscover", "The Falcon API Cloud Region")
 	cmd.PersistentFlags().String("base-url", "", "Override the Falcon API base URL (e.g. https://api.crowdstrike.com)")
 	cmd.PersistentFlags().StringP("profile", "p", "", "Use a specific profile from your config file")
@@ -134,6 +135,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	)
 	addGrouped(cmd, groupPlatform,
 		alerts.NewAlertsCmd(f),
+		flightcontrol.NewFlightControlCmd(f),
 		hosts.NewHostsCmd(f),
 		maintenancetoken.NewMaintenanceTokenCmd(f),
 		rtr.NewRTRCmd(f),

@@ -112,6 +112,37 @@ func TestWithKeychainSecret(t *testing.T) {
 	}
 }
 
+// TestAPIConfigMemberCID checks that the FalconClient config keeps the member
+// CID and the ParentFalconClient config clears it.
+func TestAPIConfigMemberCID(t *testing.T) {
+	t.Parallel()
+
+	const child = "0123456789abcdef0123456789abcdef"
+	f := &Factory{Config: func() (config.Config, error) {
+		return config.Config{ClientID: "id", ClientSecret: "secret", MemberCID: child}, nil
+	}}
+
+	for _, tt := range []struct {
+		name       string
+		parentOnly bool
+		want       string
+	}{
+		{name: "member client", want: child},
+		{name: "parent client", parentOnly: true, want: ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := apiConfig(f, "test", tt.parentOnly)
+			if err != nil {
+				t.Fatalf("apiConfig() error = %v", err)
+			}
+			if cfg.MemberCID != tt.want {
+				t.Errorf("MemberCID = %q, want %q", cfg.MemberCID, tt.want)
+			}
+		})
+	}
+}
+
 // TestConfigFuncReadsKeychainOnce checks that a command that builds several
 // clients reads the keychain once.
 func TestConfigFuncReadsKeychainOnce(t *testing.T) {

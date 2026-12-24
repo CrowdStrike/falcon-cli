@@ -124,6 +124,9 @@ var scopeRequirements = map[string]Scope{
 	"CreateUserV1":       ScopeUserManagementWrite,
 	"DeleteUserV1":       ScopeUserManagementWrite,
 	"UserRolesActionV1":  ScopeUserManagementWrite,
+	// Flight Control (MSSP) child CIDs
+	"QueryChildren": ScopeFlightControlRead,
+	"GetChildrenV2": ScopeFlightControlRead,
 	// Maintenance tokens
 	"RevealUninstallToken": ScopeSensorUpdatePoliciesWrite,
 	// Unified alerts

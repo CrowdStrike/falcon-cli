@@ -107,16 +107,16 @@ func NewEnv(t testing.TB, h http.Handler) *Env {
 		Stderr: &bytes.Buffer{},
 		Config: config.Config{ClientID: "test-client-id", ClientSecret: "test-secret"},
 	}
+	fake := func() (*client.CrowdStrikeAPISpecification, error) { return c, nil }
 	e.Factory = &factory.Factory{
 		IOStreams: &iostreams.IOStreams{
 			In:     io.NopCloser(strings.NewReader("")),
 			Out:    e.Stdout,
 			ErrOut: e.Stderr,
 		},
-		Config: func() (config.Config, error) { return e.Config, nil },
-		FalconClient: func() (*client.CrowdStrikeAPISpecification, error) {
-			return c, nil
-		},
+		Config:             func() (config.Config, error) { return e.Config, nil },
+		FalconClient:       fake,
+		ParentFalconClient: fake,
 	}
 	return e
 }

@@ -43,6 +43,11 @@ type Factory struct {
 
 	Config       func() (config.Config, error)
 	FalconClient func() (*client.CrowdStrikeAPISpecification, error)
+	// ParentFalconClient returns a client authenticated as the parent CID,
+	// ignoring any configured Flight Control member CID. Commands that
+	// inspect the parent's child CIDs use it so that a wrong member CID
+	// does not lock them out.
+	ParentFalconClient func() (*client.CrowdStrikeAPISpecification, error)
 }
 
 func New(appVersion string) *Factory {
@@ -50,7 +55,8 @@ func New(appVersion string) *Factory {
 		Config: configFunc(),
 	}
 
-	f.FalconClient = falconClientFunc(f, appVersion) // Depends on Config
+	f.FalconClient = falconClientFunc(f, appVersion, false) // Depends on Config
+	f.ParentFalconClient = falconClientFunc(f, appVersion, true)
 	f.IOStreams = ioStreams()
 
 	return f
@@ -101,21 +107,34 @@ func withKeychainSecret(cfg config.Config, get func(string) (string, error)) (co
 	return cfg, nil
 }
 
-func falconClientFunc(f *Factory, appVersion string) func() (*client.CrowdStrikeAPISpecification, error) {
+// falconClientFunc returns a function that builds a gofalcon client from
+// the current config. With parentOnly it ignores the configured member CID.
+func falconClientFunc(f *Factory, appVersion string, parentOnly bool) func() (*client.CrowdStrikeAPISpecification, error) {
 	return func() (*client.CrowdStrikeAPISpecification, error) {
-		cfg, err := f.Config()
-
+		apiCfg, err := apiConfig(f, appVersion, parentOnly)
 		if err != nil {
 			return nil, err
 		}
-
-		apiCfg := cfg.APIConfig(appVersion)
-		if f.Context != nil {
-			apiCfg.Context = f.Context
-		}
-		client, err := falcon.NewClient(apiCfg)
-		return client, err
+		return falcon.NewClient(apiCfg)
 	}
+}
+
+// apiConfig builds the gofalcon config for falconClientFunc. With parentOnly
+// it clears the member CID, so the token is issued for the parent CID.
+func apiConfig(f *Factory, appVersion string, parentOnly bool) (*falcon.ApiConfig, error) {
+	cfg, err := f.Config()
+	if err != nil {
+		return nil, err
+	}
+	if parentOnly {
+		cfg.MemberCID = ""
+	}
+
+	apiCfg := cfg.APIConfig(appVersion)
+	if f.Context != nil {
+		apiCfg.Context = f.Context
+	}
+	return apiCfg, nil
 }
 
 func ioStreams() *iostreams.IOStreams {
