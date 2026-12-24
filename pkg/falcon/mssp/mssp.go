@@ -40,15 +40,29 @@ import (
 // is described with one request.
 const MaxListPage = int64(falcon.MaxIDsPerRequest)
 
-// ListChildren returns every Flight Control child CID that the API client
-// can access, in the order QueryChildren returns their IDs. It walks the
-// IDs first, then describes them with GetChildrenV2 in batches. On success
-// the result is never nil.
+// ListParams selects the child CIDs ListChildren returns.
+type ListParams struct {
+	// Limit is the number of child CIDs to return. ListChildren fetches as
+	// many pages as that takes. Values below 1 mean MaxListPage. All
+	// overrides it.
+	Limit int64
+	// All returns every child CID.
+	All bool
+}
+
+// ListChildren returns the Flight Control child CIDs that the API client
+// can access, in the order QueryChildren returns their IDs, and the number
+// of children the API reports. It walks the IDs first, then describes them
+// with GetChildrenV2 in batches. onPage, when not nil, is called after every
+// page of IDs with the IDs fetched so far and the total; an error from it
+// stops the walk and ListChildren returns it unchanged. On success the
+// result is never nil.
 //
 // It takes no sort: QueryChildren accepts only last_modified_timestamp,
 // which the child records don't include.
-func ListChildren(ctx context.Context, c *client.CrowdStrikeAPISpecification) ([]*models.DomainChildLink, error) {
-	ids, _, err := falcon.WalkOffset(ctx, falcon.WalkRequest{MaxPage: MaxListPage}, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
+func ListChildren(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.DomainChildLink, int64, error) {
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxListPage), MaxPage: MaxListPage, OnPage: onPage}
+	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		params := msspapi.NewQueryChildrenParams().WithContext(ctx)
 		params.Limit = &limit
 		params.Offset = &offset
@@ -63,9 +77,14 @@ func ListChildren(ctx context.Context, c *client.CrowdStrikeAPISpecification) ([
 		return resp.Payload.Resources, falcon.MetaTotal(resp.Payload.Meta), nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return GetChildren(ctx, c, ids)
+
+	children, err := GetChildren(ctx, c, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	return children, total, nil
 }
 
 // GetChildren describes the given child CIDs with GetChildrenV2, in batches,

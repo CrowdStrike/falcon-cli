@@ -128,13 +128,30 @@ func (f *fakeChildren) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func TestListChildren(t *testing.T) {
 	t.Parallel()
 
+	t.Run("limit is the number of children, and the walk stops there", func(t *testing.T) {
+		t.Parallel()
+		fake := newFakeChildren(t, 250)
+		c := falcontest.NewClient(t, fake)
+
+		got, total, err := ListChildren(t.Context(), c, ListParams{Limit: 130}, nil)
+		if err != nil {
+			t.Fatalf("ListChildren() error = %v", err)
+		}
+		if len(got) != 130 || total != 250 {
+			t.Errorf("ListChildren() = %d children of %d, want 130 of 250", len(got), total)
+		}
+		if want := []string{"0", "100"}; !slices.Equal(fake.offsets, want) {
+			t.Errorf("QueryChildren offsets = %v, want %v", fake.offsets, want)
+		}
+	})
+
 	t.Run("keeps the QueryChildren order when GetChildrenV2 reorders a batch", func(t *testing.T) {
 		t.Parallel()
 		fake := newFakeChildren(t, 150)
 		fake.reverse = true
 		c := falcontest.NewClient(t, fake)
 
-		got, err := ListChildren(t.Context(), c)
+		got, _, err := ListChildren(t.Context(), c, ListParams{All: true}, nil)
 		if err != nil {
 			t.Fatalf("ListChildren() error = %v", err)
 		}
@@ -152,9 +169,12 @@ func TestListChildren(t *testing.T) {
 		fake := newFakeChildren(t, 250)
 		c := falcontest.NewClient(t, fake)
 
-		got, err := ListChildren(t.Context(), c)
+		got, total, err := ListChildren(t.Context(), c, ListParams{All: true}, nil)
 		if err != nil {
 			t.Fatalf("ListChildren() error = %v", err)
+		}
+		if total != 250 {
+			t.Errorf("total = %d, want 250", total)
 		}
 		if len(got) != 250 {
 			t.Fatalf("ListChildren() returned %d children, want 250", len(got))
@@ -184,7 +204,7 @@ func TestListChildren(t *testing.T) {
 		fake := newFakeChildren(t, 0)
 		c := falcontest.NewClient(t, fake)
 
-		got, err := ListChildren(t.Context(), c)
+		got, _, err := ListChildren(t.Context(), c, ListParams{All: true}, nil)
 		if err != nil {
 			t.Fatalf("ListChildren() error = %v", err)
 		}
@@ -202,7 +222,7 @@ func TestListChildren(t *testing.T) {
 		fake.forbidden = true
 		c := falcontest.NewClient(t, fake)
 
-		_, err := ListChildren(t.Context(), c)
+		_, _, err := ListChildren(t.Context(), c, ListParams{All: true}, nil)
 		if err == nil || !strings.Contains(err.Error(), "Required scope: Flight Control: Read") {
 			t.Errorf("ListChildren() error = %v, want the Flight Control scope", err)
 		}

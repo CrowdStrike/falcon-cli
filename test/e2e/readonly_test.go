@@ -81,7 +81,7 @@ var readOnly = []listCommand{
 	{label: "rtr", args: []string{"rtr", "audit", "list"}, limit: "2"},
 	{label: "rtr", args: []string{"rtr", "scripts", "list"}},
 	{label: "rtr", args: []string{"rtr", "put-files", "list"}},
-	{label: "flight-control", args: []string{"flight-control", "list"}},
+	{label: "flight-control", args: []string{"flight-control", "list"}, limit: "2"},
 }
 
 var _ = Describe("read-only commands", func() {
@@ -133,6 +133,7 @@ var pagedForYou = []listCommand{
 	{label: "cloud-groups", args: []string{"cloud-groups", "list"}},
 	{label: "users", args: []string{"users", "list"}},
 	{label: "rtr", args: []string{"rtr", "sessions", "list"}},
+	{label: "flight-control", args: []string{"flight-control", "list"}},
 }
 
 var _ = Describe("commands that page for you", func() {

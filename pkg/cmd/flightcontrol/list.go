@@ -21,9 +21,10 @@
 package flightcontrol
 
 import (
-	"context"
+	"errors"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/mssp"
@@ -35,6 +36,7 @@ import (
 type listOptions struct {
 	Factory *factory.Factory
 
+	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
 	Client cmdutil.ClientFilterOptions
@@ -49,32 +51,43 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 		Short:       "List the child CIDs visible to this API client",
 		Annotations: cmdutil.Annotations(falcon.ScopeFlightControlRead),
 		Long: templates.LongDesc(`
-			List every Flight Control child CID that the parent-CID API client
+			List the Flight Control child CIDs that the parent-CID API client
 			can access, in the order the API returns them. Use a CID from this
 			list with --member-cid (or FALCON_MEMBER_CID) to run other
 			commands against that child.
 
-			Use --sort-by to order by a column, such as name or status.
-		`),
+			--limit is the number of child CIDs to return (30 by default; set
+			page_size in the config to change it), and --all returns every
+			one. The CLI fetches the pages itself and stops as soon as it has
+			enough, so there is no offset to pass between calls. When more
+			child CIDs exist and stdout is a terminal or AI_AGENT is set, a
+			note on stderr says how many. A walk of more than 10,000 child
+			CIDs prints a warning on stderr and goes on; press Ctrl-C to stop
+			it.
+
+			Use --sort-by to order the results by a column, such as name or
+			status. It sorts only the results returned, so use it with --all
+			to sort every child CID.`),
 		Example: templates.Examples(`
-			# List all child CIDs
+			# List child CIDs
 			falcon flight-control list
 
-			# Find a child by name
-			falcon flight-control list --grep acme
+			# Find a child by name among all of them
+			falcon flight-control list --all --grep acme
 
-			# Sort by name
-			falcon flight-control list --sort-by name
+			# Every child CID, sorted by name
+			falcon flight-control list --all --sort-by name
 
 			# Only the CIDs, for scripts
-			falcon flight-control list --columns cid --no-headers
+			falcon flight-control list --all --columns cid --no-headers
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runList(cmd.Context(), opts)
+			return runList(cmd, opts)
 		},
 	}
 
+	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
 	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
@@ -82,18 +95,37 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func runList(ctx context.Context, opts *listOptions) error {
+func runList(cmd *cobra.Command, opts *listOptions) error {
 	client, err := opts.Factory.ParentFalconClient()
 	if err != nil {
 		return err
 	}
 
-	children, err := mssp.ListChildren(ctx, client)
-	if err != nil {
+	ios := opts.Factory.IOStreams
+	walk := cmdutil.NewWalk(ios, opts.Paging, mssp.MaxListPage, "child CIDs")
+	list, total, err := mssp.ListChildren(cmd.Context(), client, mssp.ListParams{
+		Limit: opts.Paging.Limit,
+		All:   opts.Paging.All,
+	}, walk.Page)
+	err = walk.Done(err)
+	// This endpoint has no depth window, so ErrIncomplete does not happen
+	// now; the check keeps the command right if one is added.
+	if err != nil && !errors.Is(err, cmdutil.ErrIncomplete) {
 		return err
 	}
 
-	children = output.FilterAndSort(children, tableDef, opts.Client.ToFilterOptions())
+	shown := output.FilterAndSort(list, tableDef, opts.Client.ToFilterOptions())
 	printer := output.NewPrinter(output.Format(opts.Output), tableDef, opts.Table.ToOutputTableOptions())
-	return printer.Print(opts.Factory.IOStreams.Out, children)
+	if perr := printer.Print(ios.Out, shown); perr != nil {
+		return perr
+	}
+	if err != nil {
+		return err
+	}
+	// The hint is for a person at a terminal or an AI agent; a script that
+	// pipes the output gets none.
+	if ios.ShowHints() && !opts.Paging.All {
+		cmdutil.PrintMoreHint(ios.ErrOut, len(list), total, 0, "child CIDs")
+	}
+	return nil
 }

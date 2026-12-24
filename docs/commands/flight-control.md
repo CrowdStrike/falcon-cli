@@ -67,9 +67,11 @@ falcon flight-control get <cid> <cid> --output json
 
 ## falcon flight-control list
 
-List every Flight Control child CID that the parent-CID API client can access, in the order the API returns them. Use a CID from this list with --member-cid (or FALCON_MEMBER_CID) to run other commands against that child.
+List the Flight Control child CIDs that the parent-CID API client can access, in the order the API returns them. Use a CID from this list with --member-cid (or FALCON_MEMBER_CID) to run other commands against that child.
 
-Use --sort-by to order by a column, such as name or status.
+--limit is the number of child CIDs to return (30 by default; set page_size in the config to change it), and --all returns every one. The CLI fetches the pages itself and stops as soon as it has enough, so there is no offset to pass between calls. When more child CIDs exist and stdout is a terminal or AI_AGENT is set, a note on stderr says how many. A walk of more than 10,000 child CIDs prints a warning on stderr and goes on; press Ctrl-C to stop it.
+
+Use --sort-by to order the results by a column, such as name or status. It sorts only the results returned, so use it with --all to sort every child CID.
 
 ```
 falcon flight-control list [flags]
@@ -82,25 +84,27 @@ falcon flight-control list [flags]
 **Examples**
 
 ```bash
-# List all child CIDs
+# List child CIDs
 falcon flight-control list
 
-# Find a child by name
-falcon flight-control list --grep acme
+# Find a child by name among all of them
+falcon flight-control list --all --grep acme
 
-# Sort by name
-falcon flight-control list --sort-by name
+# Every child CID, sorted by name
+falcon flight-control list --all --sort-by name
 
 # Only the CIDs, for scripts
-falcon flight-control list --columns cid --no-headers
+falcon flight-control list --all --columns cid --no-headers
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
+| `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -130,4 +134,4 @@ member CID is wrong.
 
 The member CID, and each CID given to `get`, is normalized before use: it is lowercased and the two-character checksum
 suffix the Falcon console shows (for example `...cdef-1a`) is removed, so you can paste a CID exactly as copied. A member
-CID the API client can't access fails at the token request; run `falcon flight-control list` to list the ones it can.
+CID the API client can't access fails at the token request; run `falcon flight-control list --all` to list the ones it can.
