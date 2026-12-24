@@ -256,8 +256,8 @@ func TestList_LaterPageFails(t *testing.T) {
 	c := falcontest.NewClient(t, api)
 
 	got, err := iom.List(t.Context(), c, iom.ListParams{All: true}, nil)
-	if err == nil || !strings.Contains(err.Error(), "query IOM findings") {
-		t.Fatalf("List() = %d records, error %v; want an query IOM findings error", len(got.Findings), err)
+	if err == nil || !strings.Contains(err.Error(), "CspmEvaluationsIomQueries") {
+		t.Fatalf("List() = %d records, error %v; want a CspmEvaluationsIomQueries error", len(got.Findings), err)
 	}
 	if len(api.batches) != 0 {
 		t.Errorf("fetched %d entities batches after a failed page", len(api.batches))
@@ -271,7 +271,7 @@ func TestList_APIError(t *testing.T) {
 	}))
 
 	_, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10}, nil)
-	if err == nil || !strings.Contains(err.Error(), "query IOM findings: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "CspmEvaluationsIomQueries: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }
@@ -287,7 +287,7 @@ func TestList_EntitiesAPIError(t *testing.T) {
 	}))
 
 	_, err := iom.List(t.Context(), c, iom.ListParams{Limit: 10}, nil)
-	if err == nil || !strings.Contains(err.Error(), "get IOM findings: access denied (HTTP 403)") {
+	if err == nil || !strings.Contains(err.Error(), "CspmEvaluationsIomEntities: access denied (HTTP 403)") {
 		t.Fatalf("List() error = %v, want a 403 access denied message", err)
 	}
 }

@@ -41,14 +41,7 @@ type ListParams struct {
 // records and the total; it calls falcon.HandleAPIError itself. On success
 // the result is never nil.
 func walkRecords[T any](ctx context.Context, p ListParams, maxPage int64, onPage func(fetched, total int64) error, fetch falcon.OffsetPageFunc[T]) ([]T, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = maxPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: maxPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, maxPage), MaxPage: maxPage, OnPage: onPage}
 	resources, total, err := falcon.WalkOffset(ctx, req, fetch)
 	if err != nil {
 		return nil, 0, err

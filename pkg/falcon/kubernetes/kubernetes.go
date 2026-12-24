@@ -78,14 +78,7 @@ type OnPage = func(fetched, total int64) error
 // only later returns the results so far with an error wrapping
 // falcon.ErrMaxOffset. On success the result is never nil.
 func list[T any](ctx context.Context, p ListParams, maxPage int64, onPage OnPage, fetch falcon.OffsetPageFunc[T]) ([]T, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = maxPage
-	}
-	if p.All {
-		want = 0
-	}
-	return falcon.WalkOffset(ctx, falcon.WalkRequest{Want: want, MaxPage: maxPage, MaxDepth: MaxDepth, OnPage: onPage}, fetch)
+	return falcon.WalkOffset(ctx, falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, maxPage), MaxPage: maxPage, MaxDepth: MaxDepth, OnPage: onPage}, fetch)
 }
 
 // ListClusters returns the Kubernetes clusters matching p and the number of
@@ -154,7 +147,7 @@ func ListDetections(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.ContainerDetections.ReadCombinedDetections(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "list container detections")
+			return nil, 0, falcon.HandleAPIError(err, "ReadCombinedDetections")
 		}
 		// Live, meta.pagination.total on this endpoint is the size of the
 		// page it returned, not the number of matches, so it is not passed

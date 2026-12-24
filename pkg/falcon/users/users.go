@@ -69,14 +69,7 @@ type ListParams struct {
 // with the IDs fetched so far and the total; an error from it stops the walk
 // and List returns it unchanged. On success the result is never nil.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.DomainUser, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxListPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxListPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxListPage), MaxPage: MaxListPage, OnPage: onPage}
 	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		qp := user_management.NewQueryUserV1Params().WithContext(ctx)
 		qp.Limit = &limit

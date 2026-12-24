@@ -227,14 +227,7 @@ type SessionsParams struct {
 // MaxSessionsDepth returns a *falcon.DepthError or falcon.ErrMaxOffset, as
 // falcon.WalkOffset does. On success the result is never nil.
 func ListSessions(ctx context.Context, c *client.CrowdStrikeAPISpecification, p SessionsParams, onPage func(fetched, total int64) error) ([]*models.DomainSession, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxSessionsPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxSessionsPage, MaxDepth: MaxSessionsDepth, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxSessionsPage), MaxPage: MaxSessionsPage, MaxDepth: MaxSessionsDepth, OnPage: onPage}
 	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		params := real_time_response.NewRTRListAllSessionsParamsWithContext(ctx)
 		params.Limit = &limit

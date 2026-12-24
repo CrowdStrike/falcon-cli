@@ -35,7 +35,7 @@ func GetOverrides(ctx context.Context, c *client.CrowdStrikeAPISpecification, id
 	params.Ids = ids
 	resp, err := c.CloudPolicies.GetRuleOverride(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get rule overrides")
+		return nil, falcon.HandleAPIError(err, "GetRuleOverride")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -81,7 +81,7 @@ func CreateOverride(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 
 	resp, err := c.CloudPolicies.CreateRuleOverride(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create rule override")
+		return nil, falcon.HandleAPIError(err, "CreateRuleOverride")
 	}
 	if resp.Payload == nil {
 		return nil, nil
@@ -94,7 +94,7 @@ func DeleteOverrides(ctx context.Context, c *client.CrowdStrikeAPISpecification,
 	params := cloud_policies.NewDeleteRuleOverrideParams().WithContext(ctx)
 	params.Ids = ids
 	if _, _, err := c.CloudPolicies.DeleteRuleOverride(params); err != nil {
-		return falcon.HandleAPIError(err, "delete rule overrides")
+		return falcon.HandleAPIError(err, "DeleteRuleOverride")
 	}
 	return nil
 }

@@ -23,13 +23,15 @@ package falcon
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -167,26 +169,68 @@ func TestHandleAPIError_KeepsChainForPlainErrors(t *testing.T) {
 	}
 }
 
-// operationArg matches the operation string a HandleAPIError call passes.
-var operationArg = regexp.MustCompile(`HandleAPIError\([^,]+, "([^"]+)"\)`)
+// indirectOperations names the HandleAPIError calls whose operation is not a
+// string literal at the call, by file, enclosing function and argument, with
+// the literals the argument takes. A new indirect call fails the test until
+// it is added here.
+var indirectOperations = map[string][]string{
+	// const op = "BatchInitSessions".
+	"rtr/rtr.go InitBatch op": {"BatchInitSessions"},
+	// op := p.Level.Operation(); rtr's TestLevel checks the names.
+	"rtr/rtr.go Execute op": {"BatchCmd", "BatchActiveResponderCmd", "BatchAdminCmd"},
+	// frameworkOps and ruleOps.
+	"compliance/compliance.go postures ops.query":     {"QueryComplianceFrameworks", "QueryRule"},
+	"compliance/compliance.go postures ops.summaries": {"CloudComplianceFrameworkPostureSummaries", "CloudComplianceRulePostureSummaries"},
+}
 
-// TestScopeRequirementsKeysAreUsed checks that every scopeRequirements key is
-// an operation name some HandleAPIError call passes. The table is an exact
-// lookup, so a key that no call passes never shows its scope on a 403.
-func TestScopeRequirementsKeysAreUsed(t *testing.T) {
-	t.Parallel()
-	used := map[string]bool{}
+// handleAPIErrorOperations returns the operation of every HandleAPIError call
+// in the API and command packages: each string literal passed, and the
+// literals indirectOperations gives for the other calls. It fails the test
+// on an indirect call that indirectOperations does not list.
+func handleAPIErrorOperations(t *testing.T) map[string][]string {
+	t.Helper()
+	ops := map[string][]string{} // operation -> call sites
 	for _, dir := range []string{".", "../cmd", "../cmdutil"} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			src, err := os.ReadFile(path) //nolint:gosec // reads this repository's own source
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, path, nil, 0)
 			if err != nil {
 				return err
 			}
-			for _, m := range operationArg.FindAllStringSubmatch(string(src), -1) {
-				used[m[1]] = true
+			rel := filepath.ToSlash(path)
+			for _, decl := range file.Decls {
+				fn := "" // the enclosing function; "" outside one
+				if f, ok := decl.(*ast.FuncDecl); ok {
+					fn = f.Name.Name
+				}
+				ast.Inspect(decl, func(n ast.Node) bool {
+					call, ok := n.(*ast.CallExpr)
+					if !ok || len(call.Args) != 2 || !isHandleAPIError(call.Fun) {
+						return true
+					}
+					where := fmt.Sprintf("%s:%d", rel, fset.Position(call.Pos()).Line)
+					if lit, ok := call.Args[1].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						op, _ := strconv.Unquote(lit.Value)
+						ops[op] = append(ops[op], where)
+						return true
+					}
+					if rel == "errors.go" {
+						return true // HandleAPIError itself and its helpers
+					}
+					arg := types.ExprString(call.Args[1])
+					key := strings.Join([]string{strings.TrimPrefix(rel, "./"), fn, arg}, " ")
+					names, ok := indirectOperations[key]
+					if !ok {
+						t.Errorf("%s passes %s to HandleAPIError in %s; pass a gofalcon operation name, or list %q in indirectOperations", where, arg, fn, key)
+					}
+					for _, op := range names {
+						ops[op] = append(ops[op], where)
+					}
+					return true
+				})
 			}
 			return nil
 		})
@@ -194,33 +238,69 @@ func TestScopeRequirementsKeysAreUsed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Some operation names reach HandleAPIError through a variable rather
-	// than a literal at the call.
-	for _, viaVariable := range []string{
-		"ClusterCombined", "ContainerCombined", "CombinedImageDetail", // kubernetes list()
-		"BatchInitSessions", "BatchCmd", "BatchActiveResponderCmd", "BatchAdminCmd", // rtr op
-	} {
-		used[viaVariable] = true
+	return ops
+}
+
+func isHandleAPIError(fun ast.Expr) bool {
+	switch f := fun.(type) {
+	case *ast.Ident:
+		return f.Name == "HandleAPIError"
+	case *ast.SelectorExpr:
+		return f.Sel.Name == "HandleAPIError"
 	}
-	// These commands pass a human-readable operation, such as "query IOM
-	// findings", so their keys here never match and a 403 shows no scope.
-	// Remove a key from this list when its call sites pass the operation name.
-	unmatched := []string{
-		"CloudSecurityAssetsQueries", "CloudSecurityAssetsEntitiesGet",
-		"CombinedCloudRisks",
-		"CspmEvaluationsIomQueries", "CspmEvaluationsIomEntities",
-		"QueryComplianceFrameworks", "QueryComplianceControls",
-		"CloudComplianceFrameworkPostureSummaries", "CloudComplianceRulePostureSummaries",
-		"QuerySuppressionRules", "GetSuppressionRules",
+	return false
+}
+
+// TestScopeRequirementsMatchTheCalls checks the table both ways. Every
+// operation a HandleAPIError call passes is a key, so a 403 names its scope,
+// and every key is an operation some call passes: the table is an exact
+// lookup, so any other key is dead.
+func TestScopeRequirementsMatchTheCalls(t *testing.T) {
+	t.Parallel()
+	ops := handleAPIErrorOperations(t)
+	for op, where := range ops {
+		if _, ok := scopeRequirements[op]; !ok {
+			t.Errorf("%s passes %q to HandleAPIError, but scopeRequirements has no scope for it", strings.Join(where, ", "), op)
+		}
 	}
 	for op := range scopeRequirements {
-		if !used[op] && !slices.Contains(unmatched, op) {
+		if _, ok := ops[op]; !ok {
 			t.Errorf("scopeRequirements has %q, but no HandleAPIError call passes it", op)
 		}
 	}
-	for _, op := range unmatched {
-		if used[op] {
-			t.Errorf("a HandleAPIError call now passes %q; remove it from the unmatched list", op)
+}
+
+// TestHandleAPIError_PostureNotFound checks that a 404 from the posture
+// summaries of cloud-compliance frameworks and rules names both causes:
+// unknown IDs, which is what the API answers live, or a tenant without the
+// posture feature. Other operations, also QueryRule, which cloud-policies
+// shares, keep the short text.
+func TestHandleAPIError_PostureNotFound(t *testing.T) {
+	t.Parallel()
+	for op, want := range map[string]string{
+		"CloudComplianceRulePostureSummaries":      "CloudComplianceRulePostureSummaries: " + PostureNotFound,
+		"CloudComplianceFrameworkPostureSummaries": "CloudComplianceFrameworkPostureSummaries: " + PostureNotFound,
+		"QueryRule":             "QueryRule: resource not found (HTTP 404)",
+		"GetComplianceControls": "GetComplianceControls: resource not found (HTTP 404)",
+	} {
+		if got := HandleAPIError(runtime.NewAPIError("op", nil, 404), op).Error(); got != want {
+			t.Errorf("HandleAPIError(404, %q) = %q, want %q", op, got, want)
 		}
+	}
+}
+
+// TestHandleAPIError_CWPPNote checks that a 403 on the container security
+// calls adds the CWPP note, as the product may be missing, and that other
+// operations don't.
+func TestHandleAPIError_CWPPNote(t *testing.T) {
+	t.Parallel()
+	const note = "Falcon Cloud Workload Protection (CWPP) product"
+	for _, op := range []string{"ClusterCombined", "ContainerCombined", "CombinedImageDetail", "ReadCombinedVulnerabilities", "ReadCombinedDetections"} {
+		if got := HandleAPIError(runtime.NewAPIError("op", nil, 403), op).Error(); !strings.Contains(got, note) {
+			t.Errorf("HandleAPIError(403, %q) = %q, want the CWPP note", op, got)
+		}
+	}
+	if got := HandleAPIError(runtime.NewAPIError("op", nil, 403), "CombinedCloudRisks").Error(); strings.Contains(got, note) {
+		t.Errorf("HandleAPIError(403, CombinedCloudRisks) = %q, want no CWPP note", got)
 	}
 }

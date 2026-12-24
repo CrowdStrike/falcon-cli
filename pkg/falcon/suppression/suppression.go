@@ -56,14 +56,7 @@ type ListParams struct {
 //
 // The endpoint has no known depth window: live, it accepts any offset.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.ApimodelsSuppressionRule, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxPage), MaxPage: MaxPage, OnPage: onPage}
 	ids, total, err := falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]string, int64, error) {
 		q := cloud_policies.NewQuerySuppressionRulesParams().WithContext(ctx)
 		q.Filter = falcon.StringPtr(p.Filter)
@@ -72,7 +65,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		q.Offset = &offset
 		resp, err := c.CloudPolicies.QuerySuppressionRules(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "query suppression rules")
+			return nil, 0, falcon.HandleAPIError(err, "QuerySuppressionRules")
 		}
 		if resp.Payload == nil {
 			return nil, 0, nil
@@ -86,7 +79,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		return getRules(ctx, c, batch)
 	})
 	if err != nil {
-		return nil, 0, falcon.HandleAPIError(err, "get suppression rules")
+		return nil, 0, falcon.HandleAPIError(err, "GetSuppressionRules")
 	}
 	return rules, total, nil
 }
@@ -96,7 +89,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsSuppressionRule, error) {
 	rules, err := getRules(ctx, c, ids)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "get suppression rules")
+		return nil, falcon.HandleAPIError(err, "GetSuppressionRules")
 	}
 	return rules, nil
 }
@@ -187,7 +180,7 @@ func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Update
 
 	resp, err := c.CloudPolicies.UpdateSuppressionRule(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "update suppression rule")
+		return nil, falcon.HandleAPIError(err, "UpdateSuppressionRule")
 	}
 	if resp.Payload == nil || len(resp.Payload.Resources) == 0 {
 		return nil, nil

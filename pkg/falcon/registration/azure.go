@@ -51,7 +51,7 @@ func ListAzureAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecificatio
 		params.Offset = &offset
 		resp, _, err := c.CspmRegistration.GetCSPMAzureAccount(params) //nolint:staticcheck // SA1019: no list-all replacement (see above)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "list Azure registrations")
+			return nil, 0, falcon.HandleAPIError(err, "GetCSPMAzureAccount")
 		}
 		if resp == nil || resp.Payload == nil {
 			return nil, 0, nil
@@ -71,7 +71,7 @@ func CreateAzureRegistration(ctx context.Context, c *client.CrowdStrikeAPISpecif
 	}
 	resp, err := c.CloudAzureRegistration.CloudRegistrationAzureCreateRegistration(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create Azure registration")
+		return nil, falcon.HandleAPIError(err, "CloudRegistrationAzureCreateRegistration")
 	}
 	if resp == nil || resp.Payload == nil {
 		return nil, nil
@@ -85,7 +85,7 @@ func DeleteAzureRegistrations(ctx context.Context, c *client.CrowdStrikeAPISpeci
 	params := cloud_azure_registration.NewCloudRegistrationAzureDeleteRegistrationParams().WithContext(ctx)
 	params.TenantIds = tenantIDs
 	if _, err := c.CloudAzureRegistration.CloudRegistrationAzureDeleteRegistration(params); err != nil {
-		return falcon.HandleAPIError(err, "delete Azure registration")
+		return falcon.HandleAPIError(err, "CloudRegistrationAzureDeleteRegistration")
 	}
 	return nil
 }

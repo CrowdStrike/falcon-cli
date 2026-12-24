@@ -84,7 +84,7 @@ func TestList(t *testing.T) {
 func TestList_APIError(t *testing.T) {
 	t.Parallel()
 	_, err := imageassessment.List(t.Context(), falcontest.NewClient(t, forbidden(t)))
-	assertForbidden(t, err, "list image assessment policies")
+	assertForbidden(t, err, "ReadPolicies")
 }
 
 func TestCreate(t *testing.T) {
@@ -130,7 +130,7 @@ func TestCreate_EmptyDescriptionOmitted(t *testing.T) {
 func TestCreate_APIError(t *testing.T) {
 	t.Parallel()
 	_, err := imageassessment.Create(t.Context(), falcontest.NewClient(t, forbidden(t)), imageassessment.CreateParams{Name: "x"})
-	assertForbidden(t, err, "create image assessment policy")
+	assertForbidden(t, err, "CreatePolicies")
 }
 
 func TestUpdate(t *testing.T) {
@@ -186,7 +186,7 @@ func TestUpdate_UnsetFieldsSentAsNull(t *testing.T) {
 func TestUpdate_APIError(t *testing.T) {
 	t.Parallel()
 	_, err := imageassessment.Update(t.Context(), falcontest.NewClient(t, forbidden(t)), imageassessment.UpdateParams{ID: "p1"})
-	assertForbidden(t, err, "update image assessment policy")
+	assertForbidden(t, err, "UpdatePolicies")
 }
 
 func TestDelete(t *testing.T) {
@@ -212,5 +212,5 @@ func TestDelete(t *testing.T) {
 func TestDelete_APIError(t *testing.T) {
 	t.Parallel()
 	err := imageassessment.Delete(t.Context(), falcontest.NewClient(t, forbidden(t)), "p1")
-	assertForbidden(t, err, "delete image assessment policy")
+	assertForbidden(t, err, "DeletePolicy")
 }

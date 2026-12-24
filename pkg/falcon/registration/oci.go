@@ -49,7 +49,7 @@ func ListOCITenancies(ctx context.Context, c *client.CrowdStrikeAPISpecification
 		params.Offset = &offset
 		resp, _, _, err := c.CloudOciRegistration.CloudSecurityRegistrationOciGetAccount(params)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "list OCI registrations")
+			return nil, 0, falcon.HandleAPIError(err, "CloudSecurityRegistrationOciGetAccount")
 		}
 		if resp == nil || resp.Payload == nil {
 			return nil, 0, nil
@@ -84,7 +84,7 @@ func CreateOCITenancy(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	}
 	resp, _, err := c.CloudOciRegistration.CloudSecurityRegistrationOciCreateAccount(params)
 	if err != nil {
-		return nil, falcon.HandleAPIError(err, "create OCI registration")
+		return nil, falcon.HandleAPIError(err, "CloudSecurityRegistrationOciCreateAccount")
 	}
 	if resp == nil || resp.Payload == nil {
 		return nil, nil
@@ -97,7 +97,7 @@ func DeleteOCITenancies(ctx context.Context, c *client.CrowdStrikeAPISpecificati
 	params := cloud_oci_registration.NewCloudSecurityRegistrationOciDeleteAccountParams().WithContext(ctx)
 	params.Ids = ids
 	if _, _, err := c.CloudOciRegistration.CloudSecurityRegistrationOciDeleteAccount(params); err != nil {
-		return falcon.HandleAPIError(err, "delete OCI registration")
+		return falcon.HandleAPIError(err, "CloudSecurityRegistrationOciDeleteAccount")
 	}
 	return nil
 }

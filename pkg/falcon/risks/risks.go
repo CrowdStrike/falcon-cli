@@ -54,14 +54,7 @@ type ListParams struct {
 //
 // The endpoint has no known depth window: live, it accepts any offset.
 func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListParams, onPage func(fetched, total int64) error) ([]*models.RisksUnionCloudRisk, int64, error) {
-	want := p.Limit
-	if want < 1 {
-		want = MaxPage
-	}
-	if p.All {
-		want = 0
-	}
-	req := falcon.WalkRequest{Want: want, MaxPage: MaxPage, OnPage: onPage}
+	req := falcon.WalkRequest{Want: falcon.Want(p.Limit, p.All, MaxPage), MaxPage: MaxPage, OnPage: onPage}
 	return falcon.WalkOffset(ctx, req, func(ctx context.Context, offset, limit int64) ([]*models.RisksUnionCloudRisk, int64, error) {
 		q := cloud_security.NewCombinedCloudRisksParams().WithContext(ctx)
 		q.Limit = &limit
@@ -70,7 +63,7 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 		q.Sort = falcon.StringPtr(p.Sort)
 		resp, err := c.CloudSecurity.CombinedCloudRisks(q)
 		if err != nil {
-			return nil, 0, falcon.HandleAPIError(err, "list cloud risks")
+			return nil, 0, falcon.HandleAPIError(err, "CombinedCloudRisks")
 		}
 		if resp.Payload == nil {
 			return nil, 0, nil
