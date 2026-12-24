@@ -57,6 +57,13 @@ var _ = Describe("read-only mode", Label("read-only-mode"), func() {
 		noCreds(falcon("hosts", "contain", "x", "--yes", "--read-only=false").inHome(home)).failsWith(ctx, 4, noAuth)
 	})
 
+	It("fails on a read_only value that is not a bool, before the credentials check", func(ctx SpecContext) {
+		noCreds(falcon("hosts", "contain", "x", "--yes").withEnv("FALCON_READ_ONLY", "yes")).
+			fails(ctx, `invalid read_only value "yes" (from FALCON_READ_ONLY)`)
+		home := writeConfig("falcon:\n  read_only: on\n")
+		noCreds(falcon("hosts", "list").inHome(home)).fails(ctx, `invalid read_only value "on"`)
+	})
+
 	It("lets --dry-run and read commands through", func(ctx SpecContext) {
 		noCreds(falcon("hosts", "contain", "x", "--dry-run", "--read-only")).failsWith(ctx, 4, noAuth)
 		noCreds(falcon("hosts", "list", "--read-only")).failsWith(ctx, 4, noAuth)
