@@ -33,7 +33,9 @@ The usual precedence applies, so `--read-only=false` or `FALCON_READ_ONLY=false`
 commands (`list`, `get`, ...) run as usual. Two kinds of write command still run:
 
 - **`--dry-run`**, which sends no change.
-- **`rtr run --level read-only`**, the default level. `active-responder` and `admin` are refused.
+- **`rtr run --level read-only`**, the default level. `active-responder` and `admin` are refused. A read-only run
+  still opens an RTR session on each host, and with `--queue-offline` it queues the command to run on offline hosts
+  when they come online.
 
 ```bash
 export FALCON_READ_ONLY=true

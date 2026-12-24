@@ -94,7 +94,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 	cmd.PersistentFlags().StringP("cloud", "r", "autodiscover", "The Falcon API Cloud Region")
 	cmd.PersistentFlags().String("base-url", "", "Override the Falcon API base URL (e.g. https://api.crowdstrike.com)")
 	cmd.PersistentFlags().StringP("profile", "p", "", "Use a specific profile from your config file")
-	cmd.PersistentFlags().Bool("read-only", false, "Refuse commands that change tenant state (create, update, delete, contain, run, ...)")
+	cmd.PersistentFlags().Bool("read-only", false, "Refuse commands that change tenant state (create, update, delete, contain, ...); --dry-run still works")
 
 	// Cloud vault settings. Each one is also read from the config file and
 	// its FALCON_* env var, such as FALCON_AWS_SECRET_NAME.

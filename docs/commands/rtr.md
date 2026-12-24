@@ -183,7 +183,7 @@ Select hosts by ID with --host, or with an FQL host filter with --filter. The fi
 
 RTR commands run on real endpoints, so every run prints the command and the number of matched hosts and asks for confirmation. Pass --yes to skip the prompt; it is required when the terminal cannot prompt. --dry-run looks the hosts up, prints them, and runs nothing.
 
-Read-only mode (--read-only or FALCON_READ_ONLY) allows only --level read-only, or --dry-run.
+Read-only mode (--read-only or FALCON_READ_ONLY) allows only --level read-only, or --dry-run. A read-only run still opens RTR sessions on the hosts, and with --queue-offline it queues the command to run on offline hosts when they come online.
 
 --timeout sets how long the RTR cloud waits for hosts to answer each request (session start, then command). Hosts that do not answer in time are reported as incomplete.
 
@@ -412,8 +412,9 @@ at that level, and the API client needs that level's scope:
 filter, `--filter`. `get` (file retrieval) is not supported yet.
 
 In [read-only mode](../guides/write-commands.md#read-only-mode), `rtr run` runs only at `--level read-only`, the
-default. `active-responder` and `admin` are refused unless you pass `--dry-run`. Read-only RTR still reads any file or
-registry key on the host.
+default. `active-responder` and `admin` are refused unless you pass `--dry-run`. A read-only run still acts on real
+hosts: it opens an RTR session on each one, it can read any file or registry key there, and with `--queue-offline` it
+queues the command to run on offline hosts when they come online.
 
 ### Run results
 

@@ -62,7 +62,7 @@ Every command takes these flags.
 | `--oci-compartment-id` | string |  | OCID of the compartment of --oci-vault-name |
 | `--oci-vault-name` | string |  | OCI Vault that holds the settings |
 | `-p, --profile` | string |  | Use a specific profile from your config file |
-| `--read-only` | bool |  | Refuse commands that change tenant state (create, update, delete, contain, run, ...) |
+| `--read-only` | bool |  | Refuse commands that change tenant state (create, update, delete, contain, ...); --dry-run still works |
 | `--verbose` | bool |  | Enable verbose logging |
 | `--version` | bool |  | Show version |
 <!-- END GENERATED -->
