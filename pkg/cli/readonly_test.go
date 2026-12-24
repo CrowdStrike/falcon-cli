@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -106,12 +107,26 @@ func TestReadOnly(t *testing.T) {
 		env         map[string]string // set after the credentials
 		noCreds     bool              // run without FALCON_CLIENT_ID/SECRET
 		file        string
-		wantRefused bool // want an error that wraps cmdutil.ErrReadOnly
+		wantRefused bool   // want an error that wraps cmdutil.ErrReadOnly
+		wantErr     string // want an error with this text, not ErrReadOnly
 	}{
 		{name: "off by default", path: contain, args: []string{"hosts", "contain", "x", "--yes"}},
 		{name: "flag refuses a write", path: contain, args: []string{"hosts", "contain", "x", "--yes", "--read-only"}, wantRefused: true},
 		{name: "env refuses a write", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": "true"}, wantRefused: true},
 		{name: "env 1 refuses a write", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": "1"}, wantRefused: true},
+		{name: "env yes is an error", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": "yes"}, wantErr: `invalid read_only value "yes" (from FALCON_READ_ONLY): must be true or false`},
+		{name: "env on is an error", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": "on"}, wantErr: `invalid read_only value "on" (from FALCON_READ_ONLY)`},
+		{name: "env yes stops a read command", path: list, args: []string{"hosts", "list"}, env: map[string]string{"FALCON_READ_ONLY": "yes"}, wantErr: `invalid read_only value "yes"`},
+		{name: "env empty is unset", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": ""}},
+		{name: "env empty falls back to the file", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": ""}, file: "falcon:\n  read_only: true\n", wantRefused: true},
+		{name: "file yes is an error", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, file: "falcon:\n  read_only: yes\n", wantErr: `invalid read_only value "yes" (from read_only in the falcon section of `},
+		{name: "file maybe is an error", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, file: "falcon:\n  read_only: maybe\n", wantErr: `invalid read_only value "maybe"`},
+		{name: "file maybe in a profile names the profile", path: contain, args: []string{"hosts", "contain", "x", "--yes", "--profile", "eu"}, file: "eu:\n  read_only: maybe\n", wantErr: `(from read_only in the eu section of `},
+		{name: "file quoted true refuses a write", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, file: "falcon:\n  read_only: \"true\"\n", wantRefused: true},
+		{name: "file empty is unset", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, file: "falcon:\n  read_only:\n"},
+		{name: "file empty string is unset", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, file: "falcon:\n  read_only: \"\"\n"},
+		{name: "bad value lets version run", args: []string{"version"}, env: map[string]string{"FALCON_READ_ONLY": "yes"}},
+		{name: "bad value lets help run", args: []string{"help", "hosts"}, file: "falcon:\n  read_only: maybe\n"},
 		{name: "env false allows a write", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": "false"}},
 		{name: "file bool in the falcon section", path: contain, args: []string{"hosts", "contain", "x", "--yes"}, file: "falcon:\n  read_only: true\n", wantRefused: true},
 		{name: "file in a profile", path: contain, args: []string{"hosts", "contain", "x", "--yes", "--profile", "ro"}, file: "ro:\n  read_only: true\n", wantRefused: true},
@@ -155,6 +170,13 @@ func TestReadOnly(t *testing.T) {
 
 			got, err := runReadOnly(t, tt.path, tt.args...)
 			switch {
+			case tt.wantErr != "":
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || errors.Is(err, cmdutil.ErrReadOnly) {
+					t.Fatalf("Execute(%v) error = %v, want one that contains %q", tt.args, err, tt.wantErr)
+				}
+				if got.ran || got.requests != 0 {
+					t.Errorf("command ran = %v and sent %d requests after a bad read_only, want neither", got.ran, got.requests)
+				}
 			case tt.wantRefused:
 				if !errors.Is(err, cmdutil.ErrReadOnly) {
 					t.Fatalf("Execute(%v) error = %v, want cmdutil.ErrReadOnly", tt.args, err)
@@ -174,47 +196,62 @@ func TestReadOnly(t *testing.T) {
 	}
 }
 
-// TestReadOnlyMessage checks the text of the refusal and that execute prints
-// it once, without the usage, with exit status 1.
+// TestReadOnlyMessage checks the text of the refusal and of a bad read_only
+// value, and that execute prints it once, without the usage, with exit
+// status 1.
 func TestReadOnlyMessage(t *testing.T) {
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
 	keyring.MockInit()
 	isolateEnv(t)
-	t.Setenv("FALCON_READ_ONLY", "true")
 
 	tests := []struct {
+		name string
+		env  string // FALCON_READ_ONLY
 		args []string
 		want string
 	}{
 		{
+			name: "write command",
+			env:  "true",
 			args: []string{"hosts", "contain", "x", "--yes"},
 			want: "Error: falcon hosts contain changes tenant state, and read-only mode is on " +
 				"(--read-only, FALCON_READ_ONLY or read_only in the config); use --dry-run to preview the change\n",
 		},
 		{
+			name: "rtr run as admin",
+			env:  "true",
 			args: []string{"rtr", "run", "--host", "x", "--command", "ps", "--level", "admin", "--yes"},
 			want: "Error: falcon rtr run changes tenant state, and read-only mode is on " +
 				"(--read-only, FALCON_READ_ONLY or read_only in the config); use --dry-run to preview the change, " +
 				"or --level read-only\n",
 		},
+		{
+			name: "bad value",
+			env:  "yes",
+			args: []string{"hosts", "list"},
+			want: "Error: invalid read_only value \"yes\" (from FALCON_READ_ONLY): must be true or false\n",
+		},
 	}
 	for _, tt := range tests {
-		viper.Reset()
-		config.ConfigFile = ""
-		f := factory.New("test")
-		f.IOStreams.Out = io.Discard
-		f.IOStreams.ErrOut = io.Discard
-		rootCmd := root.NewCmdRoot(f, "test")
-		rootCmd.PersistentPreRunE = persistentPreRun(f)
-		rootCmd.SetArgs(tt.args)
-		var stderr bytes.Buffer
-		if code := execute(t.Context(), rootCmd, &stderr); code != exitError {
-			t.Errorf("execute(%v) = %d, want %d", tt.args, code, exitError)
-		}
-		if stderr.String() != tt.want {
-			t.Errorf("execute(%v) printed:\n%s\nwant:\n%s", tt.args, stderr.String(), tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("FALCON_READ_ONLY", tt.env)
+			viper.Reset()
+			config.ConfigFile = ""
+			t.Cleanup(func() { viper.Reset(); config.ConfigFile = "" })
+			f := factory.New("test")
+			f.IOStreams.Out = io.Discard
+			f.IOStreams.ErrOut = io.Discard
+			rootCmd := root.NewCmdRoot(f, "test")
+			rootCmd.PersistentPreRunE = persistentPreRun(f)
+			rootCmd.SetArgs(tt.args)
+			var stderr bytes.Buffer
+			if code := execute(t.Context(), rootCmd, &stderr); code != exitError {
+				t.Errorf("execute(%v) = %d, want %d", tt.args, code, exitError)
+			}
+			if stderr.String() != tt.want {
+				t.Errorf("execute(%v) printed:\n%s\nwant:\n%s", tt.args, stderr.String(), tt.want)
+			}
+		})
 	}
-	viper.Reset()
 }

@@ -166,10 +166,10 @@ A profile inherits the vault settings, `credential_store` and `client_secret` fr
 
 ## Read-only mode
 
-`read_only: true` refuses every command that changes tenant state, except with `--dry-run`. Set it in a profile, or in
-the `falcon` section so that every profile inherits it; a profile can turn it off again with `read_only: false`. It is
-also the `--read-only` flag and the `FALCON_READ_ONLY` environment variable, with the usual precedence, so
-`--read-only=false` overrides the file for one command:
+`read_only: true` refuses every command that changes tenant state, except with `--dry-run` and `rtr run` at
+`--level read-only`. Set it in a profile, or in the `falcon` section so that every profile inherits it; a profile can
+turn it off again with `read_only: false`. It is also the `--read-only` flag and the `FALCON_READ_ONLY` environment
+variable, with the usual precedence, so `--read-only=false` overrides the file for one command:
 
 ```yaml
 falcon:
@@ -179,6 +179,10 @@ prod-eu:
 lab:
   read_only: false
 ```
+
+The value must be `true` or `false` (or `1`, `0`, `t`, `f`, in any case). Any other value, such as `yes` or `on`,
+makes every command that calls the API fail with exit code `1`, so a typo can't turn the mode off. An empty value is
+the same as no value.
 
 Read-only mode is a guardrail, not a security boundary; see [Read-only mode](write-commands.md#read-only-mode) for
 what it allows. Only an API client with Read scopes alone guarantees that nothing changes.
