@@ -21,6 +21,7 @@
 package root
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -253,6 +254,113 @@ func TestGroupScopes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// readOnlyWithWriteScope lists the commands that need a Write scope outright
+// but only read, so they are not write commands. Each entry says why. Any
+// other command that needs a Write scope must be a write command, so that
+// read-only mode refuses it: a new command fails closed until it is either
+// marked with cmdutil.AddWriteFlags or added here after review.
+var readOnlyWithWriteScope = map[string]string{
+	// RevealUninstallToken only returns the token; the API puts it under
+	// Sensor update policies: Write.
+	"falcon maintenance-token get": "reveals the token, changes nothing",
+	// The RTR admin script and put-file library is read through the admin
+	// Write scope: RTRListScripts and RTRGetScriptsV2, RTRListPutFiles and
+	// RTRGetPutFilesV2.
+	"falcon rtr scripts get":    "reads the script library",
+	"falcon rtr scripts list":   "reads the script library",
+	"falcon rtr put-files get":  "reads the put-file library",
+	"falcon rtr put-files list": "reads the put-file library",
+}
+
+// readOnlyAllowed lists the write commands that read-only mode lets run with
+// their default flags. Each entry says why; see cmdutil.ReadOnlyIf.
+var readOnlyAllowed = map[string]string{
+	"falcon rtr run": "the default --level read-only runs only read-only RTR commands",
+}
+
+// TestWriteScopeMeansWrite checks that every command that needs a Write scope
+// outright, without a "(with --flag)" condition, is a write command, unless
+// readOnlyWithWriteScope says why not.
+func TestWriteScopeMeansWrite(t *testing.T) {
+	root := NewCmdRoot(factory.New("test"), "test")
+	seen := map[string]bool{}
+	for _, c := range leaves(root) {
+		path := c.CommandPath()
+		needsWrite := slices.ContainsFunc(declaredScopes(c), func(s string) bool {
+			return strings.HasSuffix(s, ": Write")
+		})
+		if !needsWrite {
+			continue
+		}
+		isWrite := c.Annotations[cmdutil.AnnotationWrite] == "true"
+		_, allowed := readOnlyWithWriteScope[path]
+		seen[path] = true
+		switch {
+		case isWrite && allowed:
+			t.Errorf("%s is a write command; remove it from readOnlyWithWriteScope", path)
+		case !isWrite && !allowed:
+			t.Errorf("%s needs a Write scope but is not a write command; use cmdutil.AddWriteFlags, "+
+				"or, if it only reads, add it to readOnlyWithWriteScope with the reason", path)
+		}
+	}
+	for path := range readOnlyWithWriteScope {
+		if !seen[path] {
+			t.Errorf("readOnlyWithWriteScope lists %s, which doesn't exist or needs no Write scope outright", path)
+		}
+	}
+}
+
+// TestReadOnlyModeTree checks what read-only mode does with every command at
+// its default flags: it refuses each write command, except those in
+// readOnlyAllowed, and lets every other command run.
+func TestReadOnlyModeTree(t *testing.T) {
+	root := NewCmdRoot(factory.New("test"), "test")
+	seen := map[string]bool{}
+	for _, c := range leaves(root) {
+		path := c.CommandPath()
+		isWrite := c.Annotations[cmdutil.AnnotationWrite] == "true"
+		_, allowed := readOnlyAllowed[path]
+		seen[path] = true
+		err := cmdutil.CheckReadOnly(c)
+		refused := errors.Is(err, cmdutil.ErrReadOnly)
+		switch {
+		case err != nil && !refused:
+			t.Errorf("%s: CheckReadOnly() = %v, want nil or ErrReadOnly", path, err)
+		case isWrite && !allowed && !refused:
+			t.Errorf("%s is a write command, but read-only mode lets it run", path)
+		case isWrite && allowed && refused:
+			t.Errorf("%s is in readOnlyAllowed, but read-only mode refuses it: %v", path, err)
+		case !isWrite && allowed:
+			t.Errorf("%s is in readOnlyAllowed but is not a write command", path)
+		case !isWrite && refused:
+			t.Errorf("%s is not a write command, but read-only mode refuses it", path)
+		}
+	}
+	for path := range readOnlyAllowed {
+		if !seen[path] {
+			t.Errorf("readOnlyAllowed lists %s, which doesn't exist", path)
+		}
+	}
+}
+
+// TestOnlyRootHasPersistentPreRun checks that no command but the root sets a
+// persistent pre-run hook. Cobra runs only the nearest one, so a hook on a
+// group would skip the root's, and with it read-only mode and the auth check.
+func TestOnlyRootHasPersistentPreRun(t *testing.T) {
+	root := NewCmdRoot(factory.New("test"), "test")
+	var walk func(*cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		for _, c := range cmd.Commands() {
+			if c.PersistentPreRun != nil || c.PersistentPreRunE != nil {
+				t.Errorf("%s sets a persistent pre-run hook, which would skip the root's (read-only mode, "+
+					"the auth check); use PreRunE", c.CommandPath())
+			}
+			walk(c)
+		}
+	}
+	walk(root)
 }
 
 // TestConventions walks the whole command tree and checks the rules every
