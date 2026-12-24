@@ -67,7 +67,7 @@ falcon flight-control get <cid> <cid> --output json
 
 ## falcon flight-control list
 
-List every Flight Control child CID that the parent-CID API client can access, most recently modified first. Use a CID from this list with --member-cid (or FALCON_MEMBER_CID) to run other commands against that child.
+List every Flight Control child CID that the parent-CID API client can access, in the order the API returns them. Use a CID from this list with --member-cid (or FALCON_MEMBER_CID) to run other commands against that child.
 
 Use --sort-by to order by a column, such as name or status.
 

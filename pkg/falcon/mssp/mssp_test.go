@@ -47,6 +47,11 @@ type fakeChildren struct {
 	t         *testing.T
 	ids       []string
 	forbidden bool
+	// reverse answers each GetChildrenV2 batch in reverse order.
+	reverse bool
+	// plain404 answers GetChildrenV2 with a 404 that names no CID, as a
+	// wrong path or a missing feature would.
+	plain404 bool
 
 	mu      sync.Mutex
 	offsets []string
@@ -91,6 +96,10 @@ func (f *fakeChildren) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.t.Errorf("decode GetChildrenV2 body: %v", err)
 		}
 		f.batches = append(f.batches, body.IDs)
+		if f.plain404 {
+			falcontest.WriteJSON(f.t, w, http.StatusNotFound, map[string]any{"errors": []map[string]any{{"code": 404, "message": "Not Found"}}, "resources": []any{}})
+			return
+		}
 		resources := []map[string]any{}
 		errs := []map[string]any{}
 		for _, id := range body.IDs {
@@ -99,6 +108,9 @@ func (f *fakeChildren) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			} else {
 				errs = append(errs, map[string]any{"code": 404, "id": id, "message": "cid, " + id + ", was not found"})
 			}
+		}
+		if f.reverse {
+			slices.Reverse(resources)
 		}
 		status := http.StatusOK
 		switch {
@@ -115,6 +127,25 @@ func (f *fakeChildren) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func TestListChildren(t *testing.T) {
 	t.Parallel()
+
+	t.Run("keeps the QueryChildren order when GetChildrenV2 reorders a batch", func(t *testing.T) {
+		t.Parallel()
+		fake := newFakeChildren(t, 150)
+		fake.reverse = true
+		c := falcontest.NewClient(t, fake)
+
+		got, err := ListChildren(t.Context(), c)
+		if err != nil {
+			t.Fatalf("ListChildren() error = %v", err)
+		}
+		var cids []string
+		for _, ch := range got {
+			cids = append(cids, *ch.ChildCid)
+		}
+		if !slices.Equal(cids, fake.ids) {
+			t.Errorf("children are not in QueryChildren order: first %v", cids[:3])
+		}
+	})
 
 	t.Run("pages through every child and describes them in batches of 100", func(t *testing.T) {
 		t.Parallel()
@@ -214,14 +245,58 @@ func TestGetChildren(t *testing.T) {
 		}
 	})
 
-	// gofalcon has no reader for this 404 and drops its body, so for now an
-	// all-unknown batch is an error. Change this test when gofalcon decodes it.
-	t.Run("all unknown (404) is an HTTP 404 error", func(t *testing.T) {
+	// gofalcon has no reader for this 404 (crowdstrike/gofalcon#801), so
+	// GetChildren decodes it and treats it as a batch with no child.
+	t.Run("all unknown (404) returns no children and no error", func(t *testing.T) {
 		t.Parallel()
 		fake := newFakeChildren(t, 1)
 		c := falcontest.NewClient(t, fake)
 
-		_, err := GetChildren(t.Context(), c, []string{unknown})
+		got, err := GetChildren(t.Context(), c, []string{unknown, strings.Repeat("d", 32)})
+		if err != nil {
+			t.Fatalf("GetChildren() error = %v", err)
+		}
+		if got == nil || len(got) != 0 {
+			t.Errorf("GetChildren() = %v, want an empty non-nil slice", got)
+		}
+	})
+
+	t.Run("one all-unknown batch of many keeps the other batches", func(t *testing.T) {
+		t.Parallel()
+		fake := newFakeChildren(t, 150)
+		c := falcontest.NewClient(t, fake)
+
+		// Batch 1 is 100 known CIDs, batch 2 is 100 unknown ones (a 404),
+		// and batch 3 is the other 50 known CIDs.
+		ids := slices.Clone(fake.ids[:100])
+		for i := range 100 {
+			ids = append(ids, fmt.Sprintf("%032x", 0xe000+i))
+		}
+		ids = append(ids, fake.ids[100:]...)
+
+		got, err := GetChildren(t.Context(), c, ids)
+		if err != nil {
+			t.Fatalf("GetChildren() error = %v", err)
+		}
+		var cids []string
+		for _, ch := range got {
+			cids = append(cids, *ch.ChildCid)
+		}
+		if !slices.Equal(cids, fake.ids) {
+			t.Errorf("GetChildren() returned %d children, want the 150 known ones in order", len(cids))
+		}
+		if len(fake.batches) != 3 {
+			t.Errorf("GetChildrenV2 requests = %d, want 3", len(fake.batches))
+		}
+	})
+
+	t.Run("a 404 that names no requested CID stays an error", func(t *testing.T) {
+		t.Parallel()
+		fake := newFakeChildren(t, 1)
+		fake.plain404 = true
+		c := falcontest.NewClient(t, fake)
+
+		_, err := GetChildren(t.Context(), c, fake.ids)
 		if err == nil || !strings.Contains(err.Error(), "GetChildrenV2: resource not found (HTTP 404)") {
 			t.Errorf("GetChildren() error = %v, want the HTTP 404", err)
 		}

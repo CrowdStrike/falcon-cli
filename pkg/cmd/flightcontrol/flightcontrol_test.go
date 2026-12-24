@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -190,6 +191,24 @@ func TestGet(t *testing.T) {
 			t.Errorf("stdout = %q, want Acme Corp", out)
 		}
 		if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2") || !strings.Contains(err.Error(), globexCID) {
+			t.Errorf("error = %v, want ErrIncomplete naming %s", err, globexCID)
+		}
+	})
+
+	t.Run("all-unknown CIDs print nothing and are named", func(t *testing.T) {
+		t.Parallel()
+		// The live API answers 404 with one error per unknown CID.
+		h := cmdtest.Routes{"POST " + childrenEntitiesPath: cmdtest.Response{Status: http.StatusNotFound, Body: map[string]any{
+			"errors":    []map[string]any{{"code": 404, "id": globexCID, "message": "cid, " + globexCID + ", was not found"}},
+			"resources": []any{},
+		}}}.Handler(t)
+		env := cmdtest.NewEnv(t, h)
+
+		out, _, err := env.Run(NewFlightControlCmd(env.Factory), "get", globexCID, "-o", "json")
+		if strings.TrimSpace(out) != "[]" {
+			t.Errorf("stdout = %q, want []", out)
+		}
+		if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 1 IDs did not match any child CID: "+globexCID) {
 			t.Errorf("error = %v, want ErrIncomplete naming %s", err, globexCID)
 		}
 	})

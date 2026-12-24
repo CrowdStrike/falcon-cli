@@ -49,10 +49,11 @@ var _ = Describe("flight-control", Label("flight-control"), func() {
 		Expect(field(mustRecords(res), "child_cid")).To(Equal([]string{cid}))
 	})
 
-	// The API answers 404 when every CID is unknown, and gofalcon drops that
-	// body. Change this spec when gofalcon decodes it.
-	It("fails with HTTP 404 when no CID is known", func(ctx SpecContext) {
-		falcon("flight-control", "get", unknown).fails(ctx, "GetChildrenV2: resource not found (HTTP 404)")
+	// The API answers 404 when every CID is unknown. The command reads that
+	// as no child found, prints an empty list, and names the CID.
+	It("prints nothing, then fails naming the CID, when no CID is known", func(ctx SpecContext) {
+		res := falcon("flight-control", "get", unknown, "--output", "json").fails(ctx, "1 of 1 IDs did not match any child CID: "+unknown)
+		Expect(mustRecords(res)).To(BeEmpty())
 	})
 
 	It("rejects a value that is not a CID before calling the API", func(ctx SpecContext) {
