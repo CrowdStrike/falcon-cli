@@ -44,8 +44,8 @@ prod-eu:                     # optional
   cloud: eu-1
 ```
 
-The settings are `client_id`, `client_secret`, `credential_store`, `cid`, `member_cid`, `cloud`, `base_url` and
-`page_size`, plus the vault settings in [Settings from a cloud vault](#settings-from-a-cloud-vault).
+The settings are `client_id`, `client_secret`, `credential_store`, `cid`, `member_cid`, `cloud`, `base_url`,
+`page_size` and `read_only`, plus the vault settings in [Settings from a cloud vault](#settings-from-a-cloud-vault).
 
 The file can also be JSON, TOML or INI, chosen by its extension. Without `--config`, the CLI uses the first of
 `config.yaml`, `config.yml`, `config.json`, `config.toml`, `config.ini` and `config` (read as YAML) in `~/.falcon`.
@@ -163,6 +163,29 @@ A vault setting without `credential_store: vault` is an error rather than ignore
 The vault is read once per command, before it runs, and only by commands that need credentials: `version`, `help` and `auth config` never read it. Each setting comes from the first of these that sets it: the flag, the environment variable, the vault, then the config file (the profile, then the global settings). So `FALCON_CLOUD=eu-1` overrides a `cloud` in the vault, and a vault that holds only `client_secret` uses the `client_id` in the file. A vault that holds none of the settings is an error, as is a vault that hasn't answered within 60 seconds, including the OCI instance principal lookup outside OCI. With `--verbose`, the CLI logs which settings it read from the vault (never their values). A failure to read the vault exits with code `1`; a vault that lacks `client_id` or `client_secret`, with nothing else to set them, exits with `4`.
 
 A profile inherits the vault settings, `credential_store` and `client_secret` from the global settings together: a profile that sets any of them inherits none. So a profile can read a different vault, or keep its secret in the file, while the global settings use a vault.
+
+## Read-only mode
+
+`read_only: true` refuses every command that changes tenant state, except with `--dry-run` and `rtr run` at
+`--level read-only`. Set it in a profile, or in the `falcon` section so that every profile inherits it; a profile can
+turn it off again with `read_only: false`. It is also the `--read-only` flag and the `FALCON_READ_ONLY` environment
+variable, with the usual precedence, so `--read-only=false` overrides the file for one command:
+
+```yaml
+falcon:
+  read_only: true
+prod-eu:
+  cloud: eu-1               # inherits read_only: true
+lab:
+  read_only: false
+```
+
+The value must be `true` or `false` (or `1`, `0`, `t`, `f`, in any case). Any other value, such as `yes` or `on`,
+makes every command that calls the API fail with exit code `1`, so a typo can't turn the mode off. An empty value is
+the same as no value.
+
+Read-only mode is a guardrail, not a security boundary; see [Read-only mode](write-commands.md#read-only-mode) for
+what it allows. Only an API client with Read scopes alone guarantees that nothing changes.
 
 ## Retries
 

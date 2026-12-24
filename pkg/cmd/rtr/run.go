@@ -102,6 +102,11 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 			skip the prompt; it is required when the terminal cannot prompt.
 			--dry-run looks the hosts up, prints them, and runs nothing.
 
+			Read-only mode (--read-only or FALCON_READ_ONLY) allows only
+			--level read-only, or --dry-run. A read-only run still opens RTR
+			sessions on the hosts, and with --queue-offline it queues the
+			command to run on offline hosts when they come online.
+
 			--timeout sets how long the RTR cloud waits for hosts to answer each
 			request (session start, then command). Hosts that do not answer in time
 			are reported as incomplete.
@@ -144,6 +149,10 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30*time.Second, "How long to wait for hosts to answer each RTR request (1s to 5m)")
 	cmd.Flags().BoolVar(&opts.QueueOffline, "queue-offline", false, "Queue the session and command for hosts that are offline")
 	cmdutil.AddWriteFlags(cmd, &opts.Write)
+	// Read-only mode allows the read-only level: its commands read the host
+	// and don't change it, but the run still opens RTR sessions on the hosts,
+	// and --queue-offline queues the command to run later.
+	cmdutil.ReadOnlyIf(cmd, "level", levelReadOnly.String())
 	_ = cmd.MarkFlagRequired("command")
 	cmd.MarkFlagsOneRequired("host", "filter")
 	cmd.MarkFlagsMutuallyExclusive("host", "filter")

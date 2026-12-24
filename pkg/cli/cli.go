@@ -133,6 +133,23 @@ func persistentPreRun(f *factory.Factory) func(*cobra.Command, []string) error {
 		// their debug lines.
 		setupLogging(f.IOStreams.ErrOut, viper.GetBool("verbose"))
 
+		// Read-only mode refuses a write command before the vault, the
+		// keychain, the credentials check or any request, so it holds even
+		// when those would fail. Write commands need auth, so a config error
+		// has already stopped them above. read_only comes from --read-only,
+		// else FALCON_READ_ONLY, else the profile or the falcon section. A
+		// value that is not a bool stops every command that needs auth, like
+		// other config errors, so a typo can't turn the mode off.
+		readOnly, err := readOnlyMode(viper.GetViper(), viper.GetString("profile"))
+		if err != nil && utils.IsAuthCheckEnabled(cmd) {
+			return err
+		}
+		if readOnly {
+			if err := cmdutil.CheckReadOnly(cmd); err != nil {
+				return err
+			}
+		}
+
 		// Load the config after initConfig has loaded the file and bound
 		// --profile, the flags and the FALCON_* env vars, and require
 		// credentials. Commands exempt from the auth check skip this, so a

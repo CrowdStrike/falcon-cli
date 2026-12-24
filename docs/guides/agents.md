@@ -50,6 +50,12 @@ An HTTP 403 means the API client lacks a scope; the error and `--help` name it. 
 
 A command that changes tenant state has `--dry-run` and `--yes` flags.
 
+- In read-only mode (`--read-only`, `FALCON_READ_ONLY` or `read_only` in the config), write commands fail with exit
+  code `1` and "read-only mode is on"; `--dry-run` and `rtr run --level read-only` still work. A read-only `rtr run`
+  still opens RTR sessions on real hosts, and `--queue-offline` queues the command to run later.
+- Don't turn read-only mode off by any means: not with `--read-only=false` or `FALCON_READ_ONLY=false`, not by picking
+  another profile with `--profile` or `FALCON_PROFILE`, not by pointing `--config` or `FALCON_CONFIG` at another file,
+  and not by editing the config file. Tell the user and let them decide.
 - Run it with `--dry-run` first and show the user what would change. A dry run changes nothing.
 - Pass `--yes` only after the user agrees. Without a terminal, a write command refuses to run unless it gets `--yes`.
 
