@@ -613,3 +613,27 @@ func TestList_QueryPastTheWindowFailsFast(t *testing.T) {
 		}
 	}
 }
+
+// TestAggregate_Table checks the table of aggregate: VALUE and COUNT, with
+// --columns and --no-headers.
+func TestAggregate_Table(t *testing.T) {
+	t.Parallel()
+	h := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{{
+			"name":    "product",
+			"buckets": []map[string]any{{"label": "epp", "count": 10}, {"label": "idp", "count": 3}},
+		}}})
+	})
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-o", "csv"}, "VALUE,COUNT\nepp,10\nidp,3\n"},
+		{[]string{"--columns", "value", "--no-headers"}, "epp\nidp\n"},
+	} {
+		out, _, err := runBoth(t, h, append([]string{"aggregate", "--group-by", "product"}, tt.args...)...)
+		if err != nil || out != tt.want {
+			t.Errorf("%v: stdout = %q, error %v; want %q", tt.args, out, err, tt.want)
+		}
+	}
+}

@@ -43,6 +43,7 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 		interval string
 		size     int32
 		out      string
+		table    cmdutil.TableFormattingOptions
 	)
 
 	cmd := &cobra.Command{
@@ -59,6 +60,9 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 		Example: templates.Examples(`
 			# How many alerts each product has
 			falcon alerts aggregate --group-by product
+
+			# The products alone, with no header
+			falcon alerts aggregate --group-by product --columns value --no-headers
 
 			# New endpoint detections by severity
 			falcon alerts aggregate --group-by severity_name --product epp --status new
@@ -92,7 +96,7 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return output.NewPrinter(output.Format(out), bucketTable(groupBy)).Print(f.IOStreams.Out, buckets)
+			return output.NewPrinter(output.Format(out), bucketTable, table.ToOutputTableOptions()).Print(f.IOStreams.Out, buckets)
 		},
 	}
 
@@ -101,6 +105,7 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 	cmd.Flags().Int32Var(&size, "size", 20, "Maximum number of groups (ignored with --interval)")
 	addFilterFlags(cmd, &filters)
 	cmdutil.AddOutputFlag(cmd, &out)
+	cmdutil.AddTableFormattingFlags(cmd, &table, bucketTable)
 	_ = cmd.MarkFlagRequired("group-by")
 	_ = cmd.RegisterFlagCompletionFunc("interval", cobra.FixedCompletions(intervals, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("group-by", cobra.FixedCompletions([]string{
@@ -111,15 +116,15 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 	return cmd
 }
 
-func bucketTable(field string) *output.TableDefinition {
-	return &output.TableDefinition{
-		Headers: []string{field, "COUNT"},
-		RowFunc: func(item any) []string {
-			b, ok := item.(alerts.Bucket)
-			if !ok {
-				return []string{"", ""}
-			}
-			return []string{b.Value, fmt.Sprint(b.Count)}
-		},
-	}
+// bucketTable is the table of the buckets: the value of the --group-by
+// field, then the count. A bucket is not a record, so the table has no ID.
+var bucketTable = &output.TableDefinition{
+	Headers: []string{"VALUE", "COUNT"},
+	RowFunc: func(item any) []string {
+		b, ok := item.(alerts.Bucket)
+		if !ok {
+			return []string{"", ""}
+		}
+		return []string{b.Value, fmt.Sprint(b.Count)}
+	},
 }

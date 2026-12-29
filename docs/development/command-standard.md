@@ -35,7 +35,7 @@ The reference code is `alerts` for reads and `hosts contain` for writes.
 - A noun is never a leaf command. **(tested)** A resource with sub-resources is a group, and each sub-resource has
   its own verbs: `kubernetes clusters list`, `cloud-compliance frameworks list`.
 - A command that lists the values of a field, with the count of each, is `aggregate --group-by <field>`, as in
-  `alerts aggregate`.
+  `alerts aggregate`. Its table is `VALUE` and `COUNT`, and it has `-o` and the table formatting flags. **(tested)**
 - A group only holds commands. `falcon <group>` alone prints its help and exits `0`. A word that is not one of its
   commands is a usage error that suggests the nearest names, and exits `1`, so a script that calls a removed or
   misspelled command fails. **(tested)** `cmdutil.MakeGroupsStrict` sets this up for every group under the root;

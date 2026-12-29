@@ -73,6 +73,9 @@ falcon alerts aggregate [flags]
 # How many alerts each product has
 falcon alerts aggregate --group-by product
 
+# The products alone, with no header
+falcon alerts aggregate --group-by product --columns value --no-headers
+
 # New endpoint detections by severity
 falcon alerts aggregate --group-by severity_name --product epp --status new
 
@@ -84,10 +87,14 @@ falcon alerts aggregate --group-by created_timestamp --interval day --product id
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: value, count |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--group-by` | string |  | Alert field to group by, e.g. product, status, severity_name, platform, tactic (required) |
 | `--include-hidden` | bool |  | Include alerts hidden from the Falcon console |
 | `--interval` | string |  | Group a timestamp field by period: hour, day, week or month |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--product` | stringSlice |  | Only alerts from these products (repeat or comma-separate); see 'falcon alerts --help' for the values |
 | `--severity` | stringSlice |  | Only alerts with these severities: critical, high, medium, low, informational |

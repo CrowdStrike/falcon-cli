@@ -120,6 +120,14 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return missingFlags(c, []string{"output"})
 	},
+	// An aggregate prints a table of counts, so it has -o and the table
+	// flags.
+	"aggregate-flags": func(c *cobra.Command) string {
+		if c.Name() != "aggregate" {
+			return ""
+		}
+		return missingFlags(c, append([]string{"output"}, tableFlags...))
+	},
 	// A get command prints records, so it has the table flags.
 	"get-flags": func(c *cobra.Command) string {
 		if c.Name() != "get" || c.LocalFlags().Lookup("output") == nil {
