@@ -86,6 +86,24 @@ func StringChoiceVar(cmd *cobra.Command, p *string, name, value, what string, al
 	})
 }
 
+// StringSliceChoiceVar is StringChoiceVar for a list flag: it is repeatable
+// and takes a comma list, and each value must be one of allowed.
+func StringSliceChoiceVar(cmd *cobra.Command, p *[]string, name, what string, allowed []string) {
+	cmd.Flags().StringSliceVar(p, name, nil, ChoiceFlagHelp(what, allowed))
+	_ = cmd.RegisterFlagCompletionFunc(name, cobra.FixedCompletions(lowerAll(allowed), cobra.ShellCompDirectiveNoFileComp))
+	chainPreRunE(cmd, func() error {
+		if !cmd.Flags().Changed(name) {
+			return nil
+		}
+		v, err := Choices(name, *p, allowed)
+		if err != nil {
+			return &FlagError{err: err}
+		}
+		*p = v
+		return nil
+	})
+}
+
 // shown returns allowed in lower case, with "" as `""`, for help and errors.
 func shown(allowed []string) []string {
 	out := lowerAll(allowed)

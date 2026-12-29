@@ -35,10 +35,9 @@ import (
 // delete cycle whose objects can't affect the tenant: the CLI creates a group
 // with no selectors, so it matches no assets.
 //
-// suppression create has no live spec. The CLI creates a rule for all
-// assets and sends no rule_selection_filter, which the API documents as
-// required. What such a rule suppresses is not documented, and it could hide
-// real IOM findings while it exists.
+// The suppression spec makes a rule that can hide no finding: it selects
+// only a policy rule named after itself, which doesn't exist, and only the
+// account 000000000000, which no tenant has.
 var _ = Describe("writes", Label("write"), func() {
 	BeforeEach(requireWrites)
 
@@ -87,5 +86,43 @@ var _ = Describe("writes", Label("write"), func() {
 		Eventually(func(ctx SpecContext) []map[string]any {
 			return falcon("cloud-groups", "list", "--filter", "name:'"+name+"'").records(ctx)
 		}).WithContext(ctx).WithTimeout(time.Minute).WithPolling(5 * time.Second).Should(BeEmpty())
+	})
+
+	It("creates, updates, gets and deletes a suppression rule", Label("suppression"), func(ctx SpecContext) {
+		name := fmt.Sprintf("%s%d", e2ePrefix, time.Now().UnixNano())
+
+		res := falcon("suppression", "create", "--name", name, "--description", "falcon-cli e2e test, safe to delete",
+			"--rule-name", name, "--cloud-provider", "aws", "--account-id", "000000000000", "--yes").ok(ctx)
+		id := strings.TrimSuffix(string(res.Stdout), "\n")
+		Expect(id).To(MatchRegexp(`^\S+$`), "create printed more than the ID:\n%s", res.Stdout)
+
+		deleted := false
+		DeferCleanup(func(ctx SpecContext) {
+			if deleted {
+				return
+			}
+			res := falcon("suppression", "delete", id, "--yes").run(ctx)
+			Expect(res.Code).To(BeZero(), "cleanup failed; delete suppression rule %s (%s) by hand, or run make e2e-sweep", id, name)
+		})
+
+		By("getting it back, with its filters")
+		got := falcon("suppression", "get", id).records(ctx)
+		Expect(got).To(HaveLen(1))
+		Expect(str(got[0], "rule_selection_type")).To(Equal("rule_selection_filter"))
+		Expect(str(got[0], "scope_type")).To(Equal("asset_filter"))
+		Expect(got[0]["rule_selection_filter"]).To(HaveKeyWithValue("rule_names", ConsistOf(name)))
+		Expect(got[0]["scope_asset_filter"]).To(HaveKeyWithValue("account_ids", ConsistOf("000000000000")))
+
+		By("renaming it, which keeps the rest")
+		falcon("suppression", "update", id, "--name", name+"-renamed", "--yes").ok(ctx)
+		got = falcon("suppression", "get", id).records(ctx)
+		Expect(str(got[0], "name")).To(Equal(name + "-renamed"))
+		Expect(str(got[0], "description")).To(Equal("falcon-cli e2e test, safe to delete"))
+		Expect(got[0]["scope_asset_filter"]).To(HaveKeyWithValue("account_ids", ConsistOf("000000000000")))
+
+		By("deleting it")
+		rows := falcon("suppression", "delete", id, "--yes").records(ctx)
+		Expect(rows).To(ConsistOf(map[string]any{"id": id, "result": "deleted"}))
+		deleted = true
 	})
 })

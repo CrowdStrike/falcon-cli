@@ -50,4 +50,19 @@ var _ = Describe("sweep", Label("sweep"), func() {
 		}
 		falcon(append(append([]string{"cloud-groups", "delete"}, ids...), "--yes")...).ok(ctx)
 	})
+
+	It("deletes leftover suppression rules", func(ctx SpecContext) {
+		rules := falcon("suppression", "list", "--all", "--filter", "name:*'"+e2ePrefix+"*'").records(ctx)
+		var ids []string
+		for _, r := range rules {
+			if name := str(r, "name"); strings.HasPrefix(name, e2ePrefix) {
+				ids = append(ids, str(r, "id"))
+				fmt.Fprintf(GinkgoWriter, "deleting suppression rule %s (%s)\n", str(r, "id"), name)
+			}
+		}
+		if len(ids) == 0 {
+			Skip("no leftover suppression rules")
+		}
+		falcon(append(append([]string{"suppression", "delete"}, ids...), "--yes")...).ok(ctx)
+	})
 })
