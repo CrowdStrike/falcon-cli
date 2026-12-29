@@ -119,10 +119,11 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return missingFlags(c, tableFlags)
 	},
-	// The record's ID is the last table column.
+	// The record's ID is the last table column. The rows of aggregate are
+	// counts, not records, so its table has no ID.
 	"id-last": func(c *cobra.Command) string {
 		cols := c.Annotations[cmdutil.AnnotationColumns]
-		if cols == "" {
+		if cols == "" || c.Name() == "aggregate" {
 			return ""
 		}
 		names := strings.Split(cols, ",")
@@ -239,14 +240,7 @@ func missingFlags(c *cobra.Command, want []string) string {
 // here, and the test fails while a command is listed for a rule it follows.
 // Don't add to it: a new command follows every rule.
 var standardExceptions = map[string][]string{
-	"falcon cloud-compliance frameworks":     {"id-flag", "verb"},
-	"falcon cloud-compliance rules":          {"id-flag", "verb"},
-	"falcon cloud-groups values":             {"args", "choice", "verb"},
 	"falcon cloud-policies overrides create": {"choice"},
-	"falcon kubernetes clusters":             {"verb"},
-	"falcon kubernetes containers":           {"verb"},
-	"falcon kubernetes detections":           {"verb"},
-	"falcon kubernetes images":               {"verb"},
 }
 
 // TestCommandStandard checks every runnable command against the rules, and

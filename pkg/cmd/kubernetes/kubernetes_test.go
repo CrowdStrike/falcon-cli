@@ -114,7 +114,7 @@ func runAs(t *testing.T, api *fakeAPI, tty, agent bool, args ...string) (out, er
 	env := cmdtest.NewEnv(t, api)
 	env.Factory.IOStreams.SetStdoutTTY(tty)
 	env.Factory.IOStreams.SetAgent(agent)
-	return env.Run(NewKubernetesCmd(env.Factory), append([]string{api.cmd.name, "--output", "jsonl"}, args...)...)
+	return env.Run(NewKubernetesCmd(env.Factory), append([]string{api.cmd.name, "list", "--output", "jsonl"}, args...)...)
 }
 
 func TestList(t *testing.T) {
@@ -288,7 +288,7 @@ func TestDetections_Sort(t *testing.T) {
 		sort = r.URL.Query().Get("sort")
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []any{}})
 	}))
-	if _, _, err := env.Run(NewKubernetesCmd(env.Factory), "detections", "--sort", "last_detected.desc"); err != nil {
+	if _, _, err := env.Run(NewKubernetesCmd(env.Factory), "detections", "list", "--sort", "last_detected.desc"); err != nil {
 		t.Fatalf("detections error = %v", err)
 	}
 	if sort != "last_detected.desc" {

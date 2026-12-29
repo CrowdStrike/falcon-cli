@@ -49,25 +49,25 @@ func NewCmdContainers(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{}
 
 	cmd := &cobra.Command{
-		Use:         "containers",
+		Use:         "list",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
 		Short:       "List Kubernetes containers",
 		Long:        templates.LongDesc(`List Kubernetes containers monitored by Falcon.` + "\n" + fmt.Sprintf(pagingHelp, "containers")),
 		Example: templates.Examples(`
             # The first containers (30 by default; set page_size in the config to change it)
-            falcon kubernetes containers
+            falcon kubernetes containers list
 
             # The first 1000 containers in a cluster
-            falcon kubernetes containers --filter "cluster_name:'my-cluster'" --limit 1000
+            falcon kubernetes containers list --filter "cluster_name:'my-cluster'" --limit 1000
 
             # Every container in a cluster
-            falcon kubernetes containers --all --filter "cluster_name:'my-cluster'"
+            falcon kubernetes containers list --all --filter "cluster_name:'my-cluster'"
         `),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runList(cmd, f, opts, containerTableDef, "containers", kubernetes.MaxContainerPage, kubernetes.ListContainers)
 		},
 	}
-	addListFlags(cmd, opts, containerTableDef, true)
+	addListFlags(cmd, opts, containerTableDef)
 	return cmd
 }

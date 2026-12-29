@@ -60,7 +60,7 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{}
 
 	cmd := &cobra.Command{
-		Use:         "detections",
+		Use:         "list",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
 		Short:       "List container detections",
 		Long: templates.LongDesc(`
@@ -78,16 +78,16 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 			see the rest.`),
 		Example: templates.Examples(`
             # The newest detections (30 by default; set page_size in the config to change it)
-            falcon kubernetes detections --sort last_detected.desc
+            falcon kubernetes detections list --sort last_detected.desc
 
             # Filter by severity
-            falcon kubernetes detections --filter "severity:'critical'"
+            falcon kubernetes detections list --filter "severity:'critical'"
 
             # Filter by detection type
-            falcon kubernetes detections --filter "detection_type:'malware'"
+            falcon kubernetes detections list --filter "detection_type:'malware'"
 
             # Every critical detection
-            falcon kubernetes detections --all --filter "severity:'critical'"
+            falcon kubernetes detections list --all --filter "severity:'critical'"
         `),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -97,7 +97,7 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 				})
 		},
 	}
-	addListFlags(cmd, opts, detectionTableDef, false)
+	addListFlags(cmd, opts, detectionTableDef)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	return cmd
 }

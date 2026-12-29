@@ -253,10 +253,11 @@ func TestDelete_APIError(t *testing.T) {
 	}
 }
 
-// TestDistinctValues checks that every group is read. Like the API, the fake
+// TestAggregate checks that every group is read, and that the buckets
+// count the groups for each value, the most first. Like the API, the fake
 // lowers any limit above 100 to 100, so a walk that stops on a page shorter
 // than the limit it asked for would miss the value on the last page.
-func TestDistinctValues(t *testing.T) {
+func TestAggregate(t *testing.T) {
 	t.Parallel()
 	const total = 137
 	var mu sync.Mutex
@@ -288,19 +289,20 @@ func TestDistinctValues(t *testing.T) {
 		})
 	}))
 
-	got, err := groups.DistinctValues(t.Context(), c, "environment")
+	got, err := groups.Aggregate(t.Context(), c, "environment")
 	if err != nil {
-		t.Fatalf("DistinctValues() error = %v", err)
+		t.Fatalf("Aggregate() error = %v", err)
 	}
-	if !slices.Equal(got, []string{"dev", "prod"}) {
-		t.Errorf("DistinctValues() = %q, want [dev prod]", got)
+	// 0, 2, ... 134 are prod (68), 136 is dev, the odd ones are empty.
+	if want := []groups.Bucket{{Value: "prod", Count: 68}, {Value: "dev", Count: 1}}; !slices.Equal(got, want) {
+		t.Errorf("Aggregate() = %v, want %v", got, want)
 	}
 	if len(queries) != 2 || queries[0] != "limit=100" || queries[1] != "limit=100&offset=100" {
 		t.Errorf("queries = %q, want limit=100, then offset=100", queries)
 	}
 }
 
-func TestDistinctValues_Owner(t *testing.T) {
+func TestAggregate_Owner(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{
@@ -309,21 +311,21 @@ func TestDistinctValues_Owner(t *testing.T) {
 		}})
 	}))
 
-	got, err := groups.DistinctValues(t.Context(), c, "owner")
+	got, err := groups.Aggregate(t.Context(), c, "owner")
 	if err != nil {
-		t.Fatalf("DistinctValues() error = %v", err)
+		t.Fatalf("Aggregate() error = %v", err)
 	}
-	if !slices.Equal(got, []string{"bob"}) {
-		t.Errorf("DistinctValues() = %q, want [bob]", got)
+	if want := []groups.Bucket{{Value: "bob", Count: 1}}; !slices.Equal(got, want) {
+		t.Errorf("Aggregate() = %v, want %v", got, want)
 	}
 }
 
-func TestDistinctValues_APIError(t *testing.T) {
+func TestAggregate_APIError(t *testing.T) {
 	t.Parallel()
 	c := falcontest.NewClient(t, forbidden(t))
 
-	_, err := groups.DistinctValues(t.Context(), c, "environment")
+	_, err := groups.Aggregate(t.Context(), c, "environment")
 	if err == nil || !strings.Contains(err.Error(), "ListCloudGroupsExternal: access denied (HTTP 403)") {
-		t.Fatalf("DistinctValues() error = %v, want a 403 access denied message", err)
+		t.Fatalf("Aggregate() error = %v, want a 403 access denied message", err)
 	}
 }

@@ -61,7 +61,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
             # The first cloud groups (30 by default; set page_size in the config to change it)
             falcon cloud-groups list
 
-            # Filter by environment (use 'falcon cloud-groups values --field environment' to discover values)
+            # Filter by environment (use 'falcon cloud-groups aggregate --group-by environment' to see the values)
             falcon cloud-groups list --filter "environment:'production'"
 
             # Combine filters

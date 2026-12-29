@@ -25,14 +25,50 @@ falcon cloud-groups delete --ids <id>
 
 | Command | Description |
 |---------|-------------|
+| [`falcon cloud-groups aggregate`](#falcon-cloud-groups-aggregate) | Count cloud groups, grouped by a field |
 | [`falcon cloud-groups create`](#falcon-cloud-groups-create) | Create a cloud group |
 | [`falcon cloud-groups delete`](#falcon-cloud-groups-delete) | Delete cloud groups |
 | [`falcon cloud-groups get`](#falcon-cloud-groups-get) | Get cloud groups by ID |
 | [`falcon cloud-groups list`](#falcon-cloud-groups-list) | List cloud groups |
 | [`falcon cloud-groups update`](#falcon-cloud-groups-update) | Update a cloud group |
-| [`falcon cloud-groups values`](#falcon-cloud-groups-values) | List valid values for a filterable field |
 
 All commands also take the [global flags](README.md#global-flags).
+
+## falcon cloud-groups aggregate
+
+Count the cloud groups for each value of one field, the most first. Use it to find the values that --filter takes. The API has no aggregate endpoint, so the CLI reads every group and counts them. A group with no value isn't counted; for owner, a group counts for its first owner.
+
+```
+falcon cloud-groups aggregate [flags]
+```
+
+**Required API scopes**
+
+- Cloud Groups V2: Read
+
+**Examples**
+
+```bash
+# The environments in use, and how many groups each has
+falcon cloud-groups aggregate --group-by environment
+
+# Then list the groups of one of them
+falcon cloud-groups list --filter "environment:'prod'"
+
+# Only the business units, one per line
+falcon cloud-groups aggregate --group-by business_unit --columns value --no-headers
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: value, count |
+| `--group-by` | string |  | Field to count by: environment, business_unit, business_impact or owner (required) |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-groups create
 
@@ -157,7 +193,7 @@ falcon cloud-groups list [flags]
 # The first cloud groups (30 by default; set page_size in the config to change it)
 falcon cloud-groups list
 
-# Filter by environment (use 'falcon cloud-groups values --field environment' to discover values)
+# Filter by environment (use 'falcon cloud-groups aggregate --group-by environment' to see the values)
 falcon cloud-groups list --filter "environment:'production'"
 
 # Combine filters
@@ -217,38 +253,5 @@ falcon cloud-groups update <id> --name "New Name"
 | `--environment` | string |  | New environment: "", dev, test, stage or prod |
 | `--name` | string |  | New name |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
-
-## falcon cloud-groups values
-
-Fetch all cloud groups and return the distinct non-empty values for a field. Use this to discover valid FQL filter values — the CLI equivalent of a UI dropdown.
-
-Supported fields: environment, business_unit, business_impact, owner
-
-```
-falcon cloud-groups values [flags]
-```
-
-**Required API scopes**
-
-- Cloud Groups V2: Read
-
-**Examples**
-
-```bash
-# See what environments exist (use in --filter)
-falcon cloud-groups values --field environment
-
-# See what business units exist
-falcon cloud-groups values --field business_unit
-
-# Then filter by one of those values
-falcon cloud-groups list --filter "environment:'production'"
-```
-
-**Flags**
-
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--field` | string |  | Field to list values for (environment, business_unit, business_impact, owner) (required) |
 
 <!-- END GENERATED -->

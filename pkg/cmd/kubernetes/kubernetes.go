@@ -57,20 +57,33 @@ func NewKubernetesCmd(f *factory.Factory) *cobra.Command {
 		Long:        templates.LongDesc(`Query Kubernetes containers, clusters, and images protected by Falcon.`),
 		Example: templates.Examples(`
             # List running containers
-            falcon kubernetes containers
+            falcon kubernetes containers list
 
             # List clusters
-            falcon kubernetes clusters
+            falcon kubernetes clusters list
         `),
 	}
 
 	cmd.AddCommand(
-		NewCmdContainers(f),
-		NewCmdClusters(f),
-		NewCmdImages(f),
-		NewCmdDetections(f),
+		newResourceGroup("containers", "Query Kubernetes containers", NewCmdContainers(f)),
+		newResourceGroup("clusters", "Query Kubernetes clusters", NewCmdClusters(f)),
+		newResourceGroup("images", "Query container images", NewCmdImages(f)),
+		newResourceGroup("detections", "Query container detections", NewCmdDetections(f)),
 	)
 	return cmd
+}
+
+// newResourceGroup returns the command group for one resource, such as
+// "kubernetes clusters", with its commands. The group needs the scopes its
+// commands need.
+func newResourceGroup(name, short string, cmds ...*cobra.Command) *cobra.Command {
+	group := &cobra.Command{
+		Use:         name,
+		Short:       short,
+		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
+	}
+	group.AddCommand(cmds...)
+	return group
 }
 
 // listOptions are the flags of the list commands in this group.
@@ -84,16 +97,13 @@ type listOptions struct {
 	Client cmdutil.ClientFilterOptions
 }
 
-// addListFlags adds the flags in opts to cmd, for table. With
-// clientFilter it also adds --grep and --sort-by.
-func addListFlags(cmd *cobra.Command, opts *listOptions, table *output.TableDefinition, clientFilter bool) {
+// addListFlags adds the flags in opts to cmd, for table.
+func addListFlags(cmd *cobra.Command, opts *listOptions, table *output.TableDefinition) {
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, table)
-	if clientFilter {
-		cmdutil.AddClientFilterFlags(cmd, &opts.Client, table)
-	}
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, table)
 }
 
 // runList fetches the results with list, prints them, and on a terminal

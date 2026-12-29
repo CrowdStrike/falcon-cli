@@ -36,10 +36,10 @@ var (
         Inspect cloud compliance posture across frameworks and individual rules.`)
 	examples = templates.Examples(`
         # Show posture summaries for all compliance frameworks
-        falcon cloud-compliance frameworks
+        falcon cloud-compliance frameworks list
 
         # Show posture summaries for individual compliance rules
-        falcon cloud-compliance rules
+        falcon cloud-compliance rules list
     `)
 )
 

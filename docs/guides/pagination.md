@@ -38,13 +38,13 @@ less returns the first results and exits `0`. When more than 10,000 match, the "
 --limit (up to 10000) for more, or narrow the filter` instead of offering `--all`. The default `--limit` is the
 `page_size` setting (30).
 
-`kubernetes detections` is different: its API does not report how many detections match, so it prints no "Showing N of
-about M" note and can't tell in advance that more than 10,000 match. When `--all` or a `--limit` above 10,000 gets to
-10,000, it prints them and fails (exit status `1`) with an error that says more may match.
+`kubernetes detections list` is different: its API does not report how many detections match, so it prints no
+"Showing N of about M" note and can't tell in advance that more than 10,000 match. When `--all` or a `--limit` above
+10,000 gets to 10,000, it prints them and fails (exit status `1`) with an error that says more may match.
 
 ```bash
 # The first 500 containers in a cluster
-falcon kubernetes containers --filter "cluster_name:'my-cluster'" --limit 500
+falcon kubernetes containers list --filter "cluster_name:'my-cluster'" --limit 500
 
 # Every critical vulnerability
 falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"

@@ -252,7 +252,8 @@ func redact(s string) string {
 // unavailable are the messages the CLI prints when the API client lacks a
 // scope or the tenant may lack a feature. Tenants differ in both, and
 // neither is a fault in the CLI. The second is only in the 404 text of
-// cloud-compliance frameworks and rules, so other 404s still fail.
+// cloud-compliance frameworks and rules list and get, so other 404s still
+// fail.
 var unavailable = []string{"access denied (HTTP 403)", "or check that the tenant has the Cloud Security compliance posture feature"}
 
 // skipIfUnavailable skips the spec when res failed because the tenant or

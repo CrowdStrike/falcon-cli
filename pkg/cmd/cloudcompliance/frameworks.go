@@ -29,41 +29,25 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/compliance"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
-var (
-	frameworksShortDesc = `Show compliance posture summaries by framework`
-	frameworksLongDesc  = templates.LongDesc(`
-        Show compliance posture summaries grouped by compliance framework.
+const frameworksListLong = `
+	List compliance posture summaries by compliance framework.
 
-        --limit is the number of frameworks to return (30 by default; set
-        page_size in the config to change it), and --all returns every
-        match. The CLI fetches the pages itself. When more frameworks match
-        and stdout is a terminal or AI_AGENT is set, a note on stderr says
-        how many.
+	--limit is the number of frameworks to return (30 by default; set
+	page_size in the config to change it), and --all returns every
+	match. The CLI fetches the pages itself. When more frameworks match
+	and stdout is a terminal or AI_AGENT is set, a note on stderr says
+	how many.
 
-        --filter selects the frameworks. It accepts the framework fields
-        compliance_framework_name, compliance_framework_version and
-        compliance_framework_authority. It does not accept posture fields
-        such as cloud_provider. --ids returns the given frameworks, so it
-        can't be used with --filter, --limit or --all.`)
-	frameworksExamples = templates.Examples(`
-        # The first frameworks (30 by default; set page_size in the config to change it)
-        falcon cloud-compliance frameworks
-
-        # Every framework
-        falcon cloud-compliance frameworks --all
-
-        # Show posture for specific frameworks
-        falcon cloud-compliance frameworks --ids <uuid> --ids <uuid>
-
-        # Every CIS framework
-        falcon cloud-compliance frameworks --all --filter "compliance_framework_authority:'CIS'"
-    `)
-)
+	--filter selects the frameworks. It accepts the framework fields
+	compliance_framework_name, compliance_framework_version and
+	compliance_framework_authority. It does not accept posture fields
+	such as cloud_provider.`
 
 var frameworksTable = &output.TableDefinition{
 	Headers: []string{"FRAMEWORK", "SCORE", "PASS", "FAIL", "TOTAL", "ID"},
@@ -94,27 +78,68 @@ func frameworkName(name, version string) string {
 	return name + " " + version
 }
 
-// NewCmdFrameworks represents the compliance frameworks command.
+// NewCmdFrameworks represents the cloud-compliance frameworks command group.
 func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
-	opts := &posturesOptions{}
-
 	cmd := &cobra.Command{
 		Use:   "frameworks",
-		Short: frameworksShortDesc,
+		Short: "Query compliance posture by framework",
 		Annotations: cmdutil.Annotations(
 			falcon.ScopeCloudAssetsRead,
-			falcon.ScopeCloudPoliciesRead.Without("--ids"),
+			falcon.ScopeCloudPoliciesRead,
 		),
-		Long:    frameworksLongDesc,
-		Example: frameworksExamples,
-		Args:    cobra.NoArgs,
+	}
+	cmd.AddCommand(newCmdFrameworksList(f), newCmdFrameworksGet(f))
+	return cmd
+}
+
+func newCmdFrameworksList(f *factory.Factory) *cobra.Command {
+	opts := &posturesOptions{}
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "List compliance posture summaries by framework",
+		Annotations: cmdutil.Annotations(
+			falcon.ScopeCloudAssetsRead,
+			falcon.ScopeCloudPoliciesRead,
+		),
+		Long: templates.LongDesc(frameworksListLong),
+		Example: templates.Examples(`
+			# The first frameworks (30 by default; set page_size in the config to change it)
+			falcon cloud-compliance frameworks list
+
+			# Every CIS framework
+			falcon cloud-compliance frameworks list --all --filter "compliance_framework_authority:'CIS'"
+		`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runPostures(cmd.Context(), f, opts, frameworksList)
 		},
 	}
-
 	addPosturesFlags(cmd, opts, frameworksList.table)
 	return cmd
+}
+
+func newCmdFrameworksGet(f *factory.Factory) *cobra.Command {
+	return cmdutil.NewGetCmd(f, cmdutil.GetCmd[*models.ComplianceFrameworkSummary]{
+		Arg:         "id",
+		Noun:        "framework",
+		IDs:         "framework IDs",
+		Short:       "Get compliance posture summaries by framework ID",
+		Annotations: cmdutil.Annotations(falcon.ScopeCloudAssetsRead),
+		Long:        `Get the compliance posture summaries of one or more frameworks, by framework ID.`,
+		Example: templates.Examples(`
+			# Two frameworks
+			falcon cloud-compliance frameworks get <id> <id>
+
+			# The CIS frameworks
+			falcon cloud-compliance frameworks list --all --filter "compliance_framework_authority:'CIS'" --columns id --no-headers | falcon cloud-compliance frameworks get -
+		`),
+		Table: frameworksTable,
+		Get: func(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ComplianceFrameworkSummary, error) {
+			found, _, err := compliance.FrameworkPostures(ctx, c, compliance.PosturesParams{IDs: ids}, nil)
+			return found, err
+		},
+		ID: func(s *models.ComplianceFrameworkSummary) string { return str(s.ID) },
+	})
 }
 
 var frameworksList = posturesList[*models.ComplianceFrameworkSummary]{
