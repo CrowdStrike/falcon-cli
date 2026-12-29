@@ -102,7 +102,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		`),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ids, err := readIDs(args, f.IOStreams.In)
+			ids, err := cmdutil.ReadIDs(args, f.IOStreams.In, "alert IDs")
 			if err != nil {
 				return err
 			}
@@ -124,7 +124,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.showInUI, "show-in-ui", true, "Show (true) or hide (false) the alerts in the Falcon console")
 	cmdutil.AddWriteFlags(cmd, &opts.write)
 	cmdutil.AddOutputFlag(cmd, &opts.output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.table)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.table, updateResultTable.Headers)
 	cmd.MarkFlagsMutuallyExclusive("assign", "unassign")
 	_ = cmd.RegisterFlagCompletionFunc("status", cobra.FixedCompletions(alerts.Statuses, cobra.ShellCompDirectiveNoFileComp))
 

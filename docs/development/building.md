@@ -98,6 +98,10 @@ CI does not run `test/e2e`, because GitHub secrets are not allowed in this
 organization. Run the suite locally before you open a pull request that changes
 a command, and say in the pull request which labels you ran.
 
+## Adding a command
+
+Follow the [command standard](command-standard.md). It ends with a checklist for a new command.
+
 ## Project Structure
 
 ```

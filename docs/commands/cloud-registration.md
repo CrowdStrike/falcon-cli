@@ -192,7 +192,7 @@ falcon cloud-registration aws list --all
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: account_id, account_name, type, environment, status, cspm |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
@@ -327,7 +327,7 @@ falcon cloud-registration azure list --all --output json
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: tenant_id, account_type, client_id, status |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
@@ -427,7 +427,7 @@ falcon cloud-registration gcp list --all --output json
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: display_name, project_id, cspm, status |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
@@ -527,7 +527,7 @@ falcon cloud-registration oci list --all --output json
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: registration_id, home_region, status |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |

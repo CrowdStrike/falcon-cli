@@ -171,7 +171,7 @@ falcon alerts list --status new --since 24h --all --output jsonl
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: created, product, severity, status, name, host, user, file, tactic, technique, cluster, namespace, resource, detection_type, source_account, users, cloud, cloud_account, region, event, hosts, model, os_version, rule, domain, registrar, source, app, verdict, assigned, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--include-hidden` | bool |  | Include alerts hidden from the Falcon console |
@@ -185,7 +185,7 @@ falcon alerts list --status new --since 24h --all --output jsonl
 | `--severity` | stringSlice |  | Only alerts with these severities: critical, high, medium, low, informational |
 | `--since` | string |  | Only alerts created in this past period, e.g. 30m, 24h, 7d, 2w |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -created) |
 | `--status` | stringSlice |  | Only alerts with these statuses: new, in_progress, reopened, closed |
 
 ## falcon alerts update
@@ -226,7 +226,7 @@ falcon alerts update <composite-id> --add-tag triage --dry-run
 |------|------|---------|-------------|
 | `--add-tag` | stringSlice |  | Add tags (repeat or comma-separate) |
 | `--assign` | string |  | Assign to this user ID (email address) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: name, status, result, error, id |
 | `--comment` | string |  | Add a comment (at most 1024 characters) |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |

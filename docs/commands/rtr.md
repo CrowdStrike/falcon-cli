@@ -88,7 +88,7 @@ falcon rtr audit list --filter "user_id:'api-client-*'" --limit 500
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, hostname, user, origin, created, deleted, commands |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -97,7 +97,7 @@ falcon rtr audit list --filter "user_id:'api-client-*'" --limit 500
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "created_at\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
 | `--with-commands` | bool |  | Include each session's command log |
 
 ## falcon rtr put-files
@@ -133,7 +133,7 @@ falcon rtr put-files get <put-file-id>
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -165,7 +165,7 @@ falcon rtr put-files list --filter "sha256:'<sha256>'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
@@ -173,7 +173,7 @@ falcon rtr put-files list --filter "sha256:'<sha256>'"
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "name\|asc" or "created_timestamp\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
 
 ## falcon rtr run
 
@@ -237,7 +237,7 @@ falcon rtr run --host <device-id> --command "ps" --queue-offline
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: device_id, hostname, status, stdout, stderr |
 | `--command` | string |  | RTR command line to run, e.g. "ls C:\Windows" |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--filter` | string |  | FQL host filter that selects the hosts (e.g. "platform_name:'Windows'") |
@@ -249,7 +249,7 @@ falcon rtr run --host <device-id> --command "ps" --queue-offline
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--queue-offline` | bool |  | Queue the session and command for hosts that are offline |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -device_id) |
 | `--timeout` | duration | `30s` | How long to wait for hosts to answer each RTR request (1s to 5m) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -291,7 +291,7 @@ falcon rtr scripts get <script-id> --show-content --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -329,7 +329,7 @@ falcon rtr scripts list --filter "platform:'windows'" --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--include-private` | bool |  | Also list private scripts, including other users' |
@@ -338,7 +338,7 @@ falcon rtr scripts list --filter "platform:'windows'" --output json
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "name\|asc" or "created_timestamp\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
 
 ## falcon rtr sessions
 
@@ -382,7 +382,7 @@ falcon rtr sessions list --filter "deleted_at:null" --all --output jsonl
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, device_id, hostname, platform, offline_queued, created, deleted |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -391,7 +391,7 @@ falcon rtr sessions list --filter "deleted_at:null" --all --output jsonl
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
 
 <!-- END GENERATED -->
 

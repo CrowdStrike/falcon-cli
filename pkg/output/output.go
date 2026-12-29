@@ -21,7 +21,9 @@
 package output
 
 import (
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 )
 
@@ -113,28 +115,59 @@ func NewPrinter(format Format, def *TableDefinition, tableOpts ...*TableOptions)
 	}
 }
 
-// columnIndices returns the subset of header indices that match the requested columns.
-// If columns is empty all indices are returned.
-func columnIndices(headers []string, columns []string) []int {
+// selectColumns returns the indices of the headers that columns names, in
+// the order given, or every index when columns is empty. Names match in any
+// case. A name that matches no header is an error that wraps
+// ErrUnknownColumns and lists the valid names, so a typo fails before any
+// output instead of printing blank or missing columns.
+func selectColumns(headers []string, columns []string) ([]int, error) {
 	if len(columns) == 0 {
 		indices := make([]int, len(headers))
 		for i := range headers {
 			indices[i] = i
 		}
-		return indices
+		return indices, nil
 	}
 	var indices []int
+	var unknown []string
 	for _, col := range columns {
-		col = strings.ToLower(strings.TrimSpace(col))
-		for i, h := range headers {
-			if strings.ToLower(h) == col {
-				indices = append(indices, i)
-				break
-			}
+		i := slices.IndexFunc(headers, func(h string) bool { return strings.EqualFold(h, strings.TrimSpace(col)) })
+		if i < 0 {
+			unknown = append(unknown, strings.TrimSpace(col))
+			continue
 		}
+		indices = append(indices, i)
 	}
-	return indices
+	if len(unknown) == 0 {
+		return indices, nil
+	}
+	valid := make([]string, len(headers))
+	for i, h := range headers {
+		valid[i] = strings.ToLower(h)
+	}
+	what := ErrUnknownColumns.Error()
+	if len(indices) > 0 {
+		what = "unknown column " + strings.Join(unknown, ", ")
+	}
+	return nil, &unknownColumnsError{msg: fmt.Sprintf("--columns %s: %s (valid columns: %s)",
+		strings.Join(columns, ","), what, strings.Join(valid, ", "))}
 }
+
+// CheckColumns returns the error the table and CSV printers return when
+// columns names a header that headers doesn't have, or nil. Commands call it
+// before the first request, so a typo fails before the API is called.
+func CheckColumns(headers, columns []string) error {
+	_, err := selectColumns(headers, columns)
+	return err
+}
+
+// unknownColumnsError is the error selectColumns returns. It matches
+// ErrUnknownColumns.
+type unknownColumnsError struct{ msg string }
+
+func (e *unknownColumnsError) Error() string { return e.msg }
+
+func (e *unknownColumnsError) Is(target error) bool { return target == ErrUnknownColumns }
 
 // truncate returns s truncated to maxLen with "…" suffix if needed.
 func truncate(s string, maxLen int) string {

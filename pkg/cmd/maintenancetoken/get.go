@@ -126,7 +126,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	cmd.Flags().Int64Var(&opts.MaxDevices, "max-devices", defaultMaxDevices, fmt.Sprintf("With --filter, the most hosts to reveal tokens for (1-%d)", maxQueryLimit))
 	cmd.Flags().StringVar(&opts.AuditMessage, "audit-message", "", "Reason for the reveal, recorded in the Falcon audit log (required)")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, tokenHeaders)
 
 	return cmd
 }
@@ -216,7 +216,7 @@ func runGet(ctx context.Context, opts *getOptions) error {
 	}
 
 	def := &output.TableDefinition{
-		Headers: []string{"DEVICE_ID", "TOKEN"},
+		Headers: tokenHeaders,
 		RowFunc: func(item any) []string {
 			t, ok := item.(*models.UninstallTokenUninstallTokenV1)
 			if !ok || t == nil {
@@ -240,3 +240,6 @@ func resolveDeviceIDs(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	}
 	return ids, nil
 }
+
+// tokenHeaders are the columns of the token table.
+var tokenHeaders = []string{"DEVICE_ID", "TOKEN"}

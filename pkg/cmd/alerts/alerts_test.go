@@ -90,21 +90,6 @@ func TestFilterFlagsBuild_Invalid(t *testing.T) {
 	}
 }
 
-func TestReadIDs(t *testing.T) {
-	t.Parallel()
-	got, err := readIDs([]string{"a", "b"}, strings.NewReader("ignored"))
-	if err != nil || strings.Join(got, ",") != "a,b" {
-		t.Errorf("readIDs(args) = %v, %v; want a,b", got, err)
-	}
-	got, err = readIDs([]string{"-"}, strings.NewReader("a\n\n  b  \nc\n"))
-	if err != nil || strings.Join(got, ",") != "a,b,c" {
-		t.Errorf("readIDs(-) = %v, %v; want a,b,c", got, err)
-	}
-	if _, err := readIDs([]string{"-"}, strings.NewReader("\n")); err == nil {
-		t.Error("readIDs(-) with empty stdin: error = nil, want an error")
-	}
-}
-
 // run executes the alerts command group with args against h, or with no API
 // client when h is nil, and returns stdout.
 func run(t *testing.T, h http.Handler, stdin string, args ...string) (string, error) {

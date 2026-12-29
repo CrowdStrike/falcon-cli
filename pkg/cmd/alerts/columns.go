@@ -22,6 +22,7 @@ package alerts
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -132,6 +133,27 @@ func columnsFor(products []string) []Column {
 		}
 	}
 	return append(cols, colAssigned, colID)
+}
+
+// allColumns returns the headers of every column an alert table can have:
+// the common columns, the columns of every catalog product, and the ID last.
+// --columns and --sort-by accept these names; a name that is not in the
+// table for the --product given is an error when the table is printed.
+func allColumns() []string {
+	var names []string
+	add := func(cols ...Column) {
+		for _, c := range cols {
+			if !slices.Contains(names, c.Header) {
+				names = append(names, c.Header)
+			}
+		}
+	}
+	add(colCreated, colProduct, colSeverity, colStatus, colName)
+	for _, p := range Products {
+		add(p.Columns...)
+	}
+	add(colAssigned, colID)
+	return names
 }
 
 // alertTable returns a table definition for the given columns.

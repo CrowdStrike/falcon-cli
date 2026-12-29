@@ -15,7 +15,7 @@ command calls the API.
 
 | Flag | Effect |
 |------|--------|
-| `--columns id,name` | Show only these columns, in this order |
+| `--columns id,name` | Show only these columns, in this order. The names are the table headers, in any case; the `--columns` help of each command lists them, and the shell completes them. A name the table doesn't have is an error that lists the valid names. |
 | `--no-headers` | Leave out the header row (table and CSV) |
 | `--no-truncate` | Show long values in full |
 | `--max-col-width N` | Truncate values longer than `N` characters (default 50, `0` for no limit) |
@@ -27,6 +27,7 @@ applied `--filter` and `--sort`:
 
 - `--grep <text>` keeps the rows where any column contains the text, ignoring case.
 - `--sort-by <column>` sorts by a table column; prefix it with `-` for descending order, such as `--sort-by -region`.
+  A name the table doesn't have is an error that lists the valid names.
 
 With `--all`, they apply to the combined results of every page. See [Pagination](pagination.md).
 
@@ -34,8 +35,8 @@ With `--all`, they apply to the combined results of every page. See [Pagination]
 
 The `csv` format writes a header row followed by one row per item, with LF line endings. Values that contain commas,
 double quotes, or line breaks are quoted. Values are never truncated, so `--max-col-width` and `--no-truncate` have no
-effect. `--columns` and `--no-headers` apply to CSV as they do to the table; with `--output csv`, a `--columns` list
-that matches no column is an error that lists the valid names. An empty result prints only the header row.
+effect. `--columns` and `--no-headers` apply to CSV as they do to the table. An empty result prints only the header
+row.
 
 ```bash
 falcon iom list --output csv > iom.csv

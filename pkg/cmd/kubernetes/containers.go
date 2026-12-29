@@ -67,6 +67,6 @@ func NewCmdContainers(f *factory.Factory) *cobra.Command {
 			return runList(cmd, f, opts, containerTableDef, "containers", kubernetes.MaxContainerPage, kubernetes.ListContainers)
 		},
 	}
-	addListFlags(cmd, opts, true)
+	addListFlags(cmd, opts, containerTableDef.Headers, true)
 	return cmd
 }

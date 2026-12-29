@@ -18,4 +18,5 @@
 ## Contributing
 
 - [Building and testing](development/building.md)
+- [Command standard](development/command-standard.md): the rules every command follows
 - [Writing docs](development/docs.md): which pages are generated and how to update them

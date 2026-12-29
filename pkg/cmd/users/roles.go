@@ -107,8 +107,8 @@ func NewCmdRolesList(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, roleTableDef.Headers)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, roleTableDef.Headers)
 	return cmd
 }
 

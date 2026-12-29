@@ -41,8 +41,10 @@ func (p *tablePrinter) Print(w io.Writer, data any) error {
 		return nil
 	}
 
-	// Determine which column indices to show
-	activeIdx := columnIndices(p.def.Headers, p.opts.Columns)
+	activeIdx, err := selectColumns(p.def.Headers, p.opts.Columns)
+	if err != nil {
+		return err
+	}
 	maxWidth := p.opts.MaxColWidth
 
 	printRow := func(cols []string) {

@@ -144,7 +144,7 @@ falcon users get jdoe@example.com 0d3e5f3a-1b2c-4d5e-8f90-a1b2c3d4e5f6 --output 
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: uuid, email, first_name, last_name, status, created, last_login |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -187,7 +187,7 @@ falcon users list --filter "status:'active'" --all --output jsonl
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: uuid, email, first_name, last_name, status, created, last_login |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -196,7 +196,7 @@ falcon users list --filter "status:'active'" --all --output jsonl
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "uid\|asc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -uuid) |
 
 ## falcon users roles
 
@@ -276,13 +276,13 @@ falcon users roles list --grep detection
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, name, description |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
 
 ## falcon users roles revoke
 

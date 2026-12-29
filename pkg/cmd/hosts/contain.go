@@ -164,7 +164,7 @@ func newContainmentCmd(f *factory.Factory, action containmentAction) *cobra.Comm
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddWriteFlags(cmd, &opts.Write)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, actionResultTableDef.Headers)
 
 	return cmd
 }

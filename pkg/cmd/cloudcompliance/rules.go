@@ -97,7 +97,7 @@ func NewCmdRules(f *factory.Factory) *cobra.Command {
 		},
 	}
 
-	addPosturesFlags(cmd, opts)
+	addPosturesFlags(cmd, opts, rulesList.table.Headers)
 	return cmd
 }
 

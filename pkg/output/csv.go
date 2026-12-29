@@ -26,15 +26,15 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"strings"
 )
 
 // ErrNoTableDefinition is returned when a format that renders columns (such
 // as CSV) is requested from a command that has no TableDefinition.
 var ErrNoTableDefinition = errors.New("this command does not support column-based output")
 
-// ErrUnknownColumns is returned by the CSV printer when --columns names no
-// known column, so a typo fails loudly instead of producing an empty file.
+// ErrUnknownColumns is matched by the error the table and CSV printers
+// return when --columns names a column the table doesn't have, so a typo
+// fails loudly instead of printing blank or missing columns.
 var ErrUnknownColumns = errors.New("no known columns selected")
 
 // csvPrinter writes one record per item using the TableDefinition headers and
@@ -51,14 +51,9 @@ func (p *csvPrinter) Print(w io.Writer, data any) error {
 		return fmt.Errorf("--output %s: %w", FormatCSV, ErrNoTableDefinition)
 	}
 
-	activeIdx := columnIndices(p.def.Headers, p.opts.Columns)
-	if len(activeIdx) == 0 {
-		valid := make([]string, len(p.def.Headers))
-		for i, h := range p.def.Headers {
-			valid[i] = strings.ToLower(h)
-		}
-		return fmt.Errorf("--columns %s: %w (valid columns: %s)",
-			strings.Join(p.opts.Columns, ","), ErrUnknownColumns, strings.Join(valid, ", "))
+	activeIdx, err := selectColumns(p.def.Headers, p.opts.Columns)
+	if err != nil {
+		return err
 	}
 
 	cw := csv.NewWriter(w)

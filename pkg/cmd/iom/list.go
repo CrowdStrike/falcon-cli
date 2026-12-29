@@ -85,8 +85,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, iomTableDef.Headers)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, iomTableDef.Headers)
 
 	return cmd
 }
@@ -112,35 +112,8 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		return err
 	}
 
-	def := &output.TableDefinition{
-		Headers: []string{"ID", "RULE_ID", "SEVERITY", "RESOURCE_ID", "STATUS", "CREATED"},
-		RowFunc: func(item any) []string {
-			e, ok := item.(*models.EvaluationsEvaluation)
-			if !ok || e == nil {
-				return []string{"", "", "", "", "", ""}
-			}
-
-			var ruleID, severity, status, created string
-			if e.Evaluation != nil {
-				severity = e.Evaluation.Severity
-				status = e.Evaluation.Status
-				created = cmdutil.FormatDate(&e.Evaluation.Created)
-				if e.Evaluation.Rule != nil {
-					ruleID = e.Evaluation.Rule.ID
-				}
-			}
-
-			var resourceID string
-			if e.Resource != nil {
-				resourceID = e.Resource.ResourceID
-			}
-
-			return []string{e.ID, ruleID, severity, resourceID, status, created}
-		},
-	}
-
-	findings := output.FilterAndSort(res.Findings, def, opts.Client.ToFilterOptions())
-	printer := output.NewPrinter(output.Format(opts.Output), def, opts.Table.ToOutputTableOptions())
+	findings := output.FilterAndSort(res.Findings, iomTableDef, opts.Client.ToFilterOptions())
+	printer := output.NewPrinter(output.Format(opts.Output), iomTableDef, opts.Table.ToOutputTableOptions())
 	if err := printer.Print(ios.Out, findings); err != nil {
 		return err
 	}
@@ -153,4 +126,31 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Findings), res.Total, 0, "findings")
 	}
 	return nil
+}
+
+var iomTableDef = &output.TableDefinition{
+	Headers: []string{"ID", "RULE_ID", "SEVERITY", "RESOURCE_ID", "STATUS", "CREATED"},
+	RowFunc: func(item any) []string {
+		e, ok := item.(*models.EvaluationsEvaluation)
+		if !ok || e == nil {
+			return []string{"", "", "", "", "", ""}
+		}
+
+		var ruleID, severity, status, created string
+		if e.Evaluation != nil {
+			severity = e.Evaluation.Severity
+			status = e.Evaluation.Status
+			created = cmdutil.FormatDate(&e.Evaluation.Created)
+			if e.Evaluation.Rule != nil {
+				ruleID = e.Evaluation.Rule.ID
+			}
+		}
+
+		var resourceID string
+		if e.Resource != nil {
+			resourceID = e.Resource.ResourceID
+		}
+
+		return []string{e.ID, ruleID, severity, resourceID, status, created}
+	},
 }

@@ -105,7 +105,7 @@ func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
 		},
 	}
 
-	addPosturesFlags(cmd, opts)
+	addPosturesFlags(cmd, opts, frameworksList.table.Headers)
 	return cmd
 }
 
