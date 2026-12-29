@@ -172,7 +172,9 @@ A command that changes tenant state follows [Write commands](../guides/write-com
 - It calls `WriteOptions.Begin` with a `cmdutil.Plan` before the first request that changes state. `Begin` handles
   the dry run, the prompt and the refusal when it can't prompt.
 - A command that looks things up before the change calls `WriteOptions.CheckCanConfirm` first, so a script without
-  `--yes` fails before any request.
+  `--yes` fails before any request. A command may instead do its read lookups before the refusal, so that the refusal
+  can name the count, as `hosts contain` does: "refusing to contain 3 hosts without confirmation". It must send no
+  change before the refusal.
 - Read-only mode refuses it unless `--dry-run` is set, or a `cmdutil.ReadOnlyIf` flag value says it only reads.
   **(tested)**
 - A write command that acts on more than one record prints one row per record: the result
