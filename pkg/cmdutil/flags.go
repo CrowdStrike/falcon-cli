@@ -22,6 +22,7 @@ package cmdutil
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -107,16 +108,26 @@ type TableFormattingOptions struct {
 	MaxColWidth int
 }
 
+// MaxColumnsInHelp is the most column names the --columns help lists. A
+// command with more columns says which in its Long text, and the help
+// points there; the shell still completes every name.
+const MaxColumnsInHelp = 12
+
 // AddTableFormattingFlags adds --columns, --no-headers, --no-truncate and
 // --max-col-width. columns is every table column the command can print, as
 // the headers name them, with the record's ID last; a command whose table
 // depends on its flags passes the columns of every variant. The --columns
-// help lists them, the shell completes them, and a name that is not one of
-// them fails before the command runs. See AnnotationColumns.
+// help lists them (up to MaxColumnsInHelp), the shell completes them, and a
+// name that is not one of them fails before the command runs. See
+// AnnotationColumns.
 func AddTableFormattingFlags(cmd *cobra.Command, opts *TableFormattingOptions, columns []string) {
 	setColumns(cmd, columns)
 	names := lowerAll(columns)
-	cmd.Flags().StringVar(&opts.Columns, "columns", "", "Columns to show, comma separated: "+strings.Join(names, ", "))
+	help := "Columns to show, comma separated: " + strings.Join(names, ", ")
+	if len(names) > MaxColumnsInHelp {
+		help = "Columns to show, comma separated; see Columns in the command help"
+	}
+	cmd.Flags().StringVar(&opts.Columns, "columns", "", help)
 	cmd.Flags().BoolVar(&opts.NoHeaders, "no-headers", false, "Suppress header row (table and csv)")
 	cmd.Flags().BoolVar(&opts.NoTruncate, "no-truncate", false, "Disable column value truncation (csv never truncates)")
 	cmd.Flags().IntVar(&opts.MaxColWidth, "max-col-width", 50, "Maximum column width before truncation (0 = unlimited; ignored for csv)")
@@ -185,6 +196,44 @@ func splitColumns(s string) []string {
 	return cols
 }
 
+// ColumnsHelp returns a "Columns" section for the Long text of a command
+// with more than MaxColumnsInHelp columns, whose --columns help points to
+// it. Each group is one line: a label, then its columns, such as
+// "Always: created, severity" or "--product epp: host, user".
+func ColumnsHelp(groups ...ColumnGroup) string {
+	var b strings.Builder
+	b.WriteString("\n\nColumns (for --columns and --sort-by):\n")
+	for _, g := range groups {
+		fmt.Fprintf(&b, "  %s: %s\n", g.Label, strings.Join(lowerAll(g.Columns), ", "))
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// ColumnGroup is one line of ColumnsHelp.
+type ColumnGroup struct {
+	Label   string
+	Columns []string
+}
+
+// sortExample returns the column to show in the --sort-by help: the first
+// one that is not an ID, as sorting by an ID is rarely useful.
+func sortExample(columns []string) string {
+	for _, c := range columns {
+		if !idColumn.MatchString(c) {
+			return strings.ToLower(c)
+		}
+	}
+	return strings.ToLower(columns[0])
+}
+
+// idColumn matches the header of an ID column, such as ID, DEVICE_ID, UUID
+// or CHILD_CID.
+var idColumn = regexp.MustCompile(`^([A-Z0-9]+_)*(ID|UUID|CID|DIGEST)$`)
+
+// IsIDColumn reports whether header names an ID column. The command tree
+// test uses it to check that the record's ID is the last column.
+func IsIDColumn(header string) bool { return idColumn.MatchString(header) }
+
 func lowerAll(ss []string) []string {
 	out := make([]string, len(ss))
 	for i, s := range ss {
@@ -222,7 +271,7 @@ func AddClientFilterFlags(cmd *cobra.Command, opts *ClientFilterOptions, columns
 	setColumns(cmd, columns)
 	names := lowerAll(columns)
 	cmd.Flags().StringVar(&opts.Grep, "grep", "", "Case-insensitive substring match across all columns")
-	cmd.Flags().StringVar(&opts.SortBy, "sort-by", "", "Sort by column name (prefix with - for descending, e.g. -"+names[0]+")")
+	cmd.Flags().StringVar(&opts.SortBy, "sort-by", "", "Sort by column name (prefix with - for descending, e.g. -"+sortExample(columns)+")")
 	_ = cmd.RegisterFlagCompletionFunc("sort-by", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		dash := ""
 		if strings.HasPrefix(toComplete, "-") {
@@ -241,7 +290,7 @@ func AddClientFilterFlags(cmd *cobra.Command, opts *ClientFilterOptions, columns
 		if name == "" || slices.Contains(names, strings.ToLower(name)) {
 			return nil
 		}
-		return FlagErrorf("--sort-by %s: unknown column (valid columns: %s)", opts.SortBy, strings.Join(names, ", "))
+		return &FlagError{err: output.UnknownColumnsError("sort-by", opts.SortBy, []string{name}, columns)}
 	})
 }
 

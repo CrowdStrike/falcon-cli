@@ -78,7 +78,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			you don't know the field of. Free-text search can read only the
 			first 10,000 matches: when more match than that, --all and a --limit
 			above 10,000 fail before they fetch anything. Add --since, --product
-			or --filter to narrow the search.`),
+			or --filter to narrow the search.`) + columnsHelp(),
 		Example: templates.Examples(`
 			# The newest alerts (30 by default; set page_size in the config to change it)
 			falcon alerts list

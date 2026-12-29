@@ -133,6 +133,29 @@ A walk of more than 10,000 alerts prints a warning on stderr and goes on; press 
 
 --query is free-text search: it finds the words in any field of the alert, such as the triage explanation, parent and grandparent command lines, comments and IOC descriptions, in any case. --filter matches only the fields you name, and its * wildcards are case-sensitive, so --query finds more for a tool name, hash or user you don't know the field of. Free-text search can read only the first 10,000 matches: when more match than that, --all and a --limit above 10,000 fail before they fetch anything. Add --since, --product or --filter to narrow the search.
 
+Columns (for --columns and --sort-by):
+
+```text
+Always: created, severity, status, name, assigned, id
+Without one --product: product
+--product epp: host, user, file, tactic
+--product ngsiem: tactic, technique
+--product cwpp: cluster, namespace, resource, detection_type
+--product idp: source_account, users, tactic
+--product fcs: cloud, cloud_account, region, event
+--product mobile: hosts, users, model, os_version
+--product data-protection: users, rule
+--product recon-typosquatting: domain, registrar, rule
+--product recon-general-mentions: rule, source
+--product recon-exposed-data: rule, source
+--product aidr: hosts, app, users
+--product automated-lead-context: hosts, users
+--product quickscanpro: hosts, verdict
+--product xdr: tactic, technique
+--product overwatch: hosts
+--product saas-security: users
+```
+
 ```
 falcon alerts list [flags]
 ```
@@ -171,7 +194,7 @@ falcon alerts list --status new --since 24h --all --output jsonl
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: created, product, severity, status, name, host, user, file, tactic, technique, cluster, namespace, resource, detection_type, source_account, users, cloud, cloud_account, region, event, hosts, model, os_version, rule, domain, registrar, source, app, verdict, assigned, id |
+| `--columns` | string |  | Columns to show, comma separated; see Columns in the command help |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--include-hidden` | bool |  | Include alerts hidden from the Falcon console |

@@ -97,7 +97,7 @@ falcon rtr audit list --filter "user_id:'api-client-*'" --limit 500
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "created_at\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -hostname) |
 | `--with-commands` | bool |  | Include each session's command log |
 
 ## falcon rtr put-files
@@ -173,7 +173,7 @@ falcon rtr put-files list --filter "sha256:'<sha256>'"
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "name\|asc" or "created_timestamp\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -name) |
 
 ## falcon rtr run
 
@@ -249,7 +249,7 @@ falcon rtr run --host <device-id> --command "ps" --queue-offline
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--queue-offline` | bool |  | Queue the session and command for hosts that are offline |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -device_id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -hostname) |
 | `--timeout` | duration | `30s` | How long to wait for hosts to answer each RTR request (1s to 5m) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -338,7 +338,7 @@ falcon rtr scripts list --filter "platform:'windows'" --output json
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "name\|asc" or "created_timestamp\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -name) |
 
 ## falcon rtr sessions
 
@@ -391,7 +391,7 @@ falcon rtr sessions list --filter "deleted_at:null" --all --output jsonl
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -hostname) |
 
 <!-- END GENERATED -->
 

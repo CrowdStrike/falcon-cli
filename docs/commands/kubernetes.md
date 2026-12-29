@@ -70,7 +70,7 @@ falcon kubernetes clusters --all
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -name) |
 
 ## falcon kubernetes containers
 
@@ -114,7 +114,7 @@ falcon kubernetes containers --all --filter "cluster_name:'my-cluster'"
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -cluster) |
 
 ## falcon kubernetes detections
 
@@ -204,6 +204,6 @@ falcon kubernetes images --all --filter "registry:'my-registry'"
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -digest) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -registry) |
 
 <!-- END GENERATED -->

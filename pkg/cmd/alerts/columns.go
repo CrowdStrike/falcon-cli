@@ -156,6 +156,31 @@ func allColumns() []string {
 	return names
 }
 
+// columnsHelp returns the Columns section of the alerts list help: the
+// columns of every table, then the columns that each --product adds.
+func columnsHelp() string {
+	headers := func(cols ...Column) []string {
+		out := make([]string, len(cols))
+		for i, c := range cols {
+			out[i] = c.Header
+		}
+		return out
+	}
+	groups := []cmdutil.ColumnGroup{{
+		Label:   "Always",
+		Columns: headers(colCreated, colSeverity, colStatus, colName, colAssigned, colID),
+	}, {
+		Label:   "Without one --product",
+		Columns: headers(colProduct),
+	}}
+	for _, p := range Products {
+		if len(p.Columns) > 0 {
+			groups = append(groups, cmdutil.ColumnGroup{Label: "--product " + p.Name, Columns: headers(p.Columns...)})
+		}
+	}
+	return cmdutil.ColumnsHelp(groups...)
+}
+
 // alertTable returns a table definition for the given columns.
 func alertTable(cols []Column) *output.TableDefinition {
 	headers := make([]string, len(cols))

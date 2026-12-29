@@ -196,7 +196,7 @@ falcon users list --filter "status:'active'" --all --output jsonl
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "uid\|asc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -uuid) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -email) |
 
 ## falcon users roles
 
@@ -282,7 +282,7 @@ falcon users roles list --grep detection
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -name) |
 
 ## falcon users roles revoke
 

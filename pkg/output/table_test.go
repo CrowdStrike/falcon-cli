@@ -74,8 +74,9 @@ func TestUnknownColumns(t *testing.T) {
 		columns []string
 		wantErr string
 	}{
-		{name: "table, none known", format: FormatTable, columns: []string{"bogus"}, wantErr: `--columns bogus: no known columns selected (valid columns: id, name, note)`},
+		{name: "table, none known", format: FormatTable, columns: []string{"bogus"}, wantErr: `--columns bogus: unknown column bogus (valid columns: id, name, note)`},
 		{name: "table, one unknown", format: FormatTable, columns: []string{"id", "bogus"}, wantErr: `--columns id,bogus: unknown column bogus (valid columns: id, name, note)`},
+		{name: "table, two unknown", format: FormatTable, columns: []string{"x", "id", "y"}, wantErr: `--columns x,id,y: unknown columns x, y (valid columns: id, name, note)`},
 		{name: "csv, one unknown", format: FormatCSV, columns: []string{"ID", "nope"}, wantErr: `--columns ID,nope: unknown column nope (valid columns: id, name, note)`},
 		{name: "table, any case", format: FormatTable, columns: []string{"ID", "Name"}},
 	}

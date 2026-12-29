@@ -70,6 +70,6 @@ falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -cve_id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -severity) |
 
 <!-- END GENERATED -->

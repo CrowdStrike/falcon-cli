@@ -74,6 +74,6 @@ falcon risks list --all --filter "severity:'Critical'"
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -severity) |
 
 <!-- END GENERATED -->

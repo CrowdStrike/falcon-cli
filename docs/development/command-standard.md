@@ -144,7 +144,10 @@ completion use the same list. Help, completion and checks never call the API.
   **(tested)** The test knows an ID column by its name: `ID`, `UUID`, `CID`, `DIGEST`, or one of them after other
   words, such as `DEVICE_ID`.
 - `--columns` and `--sort-by` take headers in any case. A name that matches no column is an error that lists the
-  valid names, in every format. The shell completes the names, and the `--columns` help lists them. **(tested)**
+  valid names, in every format: `--columns hostnme: unknown column hostnme (valid columns: ...)`. The shell
+  completes the names, and the `--columns` help lists them. **(tested)** A command with more than 12 columns
+  lists them in its `Long` text with `cmdutil.ColumnsHelp` instead, and the `--columns` help points there.
+  **(tested)**
   Pass every column the command can print to `cmdutil.AddTableFormattingFlags` and `cmdutil.AddClientFilterFlags`,
   normally `<table>.Headers`; they do the rest. A command whose table depends on a flag, such as `alerts list
   --product`, passes the columns of every variant.

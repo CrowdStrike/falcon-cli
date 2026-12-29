@@ -22,10 +22,12 @@ package cmdutil
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
 )
 
@@ -191,9 +193,9 @@ func TestColumnFlags(t *testing.T) {
 		{name: "no flags", args: nil},
 		{name: "known columns, any case", args: []string{"--columns", "Device_ID, name"}},
 		{name: "known sort, descending", args: []string{"--sort-by", "-REGION"}},
-		{name: "unknown column", args: []string{"--columns", "id"}, wantErr: "--columns id: no known columns selected (valid columns: name, region, device_id)"},
+		{name: "unknown column", args: []string{"--columns", "id"}, wantErr: "--columns id: unknown column id (valid columns: name, region, device_id)"},
 		{name: "one unknown column", args: []string{"--columns", "name,bogus"}, wantErr: "--columns name,bogus: unknown column bogus (valid columns: name, region, device_id)"},
-		{name: "unknown sort", args: []string{"--sort-by", "-id"}, wantErr: "--sort-by -id: unknown column (valid columns: name, region, device_id)"},
+		{name: "unknown sort", args: []string{"--sort-by", "-id"}, wantErr: "--sort-by -id: unknown column id (valid columns: name, region, device_id)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -209,8 +211,8 @@ func TestColumnFlags(t *testing.T) {
 				return
 			}
 			var fe *FlagError
-			if err == nil || err.Error() != tt.wantErr || !errors.As(err, &fe) {
-				t.Fatalf("Execute() error = %v, want FlagError %q", err, tt.wantErr)
+			if err == nil || err.Error() != tt.wantErr || !errors.As(err, &fe) || !errors.Is(err, output.ErrUnknownColumns) {
+				t.Fatalf("Execute() error = %v, want FlagError %q that matches ErrUnknownColumns", err, tt.wantErr)
 			}
 			if ran {
 				t.Error("RunE ran after a column error")
@@ -256,5 +258,35 @@ func TestColumnFlags_HelpAndAnnotation(t *testing.T) {
 	}
 	if got := cmd.Annotations[AnnotationColumns]; got != "NAME,REGION,DEVICE_ID" {
 		t.Errorf("columns annotation = %q", got)
+	}
+}
+
+func TestColumnFlags_LongLists(t *testing.T) {
+	t.Parallel()
+	cols := make([]string, MaxColumnsInHelp+1)
+	for i := range cols {
+		cols[i] = fmt.Sprintf("C%d", i)
+	}
+	cmd := &cobra.Command{Use: "list"}
+	AddTableFormattingFlags(cmd, &TableFormattingOptions{}, cols)
+	if got := cmd.Flags().Lookup("columns").Usage; strings.Contains(got, "c0") || !strings.Contains(got, "see Columns") {
+		t.Errorf("--columns help = %q, want a pointer to the Columns section", got)
+	}
+	if got, want := ColumnsHelp(ColumnGroup{"Always", []string{"NAME", "ID"}}, ColumnGroup{"--product x", []string{"HOST"}}),
+		"\n\nColumns (for --columns and --sort-by):\n  Always: name, id\n  --product x: host"; got != want {
+		t.Errorf("ColumnsHelp() = %q, want %q", got, want)
+	}
+}
+
+func TestSortExample(t *testing.T) {
+	t.Parallel()
+	for cols, want := range map[string]string{
+		"DEVICE_ID,HOSTNAME,ID": "hostname",
+		"NAME,ID":               "name",
+		"ID,CHILD_CID":          "id",
+	} {
+		if got := sortExample(strings.Split(cols, ",")); got != want {
+			t.Errorf("sortExample(%s) = %q, want %q", cols, got, want)
+		}
 	}
 }

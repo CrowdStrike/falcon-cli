@@ -22,7 +22,6 @@ package root
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -55,8 +54,6 @@ var actionVerbs = map[string]string{
 var (
 	listFlags  = []string{"output", "columns", "no-headers", "no-truncate", "max-col-width", "grep", "sort-by"}
 	tableFlags = []string{"columns", "no-headers", "no-truncate", "max-col-width"}
-	// idLikeColumn matches the name of a record's ID column.
-	idLikeColumn = regexp.MustCompile(`^([A-Z0-9]+_)*(ID|UUID|CID|DIGEST)$`)
 )
 
 // rules are the checks, by name. The names are the keys of
@@ -127,8 +124,25 @@ var rules = map[string]func(c *cobra.Command) string{
 			return ""
 		}
 		names := strings.Split(cols, ",")
-		if last := names[len(names)-1]; !idLikeColumn.MatchString(last) {
+		if last := names[len(names)-1]; !cmdutil.IsIDColumn(last) {
 			return fmt.Sprintf("the last column is %s; put the record's ID last", last)
+		}
+		return ""
+	},
+	// A command with more columns than --columns help lists names them in
+	// its Long text, with cmdutil.ColumnsHelp.
+	"columns-help": func(c *cobra.Command) string {
+		cols := c.Annotations[cmdutil.AnnotationColumns]
+		if cols == "" || len(strings.Split(cols, ",")) <= cmdutil.MaxColumnsInHelp {
+			return ""
+		}
+		if !strings.Contains(c.Long, "\nColumns (for --columns and --sort-by):\n") {
+			return fmt.Sprintf("has more than %d columns; list them in Long with cmdutil.ColumnsHelp", cmdutil.MaxColumnsInHelp)
+		}
+		for _, col := range strings.Split(cols, ",") {
+			if !strings.Contains(c.Long, strings.ToLower(col)) {
+				return fmt.Sprintf("Long doesn't name the column %s", strings.ToLower(col))
+			}
 		}
 		return ""
 	},

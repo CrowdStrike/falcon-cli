@@ -70,6 +70,6 @@ falcon iac list --all --filter "severity:'High'" --grep terraform
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -detection_id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -resource_type) |
 
 <!-- END GENERATED -->

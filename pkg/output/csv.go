@@ -34,8 +34,9 @@ var ErrNoTableDefinition = errors.New("this command does not support column-base
 
 // ErrUnknownColumns is matched by the error the table and CSV printers
 // return when --columns names a column the table doesn't have, so a typo
-// fails loudly instead of printing blank or missing columns.
-var ErrUnknownColumns = errors.New("no known columns selected")
+// fails loudly instead of printing blank or missing columns. See
+// UnknownColumnsError.
+var ErrUnknownColumns = errors.New("unknown column")
 
 // csvPrinter writes one record per item using the TableDefinition headers and
 // RowFunc, with RFC 4180-style quoting and LF line endings. Values are written

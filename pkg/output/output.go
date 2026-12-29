@@ -141,16 +141,24 @@ func selectColumns(headers []string, columns []string) ([]int, error) {
 	if len(unknown) == 0 {
 		return indices, nil
 	}
+	return nil, UnknownColumnsError("columns", strings.Join(columns, ","), unknown, headers)
+}
+
+// UnknownColumnsError returns the error for a --<flag> value that names
+// columns the table doesn't have: "--<flag> <value>: unknown column <names>
+// (valid columns: ...)". It matches ErrUnknownColumns. --columns and
+// --sort-by both use it, so the message is the same for both.
+func UnknownColumnsError(flag, value string, unknown, headers []string) error {
 	valid := make([]string, len(headers))
 	for i, h := range headers {
 		valid[i] = strings.ToLower(h)
 	}
-	what := ErrUnknownColumns.Error()
-	if len(indices) > 0 {
-		what = "unknown column " + strings.Join(unknown, ", ")
+	noun := "column"
+	if len(unknown) > 1 {
+		noun = "columns"
 	}
-	return nil, &unknownColumnsError{msg: fmt.Sprintf("--columns %s: %s (valid columns: %s)",
-		strings.Join(columns, ","), what, strings.Join(valid, ", "))}
+	return &unknownColumnsError{msg: fmt.Sprintf("--%s %s: unknown %s %s (valid columns: %s)",
+		flag, value, noun, strings.Join(unknown, ", "), strings.Join(valid, ", "))}
 }
 
 // CheckColumns returns the error the table and CSV printers return when

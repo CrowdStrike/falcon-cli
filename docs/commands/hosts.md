@@ -159,7 +159,7 @@ falcon hosts list --all --output jsonl
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "hostname.asc" or "last_seen.desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -device_id) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -hostname) |
 
 ## falcon hosts uncontain
 
