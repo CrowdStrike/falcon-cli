@@ -45,7 +45,10 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		Use:         "update <id>",
 		Short:       "Update a cloud group",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsWrite),
-		Long:        templates.LongDesc(`Update an existing Falcon Cloud Security asset group.`),
+		Long: templates.LongDesc(`
+			Update an existing Falcon Cloud Security asset group. Only the
+			flags you set are changed. Give a flag an empty value, such as
+			--description "", to clear the field.`),
 		Example: templates.Examples(`
             # Update a cloud group name
             falcon cloud-groups update <id> --name "New Name"
@@ -53,7 +56,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.id = args[0]
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update cloud group " + opts.id, Fields: cmdutil.FlagFields(cmd, false)})
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update cloud group " + opts.id, Fields: cmdutil.FlagFields(cmd, true)})
 			if err != nil || !proceed {
 				return err
 			}
@@ -63,15 +66,17 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			// Description, environment and business unit are always sent,
-			// set or not; an empty name is omitted.
-			ids, err := groups.Update(cmd.Context(), falconClient, groups.UpdateParams{
-				ID:           opts.id,
-				Name:         opts.name,
-				Description:  &opts.description,
-				Environment:  &opts.environment,
-				BusinessUnit: &opts.businessUnit,
-			})
+			p := groups.UpdateParams{ID: opts.id, Name: opts.name}
+			if cmd.Flags().Changed("description") {
+				p.Description = &opts.description
+			}
+			if cmd.Flags().Changed("environment") {
+				p.Environment = &opts.environment
+			}
+			if cmd.Flags().Changed("business-unit") {
+				p.BusinessUnit = &opts.businessUnit
+			}
+			ids, err := groups.Update(cmd.Context(), falconClient, p)
 			if err != nil {
 				return err
 			}

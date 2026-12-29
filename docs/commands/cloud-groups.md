@@ -181,7 +181,7 @@ falcon cloud-groups list --all
 
 ## falcon cloud-groups update
 
-Update an existing Falcon Cloud Security asset group.
+Update an existing Falcon Cloud Security asset group. Only the flags you set are changed. Give a flag an empty value, such as --description "", to clear the field.
 
 ```
 falcon cloud-groups update <id> [flags]

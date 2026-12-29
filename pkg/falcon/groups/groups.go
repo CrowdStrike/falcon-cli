@@ -32,6 +32,8 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/client/cloud_security"
 	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/strfmt"
 )
 
 const (
@@ -172,18 +174,37 @@ type UpdateParams struct {
 	BusinessUnit *string
 }
 
+// updateBody is the update request without owners. The gofalcon model has no
+// omitempty on owners, so it sends "owners": null on every update, and the
+// spec says an empty list removes every owner.
+type updateBody struct {
+	*models.AssetgroupmanagerV1UpdateCloudGroupMessage
+	Owners []string `json:"owners,omitempty"`
+}
+
+type updateParams struct {
+	body updateBody
+}
+
+func (p *updateParams) WriteToRequest(r runtime.ClientRequest, _ strfmt.Registry) error {
+	return r.SetBodyParam(p.body)
+}
+
 // Update updates a cloud group and returns the IDs the API reports for it.
+// It sends only the fields that are set, and never the owners.
 func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p UpdateParams) ([]string, error) {
 	q := cloud_security.NewUpdateCloudGroupExternalParams().WithContext(ctx)
-	q.Group = &models.AssetgroupmanagerV1UpdateCloudGroupMessage{
+	body := updateBody{AssetgroupmanagerV1UpdateCloudGroupMessage: &models.AssetgroupmanagerV1UpdateCloudGroupMessage{
 		ID:           p.ID,
 		Name:         p.Name,
 		Description:  p.Description,
 		Environment:  p.Environment,
 		BusinessUnit: p.BusinessUnit,
-	}
+	}}
 
-	resp, err := c.CloudSecurity.UpdateCloudGroupExternal(q)
+	resp, err := c.CloudSecurity.UpdateCloudGroupExternal(q, func(op *runtime.ClientOperation) {
+		op.Params = &updateParams{body: body}
+	})
 	if err != nil {
 		if isUnmarshalError(err) {
 			return nil, errors.New("UpdateCloudGroupExternal: request rejected by the API\n" +

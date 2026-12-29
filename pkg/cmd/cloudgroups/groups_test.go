@@ -21,8 +21,10 @@
 package cloudgroups
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -196,5 +198,31 @@ func TestDelete_StdinNeedsYes(t *testing.T) {
 	}
 	if n := len(rec.Requests("")); n != 0 {
 		t.Errorf("sent %d requests, want none", n)
+	}
+}
+
+// TestUpdate_SendsOnlySetFlags checks that update sends the flags the user
+// set, an empty value too, and no other field.
+func TestUpdate_SendsOnlySetFlags(t *testing.T) {
+	t.Parallel()
+	rec := cmdtest.NewRecorder(cmdtest.Routes{
+		http.MethodPatch + " " + entitiesPath: cmdtest.OK(map[string]any{"resources": []string{groupID}}),
+	}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+
+	if _, _, err := env.Run(NewGroupsCmd(env.Factory), "update", groupID, "--name", "renamed", "--description", "", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	reqs := rec.Requests(entitiesPath)
+	if len(reqs) != 1 {
+		t.Fatalf("sent %d requests, want 1", len(reqs))
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(reqs[0].Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"id": groupID, "name": "renamed", "description": ""}
+	if !maps.Equal(body, want) {
+		t.Errorf("body = %v, want %v", body, want)
 	}
 }
