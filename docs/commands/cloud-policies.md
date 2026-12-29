@@ -346,8 +346,6 @@ falcon cloud-policies rules list --all --filter "rule_provider:'AWS'"
 
 Update an existing Falcon Cloud Security policy rule. Only the flags you set are changed.
 
---severity takes the API's number: 0 is critical, 1 high, 2 medium and 3 informational.
-
 ```
 falcon cloud-policies rules update <uuid> [flags]
 ```
@@ -363,7 +361,7 @@ falcon cloud-policies rules update <uuid> [flags]
 
 ```bash
 # Make a rule high severity
-falcon cloud-policies rules update <uuid> --severity 1
+falcon cloud-policies rules update <uuid> --severity high
 
 # Update a rule's name and description
 falcon cloud-policies rules update <uuid> --name "Updated Name" --description "New desc"
@@ -377,7 +375,7 @@ falcon cloud-policies rules update <uuid> --name "Updated Name" --description "N
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--name` | string |  | New rule name |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-| `--severity` | int64 |  | New severity: 0 (critical), 1 (high), 2 (medium) or 3 (informational) |
+| `--severity` | string |  | New severity: critical, high, medium or informational |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 <!-- END GENERATED -->

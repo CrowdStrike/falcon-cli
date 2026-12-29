@@ -400,3 +400,21 @@ func TestGet_Batches(t *testing.T) {
 		})
 	}
 }
+
+func TestSeverities(t *testing.T) {
+	t.Parallel()
+	for n, want := range map[int64]string{0: "Critical", 1: "High", 2: "Medium", 3: "Informational", 7: "7"} {
+		if got := policies.SeverityName(n); got != want {
+			t.Errorf("SeverityName(%d) = %q, want %q", n, got, want)
+		}
+		if n > 3 {
+			continue
+		}
+		if got, ok := policies.SeverityLevel(strings.ToLower(want)); !ok || got != n {
+			t.Errorf("SeverityLevel(%q) = %d, %v; want %d", want, got, ok, n)
+		}
+	}
+	if _, ok := policies.SeverityLevel("low"); ok {
+		t.Error("SeverityLevel(low) is ok, want false")
+	}
+}

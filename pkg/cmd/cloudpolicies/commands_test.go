@@ -58,7 +58,7 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{name: "rules get", args: []string{"rules", "get", ruleUUID, "--columns", "uuid,name", "--output", "csv"}, want: "UUID,NAME\n" + ruleUUID + ",Public bucket\n"},
-		{name: "rules update", args: []string{"rules", "update", ruleUUID, "--severity", "1", "--yes"}, want: ruleUUID + "\n"},
+		{name: "rules update", args: []string{"rules", "update", ruleUUID, "--severity", "high", "--yes"}, want: ruleUUID + "\n"},
 		{name: "rules delete", args: []string{"rules", "delete", ruleUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + ruleUUID + "\n"},
 		{name: "overrides get", args: []string{"overrides", "get", overrideUUID, "--columns", "uuid,rule_id", "--output", "csv"}, want: "UUID,RULE_ID\n" + overrideUUID + "," + ruleUUID + "\n"},
 		{name: "overrides delete", args: []string{"overrides", "delete", overrideUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + overrideUUID + "\n"},
@@ -123,11 +123,11 @@ func TestUpdatePlanNamesTheRule(t *testing.T) {
 	rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
 	env := cmdtest.NewEnv(t, rec)
 
-	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", "1", "--dry-run")
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", "high", "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "Would update policy rule " + ruleUUID + ":\n  severity: 1\n"; out != want {
+	if want := "Would update policy rule " + ruleUUID + ":\n  severity: High\n"; out != want {
 		t.Errorf("plan = %q, want %q", out, want)
 	}
 	if n := len(rec.Requests("")); n != 0 {
@@ -191,20 +191,28 @@ func TestDelete_StdinNeedsYes(t *testing.T) {
 	}
 }
 
-// TestRuleSeverity checks the names the table gives the API's severity
-// numbers, and that update refuses a severity outside 0 to 3.
+// TestRuleSeverity checks that update takes a severity name in any case and
+// sends the API's number, and refuses a number or an unknown name before any
+// request.
 func TestRuleSeverity(t *testing.T) {
 	t.Parallel()
-	for n, want := range map[int64]string{0: "Critical", 1: "High", 2: "Medium", 3: "Informational", 7: "7"} {
-		if got := severityName(n); got != want {
-			t.Errorf("severityName(%d) = %q, want %q", n, got, want)
+	for name, want := range map[string]float64{"critical": 0, "High": 1, "MEDIUM": 2, "informational": 3} {
+		rec := cmdtest.NewRecorder(cmdtest.Routes{
+			http.MethodPatch + " " + rulesPath: cmdtest.OK(map[string]any{"resources": []any{rule}}),
+		}.Handler(t))
+		env := cmdtest.NewEnv(t, rec)
+		if _, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", name, "--yes"); err != nil {
+			t.Fatalf("--severity %s: %v", name, err)
+		}
+		if got := rec.Requests(rulesPath)[0].JSON(t)["severity"]; got != want {
+			t.Errorf("--severity %s sent severity %v, want %v", name, got, want)
 		}
 	}
-	for _, sev := range []string{"-1", "4"} {
+	for _, sev := range []string{"1", "low"} {
 		rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
 		env := cmdtest.NewEnv(t, rec)
 		_, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", sev, "--yes")
-		if err == nil || !strings.Contains(err.Error(), "invalid --severity "+sev) {
+		if err == nil || !strings.Contains(err.Error(), "invalid --severity") {
 			t.Errorf("--severity %s: error = %v, want invalid --severity", sev, err)
 		}
 		if n := len(rec.Requests("")); n != 0 {
