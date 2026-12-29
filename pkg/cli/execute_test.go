@@ -82,6 +82,7 @@ func newTestRoot(preRunErr error) *cobra.Command {
 	}
 	group.AddCommand(required, validated)
 
+	cmdutil.MakeGroupsStrict(root)
 	return root
 }
 
@@ -122,6 +123,9 @@ func TestExecute(t *testing.T) {
 		{name: "missing required flag", args: []string{"grp", "required"}, wantCode: exitError, wantErr: "required flag(s) \"name\" not set", wantUsage: true},
 		{name: "PreRunE validator", args: []string{"grp", "validated"}, wantCode: exitError, wantErr: "invalid FQL filter", wantUsage: true},
 		{name: "unknown top-level command", args: []string{"nope"}, wantCode: exitError, wantErr: "unknown command \"nope\"", wantUsage: true},
+		{name: "unknown subcommand", args: []string{"grp", "nope"}, wantCode: exitError, wantErr: "unknown command \"nope\" for \"falcon grp\"", wantUsage: true},
+		{name: "subcommand typo suggests", args: []string{"grp", "fial"}, wantCode: exitError, wantErr: "Did you mean this?\n\tfail", wantUsage: true},
+		{name: "group alone prints help", args: []string{"grp"}, wantCode: exitOK},
 	}
 
 	for _, tt := range tests {

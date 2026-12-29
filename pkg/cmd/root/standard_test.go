@@ -21,6 +21,7 @@
 package root
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -272,5 +273,40 @@ func TestCommandStandard(t *testing.T) {
 		if !seen[path] {
 			t.Errorf("standardExceptions lists %s, which doesn't exist", path)
 		}
+	}
+}
+
+// TestGroupsRejectUnknownSubcommands checks that every command with
+// subcommands is a group that MakeGroupsStrict set up: an unknown word after
+// it is a usage error, so the exit status is 1, and the group alone prints
+// its help.
+func TestGroupsRejectUnknownSubcommands(t *testing.T) {
+	root := NewCmdRoot(factory.New("test"), "test")
+	var check func(c *cobra.Command)
+	n := 0
+	check = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if sub.HasSubCommands() {
+				n++
+				t.Run(sub.CommandPath(), func(t *testing.T) {
+					if !cmdutil.IsGroup(sub) {
+						t.Fatalf("has subcommands but is not a group; register it under the root, which calls cmdutil.MakeGroupsStrict")
+					}
+					err := sub.Args(sub, []string{"bogus"})
+					var flagErr *cmdutil.FlagError
+					if !errors.As(err, &flagErr) || !strings.Contains(err.Error(), `unknown command "bogus" for "`+sub.CommandPath()+`"`) {
+						t.Errorf("Args(bogus) = %v, want a FlagError for the unknown command", err)
+					}
+					if err := sub.Args(sub, nil); err != nil {
+						t.Errorf("Args() = %v, want nil: the group alone prints its help", err)
+					}
+				})
+			}
+			check(sub)
+		}
+	}
+	check(root)
+	if n < 20 {
+		t.Fatalf("found %d command groups, want the whole tree", n)
 	}
 }

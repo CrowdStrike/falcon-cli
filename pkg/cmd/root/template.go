@@ -30,7 +30,7 @@ import (
 // usageTemplate is the usage template for every command. It is based on
 // cobra's default and adds a "Required API scopes" section after the
 // examples, which lists the command's cmdutil.AnnotationScopes.
-const usageTemplate = `Usage:{{if .Runnable}}
+const usageTemplate = `Usage:{{if and .Runnable (not (index .Annotations "` + cmdutil.AnnotationGroup + `"))}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
   {{.CommandPath}} [command]{{end}}{{if gt (len .Aliases) 0}}
 

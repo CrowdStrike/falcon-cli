@@ -169,7 +169,7 @@ var scopeRe = regexp.MustCompile(`^[A-Z][^:]+: (Read|Write)( \(with(out)? --[a-z
 func leaves(cmd *cobra.Command) []*cobra.Command {
 	var out []*cobra.Command
 	for _, c := range cmd.Commands() {
-		if c.Runnable() {
+		if c.Runnable() && !cmdutil.IsGroup(c) {
 			out = append(out, c)
 		}
 		out = append(out, leaves(c)...)
@@ -182,7 +182,7 @@ func leaves(cmd *cobra.Command) []*cobra.Command {
 func groups(cmd *cobra.Command) []*cobra.Command {
 	var out []*cobra.Command
 	for _, c := range cmd.Commands() {
-		if c.HasSubCommands() && !c.Runnable() {
+		if cmdutil.IsGroup(c) {
 			out = append(out, c)
 		}
 		out = append(out, groups(c)...)

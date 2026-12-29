@@ -170,7 +170,7 @@ func section(b *strings.Builder, c *cobra.Command, heading string) {
 	}
 	b.WriteString("\n\n")
 
-	if c.Runnable() {
+	if c.Runnable() && !cmdutil.IsGroup(c) {
 		b.WriteString(fence("", c.UseLine()) + "\n")
 	}
 	if len(c.Aliases) > 0 {
@@ -191,7 +191,7 @@ func section(b *strings.Builder, c *cobra.Command, heading string) {
 	if example := dedent(c.Example); example != "" {
 		b.WriteString("**Examples**\n\n" + fence("bash", example) + "\n")
 	}
-	if c.Runnable() {
+	if c.Runnable() && !cmdutil.IsGroup(c) {
 		if t := flagTable(c.LocalFlags()); t != "" {
 			b.WriteString("**Flags**\n\n" + t + "\n")
 		}
