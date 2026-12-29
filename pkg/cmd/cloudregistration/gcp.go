@@ -218,7 +218,13 @@ func newCmdGCPDelete(f *factory.Factory) *cobra.Command {
 		IDs:         "GCP registration IDs",
 		Short:       "Delete GCP registrations",
 		Annotations: cmdutil.Annotations(falcon.ScopeGCPRegistrationWrite),
-		Long:        `Delete one or more GCP registrations from Falcon Cloud Security, by registration ID.`,
+		Long: `
+			Delete one or more GCP registrations from Falcon Cloud Security, by
+			registration ID. The registration ID comes from the newer GCP
+			registration API (cloud-security-registration-google-cloud), not
+			from gcp list, which reads the legacy accounts and has no
+			registration ID. See
+			https://github.com/CrowdStrike/falcon-cli/issues/94.`,
 		Example: templates.Examples(`
 			# Delete a GCP registration
 			falcon cloud-registration gcp delete <registration-id>

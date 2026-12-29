@@ -365,7 +365,7 @@ falcon cloud-registration gcp create --entity-id <project-number> --infra-projec
 
 ## falcon cloud-registration gcp delete
 
-Delete one or more GCP registrations from Falcon Cloud Security, by registration ID.
+Delete one or more GCP registrations from Falcon Cloud Security, by registration ID. The registration ID comes from the newer GCP registration API (cloud-security-registration-google-cloud), not from gcp list, which reads the legacy accounts and has no registration ID. See https://github.com/CrowdStrike/falcon-cli/issues/94.
 
 Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
