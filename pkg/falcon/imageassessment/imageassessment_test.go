@@ -163,7 +163,7 @@ func TestUpdate(t *testing.T) {
 	}
 }
 
-func TestUpdate_UnsetFieldsSentAsNull(t *testing.T) {
+func TestUpdate_UnsetFieldsOmitted(t *testing.T) {
 	t.Parallel()
 	var body map[string]any
 	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -174,12 +174,10 @@ func TestUpdate_UnsetFieldsSentAsNull(t *testing.T) {
 	if _, err := imageassessment.Update(t.Context(), c, imageassessment.UpdateParams{ID: "p1"}); err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
-	// The API model has no omitempty, so unset fields go out as null rather
-	// than a zero value.
-	for _, k := range []string{"name", "description", "is_enabled"} {
-		if v, ok := body[k]; !ok || v != nil {
-			t.Errorf("body[%q] = %v (present %t), want null", k, v, ok)
-		}
+	// The API model has no omitempty and sends unset fields as null; Update
+	// leaves them out, so the API keeps their values.
+	if len(body) != 0 {
+		t.Errorf("body = %v, want {}", body)
 	}
 }
 

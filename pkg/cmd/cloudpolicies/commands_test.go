@@ -58,7 +58,7 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{name: "rules get", args: []string{"rules", "get", ruleUUID, "--columns", "uuid,name", "--output", "csv"}, want: "UUID,NAME\n" + ruleUUID + ",Public bucket\n"},
-		{name: "rules update", args: []string{"rules", "update", ruleUUID, "--severity", "1", "--yes"}, want: "Updated rule: Public bucket (" + ruleUUID + ")\n"},
+		{name: "rules update", args: []string{"rules", "update", ruleUUID, "--severity", "1", "--yes"}, want: ruleUUID + "\n"},
 		{name: "rules delete", args: []string{"rules", "delete", ruleUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + ruleUUID + "\n"},
 		{name: "overrides get", args: []string{"overrides", "get", overrideUUID, "--columns", "uuid,rule_id", "--output", "csv"}, want: "UUID,RULE_ID\n" + overrideUUID + "," + ruleUUID + "\n"},
 		{name: "overrides delete", args: []string{"overrides", "delete", overrideUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + overrideUUID + "\n"},

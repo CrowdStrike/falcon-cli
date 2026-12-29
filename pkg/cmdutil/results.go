@@ -114,12 +114,13 @@ func PrintItems(w io.Writer, format string, table *output.TableDefinition, opts 
 	return output.NewPrinter(output.Format(format), table, opts.ToOutputTableOptions()).Print(w, results)
 }
 
-// PrintCreated prints what a create command made: the new record's ID alone
-// on one line, so id=$(falcon ... create ...) works, or with -o json, jsonl
-// or toon the record. record is what the API returned; for an API that
-// returns only the ID, pass map[string]string{"id": id}. The table and csv
-// formats print the ID, as there is no table.
-func PrintCreated(w io.Writer, format string, record any, id string) error {
+// PrintRecord prints the record a create or update command made or
+// changed: its ID alone on one line, so id=$(falcon ... create ...) works,
+// or with -o json, jsonl or toon the record. record is what the API
+// returned; for an API that returns only the ID, pass
+// map[string]string{"id": id}. The table and csv formats print the ID, as
+// there is no table.
+func PrintRecord(w io.Writer, format string, record any, id string) error {
 	switch output.Format(format) {
 	case output.FormatJSON, output.FormatJSONL, output.FormatTOON:
 		return output.NewPrinter(output.Format(format), nil).Print(w, record)

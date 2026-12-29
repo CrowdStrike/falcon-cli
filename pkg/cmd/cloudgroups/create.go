@@ -73,7 +73,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 			if len(ids) == 0 {
 				return nil
 			}
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, map[string]string{"id": ids[0]}, ids[0])
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, map[string]string{"id": ids[0]}, ids[0])
 		},
 	}
 

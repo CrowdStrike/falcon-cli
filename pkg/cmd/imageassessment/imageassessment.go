@@ -166,7 +166,7 @@ func newCmdPoliciesCreate(f *factory.Factory) *cobra.Command {
 			if len(created) == 0 {
 				return nil
 			}
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, created[0], deref(created[0].PolicyID))
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, created[0], deref(created[0].PolicyID))
 		},
 	}
 
@@ -187,16 +187,15 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var updateOut string
 
 	cmd := &cobra.Command{
 		Use:         "update <id>",
 		Short:       "Update an image assessment policy",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageWrite),
 		Long: templates.LongDesc(`
-			Update a container image assessment policy by ID. The command
-			sends every field, set or not: --enabled is true unless you
-			give --enabled=false, and --name and --description are empty unless you set
-			them.`),
+			Update a container image assessment policy by ID. Only the flags
+			you set are changed.`),
 		Example: templates.Examples(`
 			# Enable a policy
 			falcon image-assessment update <id> --enabled
@@ -210,7 +209,7 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.id = args[0]
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update image assessment policy " + opts.id, Fields: cmdutil.FlagFields(cmd, false)})
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update image assessment policy " + opts.id, Fields: cmdutil.FlagFields(cmd, true)})
 			if err != nil || !proceed {
 				return err
 			}
@@ -220,29 +219,33 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			// Every field is sent, flag set or not, as the command always has.
-			updated, err := imageassessment.Update(cmd.Context(), client, imageassessment.UpdateParams{
-				ID:          opts.id,
-				Name:        &opts.name,
-				Description: &opts.description,
-				Enabled:     &opts.enabled,
-			})
+			p := imageassessment.UpdateParams{ID: opts.id}
+			if cmd.Flags().Changed("name") {
+				p.Name = &opts.name
+			}
+			if cmd.Flags().Changed("description") {
+				p.Description = &opts.description
+			}
+			if cmd.Flags().Changed("enabled") {
+				p.Enabled = &opts.enabled
+			}
+			updated, err := imageassessment.Update(cmd.Context(), client, p)
 			if err != nil {
 				return err
 			}
 
-			if len(updated) > 0 {
-				p := updated[0]
-				fmt.Fprintf(f.IOStreams.Out, "Updated image assessment policy: %s (%s)\n", deref(p.Name), deref(p.PolicyID))
+			if len(updated) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, updateOut, updated[0], deref(updated[0].PolicyID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &updateOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Policy name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Policy description")
-	cmd.Flags().BoolVar(&opts.enabled, "enabled", true, "Whether the policy is enabled")
+	cmd.Flags().BoolVar(&opts.enabled, "enabled", false, "Enable (--enabled) or disable (--enabled=false) the policy")
 	return cmd
 }
 

@@ -202,7 +202,7 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 				return nil
 			}
 			// gcp delete takes the registration ID.
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, registrations[0], registrations[0].RegistrationID)
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, registrations[0], registrations[0].RegistrationID)
 		},
 	}
 

@@ -125,7 +125,7 @@ falcon image-assessment list --output json
 
 ## falcon image-assessment update
 
-Update a container image assessment policy by ID. The command sends every field, set or not: --enabled is true unless you give --enabled=false, and --name and --description are empty unless you set them.
+Update a container image assessment policy by ID. Only the flags you set are changed.
 
 ```
 falcon image-assessment update <id> [flags]
@@ -157,8 +157,9 @@ falcon image-assessment update <id> --enabled=false --dry-run
 |------|------|---------|-------------|
 | `--description` | string |  | Policy description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--enabled` | bool | `true` | Whether the policy is enabled |
+| `--enabled` | bool |  | Enable (--enabled) or disable (--enabled=false) the policy |
 | `--name` | string |  | Policy name |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 <!-- END GENERATED -->

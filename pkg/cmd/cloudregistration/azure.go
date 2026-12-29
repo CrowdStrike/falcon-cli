@@ -191,7 +191,7 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 			if len(registrations) == 0 {
 				return nil
 			}
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, registrations[0], falcon.Deref(registrations[0].TenantID))
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, registrations[0], falcon.Deref(registrations[0].TenantID))
 		},
 	}
 

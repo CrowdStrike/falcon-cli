@@ -182,6 +182,9 @@ A command that changes tenant state follows [Write commands](../guides/write-com
   reason. **(tested)**
 - It calls `WriteOptions.Begin` with a `cmdutil.Plan` before the first request that changes state. `Begin` handles
   the dry run, the prompt and the refusal when it can't prompt.
+- An `update` sends only the flags the user set, so that an unset flag never clears or changes a field. When the
+  gofalcon request model has no `omitempty` on a field, send a body of your own with a `ClientOption` that sets
+  `op.Params`, as `policies.UpdateRule` does. Test that an unset flag is not in the request body.
 - A command that looks things up before the change calls `WriteOptions.CheckCanConfirm` first, so a script without
   `--yes` fails before any request. A command may instead do its read lookups before the refusal, so that the refusal
   can name the count, as `hosts contain` does: "refusing to contain 3 hosts without confirmation". It must send no
@@ -199,7 +202,7 @@ A command that changes tenant state follows [Write commands](../guides/write-com
   function, so only those IDs fail, each with its own error. When the API names no ID, every ID in the batch shows
   the batch's error.
 - `create` prints the new record's ID on stdout, alone on one line, so `id=$(falcon cloud-groups create ...)` works.
-  With `-o json` it prints the record. Use `cmdutil.PrintCreated`. A note, such as the roles that `users create`
+  With `-o json` it prints the record. An `update` of one record does the same. Use `cmdutil.PrintRecord`. A note, such as the roles that `users create`
   granted, goes to stderr. A `create` and a `delete` take `-o`. **(tested)**
 
 ## Help text

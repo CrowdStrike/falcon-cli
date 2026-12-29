@@ -73,7 +73,7 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
 			if len(accounts) == 0 {
 				return nil
 			}
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, accounts[0], accounts[0].AccountID)
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, accounts[0], accounts[0].AccountID)
 		},
 	}
 

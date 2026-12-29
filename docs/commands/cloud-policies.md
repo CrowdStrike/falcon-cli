@@ -376,6 +376,7 @@ falcon cloud-policies rules update <uuid> --name "Updated Name" --description "N
 | `--description` | string |  | New rule description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--name` | string |  | New rule name |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--severity` | int64 |  | New severity: 0 (critical), 1 (high), 2 (medium) or 3 (informational) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

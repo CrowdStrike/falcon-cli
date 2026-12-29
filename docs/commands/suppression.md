@@ -228,6 +228,7 @@ falcon suppression update <id> --expiration-date 2025-12-31
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--expiration-date` | string |  | Expiration date (YYYY-MM-DD) |
 | `--name` | string |  | New name |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--reason` | string |  | New suppression reason: false-positive, accept-risk or compensating-control |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

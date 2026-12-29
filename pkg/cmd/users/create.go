@@ -114,7 +114,7 @@ func runCreate(cmd *cobra.Command, opts *createOptions) error {
 	}
 
 	ios := opts.Factory.IOStreams
-	if err := cmdutil.PrintCreated(ios.Out, opts.Output, user, user.UUID); err != nil {
+	if err := cmdutil.PrintRecord(ios.Out, opts.Output, user, user.UUID); err != nil {
 		return err
 	}
 	if len(opts.Roles) == 0 {

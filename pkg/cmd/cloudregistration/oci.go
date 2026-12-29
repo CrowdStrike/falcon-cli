@@ -199,7 +199,7 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 				return nil
 			}
 			// The response has no registration ID, so print the tenancy.
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, tenancies[0], falcon.Deref(tenancies[0].TenancyOcid))
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, tenancies[0], falcon.Deref(tenancies[0].TenancyOcid))
 		},
 	}
 

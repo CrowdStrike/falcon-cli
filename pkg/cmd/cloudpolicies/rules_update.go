@@ -21,8 +21,6 @@
 package cloudpolicies
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -40,6 +38,7 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 		severity    int64
 	}{}
 	var write cmdutil.WriteOptions
+	var updateOut string
 
 	cmd := &cobra.Command{
 		Use:         "update <uuid>",
@@ -90,15 +89,15 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(rules) > 0 {
-				rule := rules[0]
-				fmt.Fprintf(f.IOStreams.Out, "Updated rule: %s (%s)\n", deref(rule.Name), deref(rule.UUID))
+			if len(rules) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, updateOut, rules[0], deref(rules[0].UUID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &updateOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "New rule name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New rule description")
 	cmd.Flags().Int64Var(&opts.severity, "severity", 0, "New severity: 0 (critical), 1 (high), 2 (medium) or 3 (informational)")

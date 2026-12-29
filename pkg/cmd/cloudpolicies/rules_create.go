@@ -80,7 +80,7 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 			if len(rules) == 0 {
 				return nil
 			}
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, rules[0], deref(rules[0].UUID))
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, rules[0], deref(rules[0].UUID))
 		},
 	}
 

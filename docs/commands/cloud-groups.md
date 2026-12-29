@@ -258,6 +258,7 @@ falcon cloud-groups update <id> --name "New Name"
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--environment` | string |  | New environment: "", dev, test, stage or prod |
 | `--name` | string |  | New name |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 <!-- END GENERATED -->

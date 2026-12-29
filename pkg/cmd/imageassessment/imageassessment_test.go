@@ -45,7 +45,7 @@ func TestCommands(t *testing.T) {
 		args []string
 		want string
 	}{
-		{name: "update", args: []string{"update", policyID, "--name", "prod", "-y"}, want: "Updated image assessment policy: prod (" + policyID + ")\n"},
+		{name: "update", args: []string{"update", policyID, "--name", "prod", "-y"}, want: policyID + "\n"},
 		{name: "delete", args: []string{"delete", policyID, "-y", "-o", "csv"}, want: "RESULT,ERROR,POLICY_ID\ndeleted,," + policyID + "\n"},
 	}
 	for _, tt := range tests {
@@ -142,5 +142,25 @@ func TestWritesNeedConfirmation(t *testing.T) {
 				t.Errorf("sent %d requests, want none", n)
 			}
 		})
+	}
+}
+
+// TestUpdate_SendsOnlySetFlags checks that update sends the flags the user
+// set and no other field, so a rename doesn't enable a disabled policy.
+func TestUpdate_SendsOnlySetFlags(t *testing.T) {
+	t.Parallel()
+	rec := cmdtest.NewRecorder(cmdtest.Routes{
+		http.MethodPatch + " " + policiesPath: cmdtest.OK(map[string]any{"resources": []any{map[string]any{"policy_id": policyID}}}),
+	}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	if _, _, err := env.Run(NewImageAssessmentCmd(env.Factory), "update", policyID, "--name", "renamed", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	reqs := rec.Requests(policiesPath)
+	if len(reqs) != 1 || reqs[0].Query.Get("id") != policyID {
+		t.Fatalf("requests = %v, want one PATCH for %s", reqs, policyID)
+	}
+	if body := reqs[0].JSON(t); len(body) != 1 || body["name"] != "renamed" {
+		t.Errorf("body = %v, want only name", body)
 	}
 }

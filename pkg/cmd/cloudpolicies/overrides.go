@@ -147,7 +147,7 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 			if len(created) == 0 {
 				return nil
 			}
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, map[string]string{"uuid": created[0]}, created[0])
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, map[string]string{"uuid": created[0]}, created[0])
 		},
 	}
 

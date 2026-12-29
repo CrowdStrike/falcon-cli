@@ -226,7 +226,7 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 			if c == nil {
 				return nil
 			}
-			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, c, str(c.UUID))
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, c, str(c.UUID))
 		},
 	}
 

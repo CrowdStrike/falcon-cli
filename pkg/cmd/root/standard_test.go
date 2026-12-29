@@ -112,10 +112,10 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return missingFlags(c, listFlags)
 	},
-	// A create prints the new ID, or the record with -o, and a delete prints
-	// a row for each ID, so both take -o.
+	// A create or update prints the record's ID, or the record with -o, and
+	// a delete prints a row for each ID, so each takes -o.
 	"write-output": func(c *cobra.Command) string {
-		if c.Name() != "create" && c.Name() != "delete" {
+		if c.Name() != "create" && c.Name() != "update" && c.Name() != "delete" {
 			return ""
 		}
 		return missingFlags(c, []string{"output"})

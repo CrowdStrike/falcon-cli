@@ -51,7 +51,7 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{name: "get", args: []string{"get", ruleID, "--output", "csv"}, want: "NAME,DESCRIPTION,STATUS,CREATED,ID\nAllow public S3,known,enabled,,s1\n"},
-		{name: "update", args: []string{"update", ruleID, "--description", "known", "--yes"}, want: "Updated suppression rule: Allow public S3 (s1)\n"},
+		{name: "update", args: []string{"update", ruleID, "--description", "known", "--yes"}, want: "s1\n"},
 		{name: "delete", args: []string{"delete", ruleID, "-y", "-o", "csv"}, want: "RESULT,ERROR,ID\ndeleted,," + ruleID + "\n"},
 	}
 	for _, tt := range tests {
