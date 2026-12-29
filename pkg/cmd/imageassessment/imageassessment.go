@@ -86,6 +86,8 @@ var policyTableDef = &output.TableDefinition{
 
 func newCmdPoliciesList(f *factory.Factory) *cobra.Command {
 	var out string
+	var table cmdutil.TableFormattingOptions
+	var client cmdutil.ClientFilterOptions
 
 	cmd := &cobra.Command{
 		Use:         "list",
@@ -99,23 +101,26 @@ func newCmdPoliciesList(f *factory.Factory) *cobra.Command {
             # Output as JSON
             falcon image-assessment list --output json
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
+			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			policies, err := imageassessment.List(cmd.Context(), client)
+			policies, err := imageassessment.List(cmd.Context(), falconClient)
 			if err != nil {
 				return err
 			}
 
-			printer := output.NewPrinter(output.Format(out), policyTableDef)
-			return printer.Print(f.IOStreams.Out, policies)
+			printer := output.NewPrinter(output.Format(out), policyTableDef, table.ToOutputTableOptions())
+			return printer.Print(f.IOStreams.Out, output.FilterAndSort(policies, policyTableDef, client.ToFilterOptions()))
 		},
 	}
 
 	cmdutil.AddOutputFlag(cmd, &out)
+	cmdutil.AddTableFormattingFlags(cmd, &table, policyTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &client, policyTableDef)
 	return cmd
 }
 

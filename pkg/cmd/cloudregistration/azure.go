@@ -87,6 +87,7 @@ type azureListOptions struct {
 	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
+	Client cmdutil.ClientFilterOptions
 }
 
 func newCmdAzureList(f *factory.Factory) *cobra.Command {
@@ -120,6 +121,7 @@ func newCmdAzureList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, azureAccountTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, azureAccountTableDef)
 	return cmd
 }
 
@@ -139,7 +141,7 @@ func runAzureList(cmd *cobra.Command, f *factory.Factory, opts *azureListOptions
 		return err
 	}
 
-	if err := output.NewPrinter(output.Format(opts.Output), azureAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, resources); err != nil {
+	if err := output.NewPrinter(output.Format(opts.Output), azureAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, output.FilterAndSort(resources, azureAccountTableDef, opts.Client.ToFilterOptions())); err != nil {
 		return err
 	}
 	if err != nil {

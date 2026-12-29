@@ -226,3 +226,21 @@ func TestUpdate_SendsOnlySetFlags(t *testing.T) {
 		t.Errorf("body = %v, want %v", body, want)
 	}
 }
+
+// TestList_TableFlags checks that list has the table and client-side filter
+// flags.
+func TestList_TableFlags(t *testing.T) {
+	t.Parallel()
+	other := map[string]any{"id": "g2", "name": "dev", "environment": "dev"}
+	env := cmdtest.NewEnv(t, cmdtest.Routes{
+		http.MethodGet + " " + combinedPath: cmdtest.OK(map[string]any{"resources": []any{group, other}, "meta": map[string]any{"pagination": map[string]any{"total": 2}}}),
+	}.Handler(t))
+
+	out, _, err := env.Run(NewGroupsCmd(env.Factory), "list", "--grep", "dev", "--columns", "name,id", "--no-headers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "dev  g2\n"; out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+}

@@ -206,11 +206,13 @@ falcon cloud-registration aws list --all
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Columns to show, comma separated: account_name, type, environment, status, cspm, account_id |
+| `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -account_name) |
 
 ## falcon cloud-registration azure
 
@@ -316,11 +318,13 @@ falcon cloud-registration azure list --all --output json
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Columns to show, comma separated: account_type, client_id, status, tenant_id |
+| `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -account_type) |
 
 ## falcon cloud-registration gcp
 
@@ -428,11 +432,13 @@ falcon cloud-registration gcp list --all --output json
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Columns to show, comma separated: display_name, parent_type, cspm, status, parent_id |
+| `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -display_name) |
 
 ## falcon cloud-registration oci
 
@@ -540,10 +546,12 @@ falcon cloud-registration oci list --all --output json
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
 | `--columns` | string |  | Columns to show, comma separated: home_region, status, registration_id |
+| `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -home_region) |
 
 <!-- END GENERATED -->

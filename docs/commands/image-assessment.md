@@ -109,7 +109,13 @@ falcon image-assessment list --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: name, description, enabled, precedence, updated, policy_id |
+| `--grep` | string |  | Case-insensitive substring match across all columns |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -name) |
 
 ## falcon image-assessment update
 

@@ -84,6 +84,7 @@ type controlsListOptions struct {
 	Sort   string
 	Output string
 	Table  cmdutil.TableFormattingOptions
+	Client cmdutil.ClientFilterOptions
 }
 
 func newCmdControlsList(f *factory.Factory) *cobra.Command {
@@ -122,6 +123,7 @@ func newCmdControlsList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, controlTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, controlTableDef)
 	return cmd
 }
 
@@ -143,7 +145,7 @@ func runControlsList(cmd *cobra.Command, f *factory.Factory, opts *controlsListO
 		return err
 	}
 
-	if err := output.NewPrinter(output.Format(opts.Output), controlTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, resources); err != nil {
+	if err := output.NewPrinter(output.Format(opts.Output), controlTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, output.FilterAndSort(resources, controlTableDef, opts.Client.ToFilterOptions())); err != nil {
 		return err
 	}
 	if err != nil {

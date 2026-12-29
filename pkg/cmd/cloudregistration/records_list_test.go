@@ -227,3 +227,25 @@ func TestRecordsList_EmptyIsAnEmptyList(t *testing.T) {
 		})
 	}
 }
+
+// TestRecordsList_TableFlags checks that --grep and --sort-by work on the
+// rows the CLI fetched, and --columns picks the ID column.
+func TestRecordsList_TableFlags(t *testing.T) {
+	t.Parallel()
+	for _, lc := range listCommands {
+		t.Run(lc.name, func(t *testing.T) {
+			t.Parallel()
+			api := &recordsAPI{t: t, cmd: lc, total: 12}
+			env := cmdtest.NewEnv(t, api)
+			col := lc.idField
+			out, _, err := env.Run(lc.newCmd(env.Factory), "--grep", "r1", "--sort-by", col, "--columns", col, "--no-headers")
+			if err != nil {
+				t.Fatalf("list error = %v", err)
+			}
+			// r1, r10 and r11 match; sorted, r1 comes first.
+			if want := "r1\nr10\nr11\n"; out != want {
+				t.Errorf("stdout = %q, want %q", out, want)
+			}
+		})
+	}
+}

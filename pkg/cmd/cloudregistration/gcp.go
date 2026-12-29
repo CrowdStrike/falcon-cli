@@ -91,6 +91,7 @@ type gcpListOptions struct {
 	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
+	Client cmdutil.ClientFilterOptions
 }
 
 func newCmdGCPList(f *factory.Factory) *cobra.Command {
@@ -124,6 +125,7 @@ func newCmdGCPList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, gcpAccountTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, gcpAccountTableDef)
 	return cmd
 }
 
@@ -143,7 +145,7 @@ func runGCPList(cmd *cobra.Command, f *factory.Factory, opts *gcpListOptions) er
 		return err
 	}
 
-	if err := output.NewPrinter(output.Format(opts.Output), gcpAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, resources); err != nil {
+	if err := output.NewPrinter(output.Format(opts.Output), gcpAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, output.FilterAndSort(resources, gcpAccountTableDef, opts.Client.ToFilterOptions())); err != nil {
 		return err
 	}
 	if err != nil {
