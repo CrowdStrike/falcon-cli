@@ -28,6 +28,8 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
 	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/strfmt"
 )
 
 // MaxPage is the largest page the suppression rule queries endpoint returns,
@@ -169,29 +171,40 @@ type UpdateParams struct {
 	SuppressionExpirationDate *string
 }
 
-// Update changes the suppression rule p.ID and returns the updated rule, or
-// nil when the API returns none.
+// updateBody is the body of an update. The gofalcon model,
+// SuppressionrulesUpdateSuppressionRuleRequest, has no omitempty on
+// description and suppression_comment, so it sends them as null when they
+// are not set, which can clear them. This body sends only the fields set.
+type updateBody struct {
+	ID                        string  `json:"id"`
+	Name                      *string `json:"name,omitempty"`
+	Description               *string `json:"description,omitempty"`
+	SuppressionReason         *string `json:"suppression_reason,omitempty"`
+	SuppressionExpirationDate *string `json:"suppression_expiration_date,omitempty"`
+}
+
+type updateParams struct {
+	body *updateBody
+}
+
+func (p *updateParams) WriteToRequest(r runtime.ClientRequest, _ strfmt.Registry) error {
+	return r.SetBodyParam(p.body)
+}
+
+// Update changes the fields of p that are set, and returns the rule the API
+// reports.
 func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p UpdateParams) (*models.ApimodelsSuppressionRule, error) {
-	body := &models.SuppressionrulesUpdateSuppressionRuleRequest{
-		ID: &p.ID,
+	body := &updateBody{
+		ID:                        p.ID,
+		Name:                      p.Name,
+		Description:               p.Description,
+		SuppressionReason:         p.SuppressionReason,
+		SuppressionExpirationDate: p.SuppressionExpirationDate,
 	}
-	if p.Name != nil {
-		body.Name = *p.Name
-	}
-	if p.Description != nil {
-		body.Description = p.Description
-	}
-	if p.SuppressionReason != nil {
-		body.SuppressionReason = *p.SuppressionReason
-	}
-	if p.SuppressionExpirationDate != nil {
-		body.SuppressionExpirationDate = *p.SuppressionExpirationDate
-	}
-
 	params := cloud_policies.NewUpdateSuppressionRuleParams().WithContext(ctx)
-	params.Body = body
-
-	resp, err := c.CloudPolicies.UpdateSuppressionRule(params)
+	resp, err := c.CloudPolicies.UpdateSuppressionRule(params, func(op *runtime.ClientOperation) {
+		op.Params = &updateParams{body: body}
+	})
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "UpdateSuppressionRule")
 	}

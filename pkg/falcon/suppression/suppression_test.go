@@ -215,15 +215,10 @@ func TestUpdate_UnsetFieldsOmitted(t *testing.T) {
 	if body["id"] != "r1" {
 		t.Errorf("body[id] = %v, want r1", body["id"])
 	}
-	for _, k := range []string{"name", "suppression_reason", "suppression_expiration_date"} {
-		if v, ok := body[k]; ok {
-			t.Errorf("body has %s = %v, want it omitted", k, v)
-		}
-	}
-	// The API model has no omitempty on description, so an unset
-	// description is sent as null rather than as a value.
-	if v, ok := body["description"]; !ok || v != nil {
-		t.Errorf("body[description] = %v (present %t), want null", v, ok)
+	// The gofalcon model sends description and suppression_comment as
+	// null when they are not set, which can clear them; Update doesn't.
+	if len(body) != 1 {
+		t.Errorf("body = %v, want only the id", body)
 	}
 }
 

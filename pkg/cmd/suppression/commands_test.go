@@ -200,3 +200,21 @@ func TestCreate_ChoiceFlags(t *testing.T) {
 		t.Errorf("sent %d requests, want none", n)
 	}
 }
+
+// TestUpdate_SendsOnlySetFlags checks that update with only --name sends the
+// ID and the name, and no field it would clear: not the description or
+// comment, and not the filters or their types.
+func TestUpdate_SendsOnlySetFlags(t *testing.T) {
+	t.Parallel()
+	rec := cmdtest.NewRecorder(cmdtest.Routes{
+		http.MethodPatch + " " + entitiesPath: cmdtest.OK(map[string]any{"resources": []any{map[string]any{"id": ruleID}}}),
+	}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	if _, _, err := env.Run(NewSuppressionCmd(env.Factory), "update", ruleID, "--name", "new", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	body := rec.Requests(entitiesPath)[0].JSON(t)
+	if len(body) != 2 || body["id"] != ruleID || body["name"] != "new" {
+		t.Errorf("body = %v, want only id and name", body)
+	}
+}
