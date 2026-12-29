@@ -158,8 +158,8 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("host", "filter")
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, runTableDef.Headers)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, runTableDef.Headers)
 
 	return cmd
 }

@@ -76,7 +76,7 @@ falcon maintenance-token get --filter "platform_name:'Windows'+groups:'<group-id
 |------|------|---------|-------------|
 | `--audit-message` | string |  | Reason for the reveal, recorded in the Falcon audit log (required) |
 | `--bulk` | bool |  | Reveal the CID-wide bulk maintenance token |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: device_id, token |
 | `--device-id` | stringSlice |  | One or more host IDs (AIDs) (repeat flag or comma-separated) |
 | `--filter` | string |  | Hosts FQL filter that selects the hosts (e.g. "hostname:'web-01'") |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |

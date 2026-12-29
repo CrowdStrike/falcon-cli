@@ -118,7 +118,7 @@ func newCmdGCPList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, gcpAccountTableDef.Headers)
 	return cmd
 }
 

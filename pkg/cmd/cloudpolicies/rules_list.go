@@ -59,7 +59,7 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 			page_size in the config to change it), and --all returns every
 			match. The CLI fetches the pages itself. When more rules match and
 			stdout is a terminal or AI_AGENT is set, a note on stderr says
-			how many.`),
+			how many.`) + cmdutil.ColumnsHelp(cmdutil.ColumnGroup{Label: "All", Columns: ruleTableDef.Headers}),
 		Example: templates.Examples(`
             # The first rules (30 by default; set page_size in the config to change it)
             falcon cloud-policies rules list
@@ -86,8 +86,8 @@ func NewCmdRulesList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, ruleTableDef.Headers)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, ruleTableDef.Headers)
 
 	return cmd
 }

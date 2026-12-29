@@ -281,7 +281,7 @@ func TestGet(t *testing.T) {
 		env := cmdtest.NewEnv(t, rec)
 
 		_, _, err := env.Run(NewFlightControlCmd(env.Factory), "get", " ")
-		if err == nil || !strings.Contains(err.Error(), "at least one non-empty CID") {
+		if err == nil || !strings.Contains(err.Error(), "no CIDs given") {
 			t.Fatalf("error = %v", err)
 		}
 		if got := rec.Requests(""); len(got) != 0 {

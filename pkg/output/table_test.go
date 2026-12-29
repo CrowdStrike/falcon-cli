@@ -22,6 +22,7 @@ package output
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -56,6 +57,45 @@ func TestTablePrinterMaxColWidth(t *testing.T) {
 			note := fields[len(fields)-1]
 			if got := len([]rune(note)); got != tt.wantLen {
 				t.Errorf("note column has %d runes, want %d (%q)", got, tt.wantLen, note)
+			}
+		})
+	}
+}
+
+// TestUnknownColumns checks that --columns names that match no column fail
+// in the table and CSV formats, before any output, and list the valid names.
+// A name that does match is shown even when another doesn't.
+func TestUnknownColumns(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		format  Format
+		columns []string
+		wantErr string
+	}{
+		{name: "table, none known", format: FormatTable, columns: []string{"bogus"}, wantErr: `--columns bogus: unknown column bogus (valid columns: id, name, note)`},
+		{name: "table, one unknown", format: FormatTable, columns: []string{"id", "bogus"}, wantErr: `--columns id,bogus: unknown column bogus (valid columns: id, name, note)`},
+		{name: "table, two unknown", format: FormatTable, columns: []string{"x", "id", "y"}, wantErr: `--columns x,id,y: unknown columns x, y (valid columns: id, name, note)`},
+		{name: "csv, one unknown", format: FormatCSV, columns: []string{"ID", "nope"}, wantErr: `--columns ID,nope: unknown column nope (valid columns: id, name, note)`},
+		{name: "table, any case", format: FormatTable, columns: []string{"ID", "Name"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			err := NewPrinter(tt.format, csvItemDef, &TableOptions{Columns: tt.columns}).Print(&buf, []*csvItem{{ID: "a1", Name: "n"}})
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Print: %v", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tt.wantErr || !errors.Is(err, ErrUnknownColumns) {
+				t.Fatalf("Print error = %v, want ErrUnknownColumns %q", err, tt.wantErr)
+			}
+			if buf.Len() != 0 {
+				t.Errorf("printed %q before the error", buf.String())
 			}
 		})
 	}

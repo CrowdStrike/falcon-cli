@@ -49,7 +49,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 		`),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ids, err := readIDs(args, f.IOStreams.In)
+			ids, err := cmdutil.ReadIDs(args, f.IOStreams.In, "alert IDs")
 			if err != nil {
 				return err
 			}

@@ -23,9 +23,7 @@
 package alerts
 
 import (
-	"bufio"
 	"fmt"
-	"io"
 	"regexp"
 	"strings"
 
@@ -175,27 +173,4 @@ func fqlIn(field string, values []string) string {
 		return field + ":" + quoted[0]
 	}
 	return field + ":[" + strings.Join(quoted, ",") + "]"
-}
-
-// readIDs returns the IDs given as arguments, or read from in, one per line,
-// when the only argument is "-".
-func readIDs(args []string, in io.Reader) ([]string, error) {
-	if len(args) != 1 || args[0] != "-" {
-		return args, nil
-	}
-	var ids []string
-	sc := bufio.NewScanner(in)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		if id := strings.TrimSpace(sc.Text()); id != "" {
-			ids = append(ids, id)
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("read IDs from stdin: %w", err)
-	}
-	if len(ids) == 0 {
-		return nil, fmt.Errorf("no alert IDs on stdin")
-	}
-	return ids, nil
 }

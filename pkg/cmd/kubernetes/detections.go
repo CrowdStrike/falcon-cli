@@ -96,7 +96,7 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 				})
 		},
 	}
-	addListFlags(cmd, opts, false)
+	addListFlags(cmd, opts, detectionTableDef.Headers, false)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	return cmd
 }

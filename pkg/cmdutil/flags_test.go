@@ -22,10 +22,12 @@ package cmdutil
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/spf13/cobra"
 )
 
@@ -49,7 +51,7 @@ func TestToOutputTableOptionsMaxColWidth(t *testing.T) {
 			t.Parallel()
 			var opts TableFormattingOptions
 			cmd := &cobra.Command{Use: "x"}
-			AddTableFormattingFlags(cmd, &opts)
+			AddTableFormattingFlags(cmd, &opts, []string{"NAME", "ID"})
 			if err := cmd.ParseFlags(tt.args); err != nil {
 				t.Fatalf("ParseFlags: %v", err)
 			}
@@ -155,3 +157,136 @@ func TestListFlagHooks_ChainPreRunE(t *testing.T) {
 }
 
 var errInner = errors.New("inner pre-run failed")
+
+// newColumnsCmd builds a command with the column flag helpers and the
+// columns NAME, REGION and DEVICE_ID.
+func newColumnsCmd(ran *bool) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:  "list",
+		Args: cobra.NoArgs,
+		RunE: func(*cobra.Command, []string) error {
+			*ran = true
+			return nil
+		},
+	}
+	cols := []string{"NAME", "REGION", "DEVICE_ID"}
+	AddTableFormattingFlags(cmd, &TableFormattingOptions{}, cols)
+	AddClientFilterFlags(cmd, &ClientFilterOptions{}, cols)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SilenceUsage = true
+	cmd.SilenceErrors = true
+	return cmd
+}
+
+// TestColumnFlags checks that --columns and --sort-by accept the command's
+// columns in any case and reject any other name before RunE, so a typo
+// never reaches the API.
+func TestColumnFlags(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{name: "no flags", args: nil},
+		{name: "known columns, any case", args: []string{"--columns", "Device_ID, name"}},
+		{name: "known sort, descending", args: []string{"--sort-by", "-REGION"}},
+		{name: "unknown column", args: []string{"--columns", "id"}, wantErr: "--columns id: unknown column id (valid columns: name, region, device_id)"},
+		{name: "one unknown column", args: []string{"--columns", "name,bogus"}, wantErr: "--columns name,bogus: unknown column bogus (valid columns: name, region, device_id)"},
+		{name: "unknown sort", args: []string{"--sort-by", "-id"}, wantErr: "--sort-by -id: unknown column id (valid columns: name, region, device_id)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var ran bool
+			cmd := newColumnsCmd(&ran)
+			cmd.SetArgs(tt.args)
+			err := cmd.Execute()
+			if tt.wantErr == "" {
+				if err != nil || !ran {
+					t.Fatalf("Execute() = %v, ran = %v; want success", err, ran)
+				}
+				return
+			}
+			var fe *FlagError
+			if err == nil || err.Error() != tt.wantErr || !errors.As(err, &fe) || !errors.Is(err, output.ErrUnknownColumns) {
+				t.Fatalf("Execute() error = %v, want FlagError %q that matches ErrUnknownColumns", err, tt.wantErr)
+			}
+			if ran {
+				t.Error("RunE ran after a column error")
+			}
+		})
+	}
+}
+
+func TestColumnFlags_Completion(t *testing.T) {
+	t.Parallel()
+	var ran bool
+	cmd := newColumnsCmd(&ran)
+
+	tests := []struct {
+		flag, toComplete string
+		want             []string
+	}{
+		{"columns", "", []string{"name", "region", "device_id"}},
+		{"columns", "RE", []string{"region"}},
+		{"columns", "name,", []string{"name,region", "name,device_id"}},
+		{"columns", "name,d", []string{"name,device_id"}},
+		{"sort-by", "", []string{"name", "region", "device_id"}},
+		{"sort-by", "-d", []string{"-device_id"}},
+	}
+	for _, tt := range tests {
+		complete, ok := cmd.GetFlagCompletionFunc(tt.flag)
+		if !ok {
+			t.Fatalf("--%s has no completion", tt.flag)
+		}
+		got, _ := complete(cmd, nil, tt.toComplete)
+		if strings.Join(got, " ") != strings.Join(tt.want, " ") {
+			t.Errorf("complete --%s %q = %q, want %q", tt.flag, tt.toComplete, got, tt.want)
+		}
+	}
+}
+
+func TestColumnFlags_HelpAndAnnotation(t *testing.T) {
+	t.Parallel()
+	var ran bool
+	cmd := newColumnsCmd(&ran)
+	if got, want := cmd.Flags().Lookup("columns").Usage, "Columns to show, comma separated: name, region, device_id"; got != want {
+		t.Errorf("--columns help = %q, want %q", got, want)
+	}
+	if got := cmd.Annotations[AnnotationColumns]; got != "NAME,REGION,DEVICE_ID" {
+		t.Errorf("columns annotation = %q", got)
+	}
+}
+
+func TestColumnFlags_LongLists(t *testing.T) {
+	t.Parallel()
+	cols := make([]string, MaxColumnsInHelp+1)
+	for i := range cols {
+		cols[i] = fmt.Sprintf("C%d", i)
+	}
+	cmd := &cobra.Command{Use: "list"}
+	AddTableFormattingFlags(cmd, &TableFormattingOptions{}, cols)
+	if got := cmd.Flags().Lookup("columns").Usage; strings.Contains(got, "c0") || !strings.Contains(got, "see Columns") {
+		t.Errorf("--columns help = %q, want a pointer to the Columns section", got)
+	}
+	if got, want := ColumnsHelp(ColumnGroup{"Always", []string{"NAME", "ID"}}, ColumnGroup{"--product x", []string{"HOST"}}),
+		"\n\nColumns (for --columns and --sort-by):\n  Always: name, id\n  --product x: host"; got != want {
+		t.Errorf("ColumnsHelp() = %q, want %q", got, want)
+	}
+}
+
+func TestSortExample(t *testing.T) {
+	t.Parallel()
+	for cols, want := range map[string]string{
+		"DEVICE_ID,HOSTNAME,ID": "hostname",
+		"NAME,ID":               "name",
+		"ID,CHILD_CID":          "id",
+	} {
+		if got := sortExample(strings.Split(cols, ",")); got != want {
+			t.Errorf("sortExample(%s) = %q, want %q", cols, got, want)
+		}
+	}
+}

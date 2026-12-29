@@ -111,8 +111,8 @@ func NewCmdAuditList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmd.Flags().BoolVar(&opts.WithCommands, "with-commands", false, "Include each session's command log")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, auditTableDef(true).Headers)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, auditTableDef(true).Headers)
 	return cmd
 }
 

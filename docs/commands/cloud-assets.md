@@ -68,7 +68,7 @@ falcon cloud-assets list --all --filter "cloud_provider:'aws'" --grep kubernetes
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Comma-separated list of columns to display (e.g. id,name,provider) |
+| `--columns` | string |  | Columns to show, comma separated: id, name, type, provider, region, account |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -77,6 +77,6 @@ falcon cloud-assets list --all --filter "cloud_provider:'aws'" --grep kubernetes
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--sort` | string |  | Sort expression (e.g. "severity\|desc") |
-| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -region) |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -name) |
 
 <!-- END GENERATED -->

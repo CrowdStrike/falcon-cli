@@ -94,8 +94,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, assetTableDef.Headers)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, assetTableDef.Headers)
 
 	return cmd
 }
@@ -121,26 +121,8 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		return err
 	}
 
-	def := &output.TableDefinition{
-		Headers: []string{"ID", "NAME", "TYPE", "PROVIDER", "REGION", "ACCOUNT"},
-		RowFunc: func(item any) []string {
-			r, ok := item.(*models.ResourcesCloudResource)
-			if !ok || r == nil {
-				return []string{"", "", "", "", "", ""}
-			}
-			return []string{
-				r.ID,
-				r.ResourceName,
-				r.ResourceType,
-				r.CloudProvider,
-				r.Region,
-				r.AccountID,
-			}
-		},
-	}
-
-	resources := output.FilterAndSort(res.Resources, def, opts.Client.ToFilterOptions())
-	printer := output.NewPrinter(output.Format(opts.Output), def, opts.Table.ToOutputTableOptions())
+	resources := output.FilterAndSort(res.Resources, assetTableDef, opts.Client.ToFilterOptions())
+	printer := output.NewPrinter(output.Format(opts.Output), assetTableDef, opts.Table.ToOutputTableOptions())
 	if err := printer.Print(ios.Out, resources); err != nil {
 		return err
 	}
@@ -153,4 +135,22 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 		cmdutil.PrintMoreHint(ios.ErrOut, len(res.Resources), res.Total, 0, "assets")
 	}
 	return nil
+}
+
+var assetTableDef = &output.TableDefinition{
+	Headers: []string{"ID", "NAME", "TYPE", "PROVIDER", "REGION", "ACCOUNT"},
+	RowFunc: func(item any) []string {
+		r, ok := item.(*models.ResourcesCloudResource)
+		if !ok || r == nil {
+			return []string{"", "", "", "", "", ""}
+		}
+		return []string{
+			r.ID,
+			r.ResourceName,
+			r.ResourceType,
+			r.CloudProvider,
+			r.Region,
+			r.AccountID,
+		}
+	},
 }

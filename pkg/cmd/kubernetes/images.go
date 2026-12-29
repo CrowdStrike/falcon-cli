@@ -71,6 +71,6 @@ func NewCmdImages(f *factory.Factory) *cobra.Command {
 			return runList(cmd, f, opts, imageTableDef, "images", kubernetes.MaxImagePage, kubernetes.ListImages)
 		},
 	}
-	addListFlags(cmd, opts, true)
+	addListFlags(cmd, opts, imageTableDef.Headers, true)
 	return cmd
 }

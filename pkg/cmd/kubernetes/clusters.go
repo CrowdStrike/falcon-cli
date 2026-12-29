@@ -67,6 +67,6 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 			return runList(cmd, f, opts, clusterTableDef, "clusters", kubernetes.MaxClusterPage, kubernetes.ListClusters)
 		},
 	}
-	addListFlags(cmd, opts, true)
+	addListFlags(cmd, opts, clusterTableDef.Headers, true)
 	return cmd
 }

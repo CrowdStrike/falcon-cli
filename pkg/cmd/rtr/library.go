@@ -175,8 +175,8 @@ func newCmdLibraryList(f *factory.Factory, kind libraryKind, example string) *co
 		cmd.Flags().BoolVar(&opts.IncludePrivate, "include-private", false, "Also list private scripts, including other users'")
 	}
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef.Headers)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, libraryTableDef.Headers)
 	return cmd
 }
 
@@ -263,7 +263,7 @@ func newCmdLibraryGet(f *factory.Factory, kind libraryKind, example string) *cob
 		cmd.Flags().BoolVar(&opts.ShowContent, "show-content", false, "Include the script content (json, jsonl and toon output)")
 	}
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef.Headers)
 	return cmd
 }
 

@@ -47,6 +47,13 @@ const (
 	// that every command that calls the API has them. Set it with
 	// Annotations.
 	AnnotationScopes = "falcon-cli/scopes"
+
+	// AnnotationColumns holds every table column a command can print, comma
+	// separated, as the table headers name them. --columns and --sort-by
+	// accept only these names, and the shell completes them. A test checks
+	// that every command with --columns has it, and that the record's ID is
+	// the last column. AddTableFormattingFlags sets it.
+	AnnotationColumns = "falcon-cli/columns"
 )
 
 // Annotations returns the annotations for a command, or a command group, that
