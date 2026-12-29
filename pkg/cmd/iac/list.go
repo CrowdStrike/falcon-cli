@@ -51,11 +51,7 @@ var iacTableDef = &output.TableDefinition{
 		if r.Rule != nil {
 			ruleID = strp(r.Rule.RuleUUID)
 		}
-		lastDetected := ""
-		if r.LastDetected != nil {
-			lastDetected = r.LastDetected.String()[:10]
-		}
-		return []string{strp(r.ResourceType), strp(r.FileName), line, ruleID, lastDetected, strp(r.DetectionUUID)}
+		return []string{strp(r.ResourceType), strp(r.FileName), line, ruleID, cmdutil.FormatDate(r.LastDetected), strp(r.DetectionUUID)}
 	},
 }
 

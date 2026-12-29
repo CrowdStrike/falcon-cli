@@ -49,7 +49,7 @@ var detectionTableDef = &output.TableDefinition{
 			deref(r.DetectionType),
 			fmtInt64(r.ImagesImpacted),
 			fmtInt64(r.ContainersImpacted),
-			deref(r.LastDetected),
+			cmdutil.FormatDateString(r.LastDetected),
 			deref(r.DetectionID),
 		}
 	},

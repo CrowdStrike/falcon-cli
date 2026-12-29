@@ -230,3 +230,17 @@ func TestPostures_AllPastTenThousand(t *testing.T) {
 		t.Errorf("stderr = %q, want %q", errOut, want)
 	}
 }
+
+func TestFrameworkName(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ name, version, want string }{
+		{"TSC 2017 rev 2020", "rev 2020", "TSC 2017 rev 2020"},
+		{"PCI DSS v4.0", "v4.0", "PCI DSS v4.0"},
+		{"custom", "1.0", "custom 1.0"},
+		{"custom", "", "custom"},
+	} {
+		if got := frameworkName(tt.name, tt.version); got != tt.want {
+			t.Errorf("frameworkName(%q, %q) = %q, want %q", tt.name, tt.version, got, tt.want)
+		}
+	}
+}

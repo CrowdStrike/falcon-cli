@@ -22,6 +22,7 @@ package cloudcompliance
 
 import (
 	"context"
+	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
@@ -72,10 +73,7 @@ var frameworksTable = &output.TableDefinition{
 		if !ok {
 			return nil
 		}
-		name := str(f.Name)
-		if v := str(f.Version); v != "" {
-			name = name + " " + v
-		}
+		name := frameworkName(str(f.Name), str(f.Version))
 		var score, pass, fail, total string
 		if f.Posture != nil {
 			score = i32p(f.Posture.Score)
@@ -85,6 +83,15 @@ var frameworksTable = &output.TableDefinition{
 		}
 		return []string{name, score, pass, fail, total, str(f.ID)}
 	},
+}
+
+// frameworkName adds the version to a framework's name, unless the name
+// already ends with it, as most built-in names do ("PCI DSS v4.0").
+func frameworkName(name, version string) string {
+	if version == "" || strings.HasSuffix(name, version) {
+		return name
+	}
+	return name + " " + version
 }
 
 // NewCmdFrameworks represents the compliance frameworks command.

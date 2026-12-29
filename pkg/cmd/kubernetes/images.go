@@ -41,11 +41,7 @@ var imageTableDef = &output.TableDefinition{
 		if !ok {
 			return nil
 		}
-		created := ""
-		if r.CreatedAt != nil {
-			created = *r.CreatedAt
-		}
-		return []string{strp(r.Registry), strp(r.Repository), strp(r.Tag), created, strp(r.Digest)}
+		return []string{strp(r.Registry), strp(r.Repository), strp(r.Tag), cmdutil.FormatDateString(r.CreatedAt), strp(r.Digest)}
 	},
 }
 

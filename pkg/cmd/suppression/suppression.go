@@ -81,10 +81,6 @@ var suppressionTable = &output.TableDefinition{
 		if r.Disabled != nil && *r.Disabled {
 			status = "disabled"
 		}
-		created := ""
-		if r.CreatedAt != nil {
-			created = r.CreatedAt.String()
-		}
-		return []string{falcon.Deref(r.Name), r.Description, status, created, falcon.Deref(r.ID)}
+		return []string{falcon.Deref(r.Name), r.Description, status, cmdutil.FormatDate(r.CreatedAt), falcon.Deref(r.ID)}
 	},
 }

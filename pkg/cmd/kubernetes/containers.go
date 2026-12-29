@@ -41,7 +41,7 @@ var containerTableDef = &output.TableDefinition{
 		if !ok {
 			return nil
 		}
-		return []string{r.ClusterName, r.Namespace, r.ContainerImageID, strp(r.CloudName), r.FirstSeen, strp(r.ContainerID)}
+		return []string{r.ClusterName, r.Namespace, r.ContainerImageID, strp(r.CloudName), cmdutil.FormatDateString(&r.FirstSeen), strp(r.ContainerID)}
 	},
 }
 

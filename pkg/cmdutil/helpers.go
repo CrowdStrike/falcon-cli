@@ -37,3 +37,18 @@ func FormatDate(t *strfmt.DateTime) string {
 	}
 	return tm.Format("2006-01-02")
 }
+
+// FormatDateString formats an API time string, such as
+// "2026-12-21T10:04:05Z", as "YYYY-MM-DD". Some API models carry times as
+// strings, not strfmt.DateTime. It returns "" for "" and nil, and the value
+// unchanged when it isn't an RFC 3339 time, so a table never hides data.
+func FormatDateString(s *string) string {
+	if s == nil || *s == "" {
+		return ""
+	}
+	t, err := time.Parse(time.RFC3339Nano, *s)
+	if err != nil {
+		return *s
+	}
+	return t.Format("2006-01-02")
+}
