@@ -37,6 +37,16 @@ import (
 // rejects a larger limit with HTTP 400.
 const MaxPage = int64(500)
 
+// The values of the fixed-value fields of a custom rule, in the case the API
+// expects: the docs say the values are case sensitive. Live custom rules use
+// only these.
+var (
+	// Providers are the provider values of a custom rule.
+	Providers = []string{"AWS", "Azure", "GCP", "OCI", "ASPM", "Kubernetes", "General"}
+	// Domains are the domain values of a custom rule.
+	Domains = []string{"CSPM", "Runtime"}
+)
+
 // ListRulesParams selects the policy rules ListRules returns.
 type ListRulesParams struct {
 	// Filter is an FQL expression.

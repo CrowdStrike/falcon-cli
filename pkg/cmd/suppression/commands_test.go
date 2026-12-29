@@ -159,3 +159,40 @@ func TestDelete_StdinNeedsYes(t *testing.T) {
 		t.Errorf("sent %d requests, want none", n)
 	}
 }
+
+// TestCreate_ChoiceFlags checks the default values create sends, that a
+// value in another case gets the API's case, and that a value the API
+// doesn't take is refused before any request.
+func TestCreate_ChoiceFlags(t *testing.T) {
+	t.Parallel()
+	routes := cmdtest.Routes{http.MethodPost + " " + entitiesPath: cmdtest.OK(map[string]any{"resources": []string{ruleID}})}
+	for _, tt := range []struct {
+		args []string
+		want map[string]string
+	}{
+		{nil, map[string]string{"suppression_reason": "false-positive", "scope_type": "all_assets", "rule_selection_type": "rule_selection_filter", "domain": "CSPM", "subdomain": "IOM"}},
+		{[]string{"--reason", "Accept-Risk", "--scope-type", "ASSET_FILTER"}, map[string]string{"suppression_reason": "accept-risk", "scope_type": "asset_filter"}},
+	} {
+		rec := cmdtest.NewRecorder(routes.Handler(t))
+		env := cmdtest.NewEnv(t, rec)
+		if _, _, err := env.Run(NewSuppressionCmd(env.Factory), append([]string{"create", "--name", "n", "--yes"}, tt.args...)...); err != nil {
+			t.Fatalf("%v: %v", tt.args, err)
+		}
+		body := rec.Requests(entitiesPath)[0].JSON(t)
+		for k, v := range tt.want {
+			if body[k] != v {
+				t.Errorf("%v: body[%s] = %v, want %s", tt.args, k, body[k], v)
+			}
+		}
+	}
+
+	rec := cmdtest.NewRecorder(routes.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	_, _, err := env.Run(NewSuppressionCmd(env.Factory), "create", "--name", "n", "--reason", "false_positive", "--yes")
+	if err == nil || !strings.Contains(err.Error(), `invalid --reason "false_positive": use one of false-positive, accept-risk, compensating-control`) {
+		t.Errorf("--reason false_positive: error = %v", err)
+	}
+	if n := len(rec.Requests("")); n != 0 {
+		t.Errorf("sent %d requests, want none", n)
+	}
+}

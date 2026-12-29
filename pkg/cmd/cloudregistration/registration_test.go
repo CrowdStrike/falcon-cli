@@ -249,3 +249,44 @@ func TestDelete_StdinWithYes(t *testing.T) {
 		})
 	}
 }
+
+// TestCreate_ChoiceFlags checks the default account type and deployment
+// method that aws and gcp create send, and that a value in another case gets
+// the API's case.
+func TestCreate_ChoiceFlags(t *testing.T) {
+	t.Parallel()
+	routes := cmdtest.Routes{
+		http.MethodPost + " " + awsEntitiesPath: {Status: http.StatusCreated, Body: map[string]any{"resources": []any{map[string]any{"account_id": accountID}}}},
+		http.MethodPost + " " + gcpRegPath:      {Status: http.StatusCreated, Body: map[string]any{"resources": []any{map[string]any{"infra_project_id": "p"}}}},
+	}
+	for _, tt := range []struct {
+		name   string
+		newCmd func(f *factory.Factory) *cobra.Command
+		path   string
+		args   []string
+		field  string
+		want   string
+	}{
+		{"aws default", NewCmdAWSCreate, awsEntitiesPath, []string{"--account-id", accountID}, "account_type", "commercial"},
+		{"aws gov", NewCmdAWSCreate, awsEntitiesPath, []string{"--account-id", accountID, "--account-type", "GOV"}, "account_type", "gov"},
+		{"gcp default", newCmdGCPCreate, gcpRegPath, []string{"--entity-id", "1", "--infra-project-id", "p"}, "deployment_method", "terraform-native"},
+		{"gcp infra manager", newCmdGCPCreate, gcpRegPath, []string{"--entity-id", "1", "--infra-project-id", "p", "--deployment-method", "Infrastructure-Manager"}, "deployment_method", "infrastructure-manager"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := cmdtest.NewRecorder(routes.Handler(t))
+			env := cmdtest.NewEnv(t, rec)
+			if _, _, err := env.Run(tt.newCmd(env.Factory), append(tt.args, "--yes")...); err != nil {
+				t.Fatal(err)
+			}
+			resources, _ := rec.Requests(tt.path)[0].JSON(t)["resources"].([]any)
+			if len(resources) != 1 {
+				t.Fatalf("resources = %v, want one", resources)
+			}
+			res, _ := resources[0].(map[string]any)
+			if got := res[tt.field]; got != tt.want {
+				t.Errorf("%s = %v, want %s", tt.field, got, tt.want)
+			}
+		})
+	}
+}

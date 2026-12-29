@@ -35,6 +35,10 @@ import (
 // Live, it lowers a larger limit to this without an error.
 const MaxAWSPage = int64(500)
 
+// AWSAccountTypes are the account_type values of an AWS registration: the
+// docs list them, and every live account has commercial.
+var AWSAccountTypes = []string{"commercial", "gov"}
+
 // AWSListParams selects the AWS accounts ListAWSAccounts returns.
 type AWSListParams struct {
 	// Limit is the number of accounts to return. ListAWSAccounts fetches as
@@ -109,7 +113,7 @@ func GetAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 type AWSCreateParams struct {
 	// AccountID is the AWS account ID.
 	AccountID string
-	// AccountType is the account type, such as single or organization.
+	// AccountType is the account type, one of AWSAccountTypes.
 	AccountType string
 }
 

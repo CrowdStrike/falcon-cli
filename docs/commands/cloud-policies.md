@@ -201,11 +201,11 @@ falcon cloud-policies rules create --name "My Custom Rule" --description "Checks
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--description` | string |  | Rule description (required) |
-| `--domain` | string | `CSPM` | Rule domain (CSPM, Runtime) |
+| `--domain` | string | `CSPM` | Rule domain: cspm or runtime |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--logic` | string |  | Rule logic expression |
 | `--name` | string |  | Rule name (required) |
-| `--provider` | string |  | Cloud provider (AWS, Azure, GCP, OCI, General) |
+| `--provider` | string |  | Cloud provider: aws, azure, gcp, oci, aspm, kubernetes or general |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-policies rules delete

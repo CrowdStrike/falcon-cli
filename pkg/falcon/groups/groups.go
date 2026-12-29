@@ -47,6 +47,10 @@ const (
 // that have meaningful distinct string values.
 var ValueFields = []string{"environment", "business_unit", "business_impact", "owner"}
 
+// Environments are the environment values of a cloud group, from the enum in
+// the API spec.
+var Environments = []string{"dev", "test", "stage", "prod"}
+
 // ListParams selects the cloud groups List returns.
 type ListParams struct {
 	// Filter is an FQL expression.

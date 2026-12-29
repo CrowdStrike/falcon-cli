@@ -23,6 +23,7 @@ package root
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -175,6 +176,23 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return ""
 	},
+	// A flag that takes one of a fixed set of values lists them at the end of
+	// its help, "...: a, b or c", and the shell completes them.
+	"choice": func(c *cobra.Command) string {
+		var bad []string
+		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			if _, ok := c.GetFlagCompletionFunc(f.Name); ok {
+				return
+			}
+			if valueList.MatchString(f.Usage) || oldValueList.MatchString(f.Usage) {
+				bad = append(bad, "--"+f.Name)
+			}
+		})
+		if len(bad) > 0 {
+			return fmt.Sprintf("%s: help lists values but the shell can't complete them; use cmdutil.StringChoiceVar", strings.Join(bad, ", "))
+		}
+		return ""
+	},
 	// Cobra marks required flags, so their help doesn't say "(required)".
 	"required-text": func(c *cobra.Command) string {
 		var bad []string
@@ -189,6 +207,14 @@ var rules = map[string]func(c *cobra.Command) string{
 		return ""
 	},
 }
+
+var (
+	// valueList matches help that ends with a list of values, as
+	// cmdutil.ChoiceFlagHelp writes it.
+	valueList = regexp.MustCompile(`: [a-z0-9_"-]+(, [a-z0-9_"-]+)* or [a-z0-9_"-]+$`)
+	// oldValueList matches the older "(a, b, c)" form.
+	oldValueList = regexp.MustCompile(`\(([A-Za-z0-9_-]+, )+[A-Za-z0-9_-]+\)`)
+)
 
 func missingFlags(c *cobra.Command, want []string) string {
 	var missing []string
@@ -213,8 +239,8 @@ var standardExceptions = map[string][]string{
 	"falcon cloud-compliance frameworks":     {"id-flag", "verb"},
 	"falcon cloud-compliance rules":          {"id-flag", "verb"},
 	"falcon cloud-groups create":             {"args"},
-	"falcon cloud-groups values":             {"args", "verb"},
-	"falcon cloud-policies overrides create": {"args", "long", "required-text"},
+	"falcon cloud-groups values":             {"args", "choice", "verb"},
+	"falcon cloud-policies overrides create": {"args", "choice", "long", "required-text"},
 	"falcon cloud-policies rules create":     {"args", "required-text"},
 	"falcon cloud-registration aws create":   {"args", "required-text"},
 	"falcon cloud-registration azure create": {"args", "required-text"},

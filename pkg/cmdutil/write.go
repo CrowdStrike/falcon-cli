@@ -118,8 +118,9 @@ func (o WriteOptions) CheckCanConfirm(ios *iostreams.IOStreams, action string) e
 
 // FlagFields returns a PlanField for each of cmd's own flags that has a
 // value, in the order the flags were defined, leaving out --yes, --dry-run
-// and --output. With setOnly it returns only the flags the user set; use it
-// for an update that sends only those. Without it, it includes defaults, for
+// and --output. With setOnly it returns only the flags the user set, also
+// one set to "", which shows as ""; use it for an update that sends only
+// those. Without it, it includes defaults, for
 // a command that sends every field.
 func FlagFields(cmd *cobra.Command, setOnly bool) []PlanField {
 	var out []PlanField
@@ -139,8 +140,12 @@ func FlagFields(cmd *cobra.Command, setOnly bool) []PlanField {
 		if sv, ok := f.Value.(pflag.SliceValue); ok {
 			v = strings.Join(sv.GetSlice(), ", ")
 		}
-		if v != "" {
+		switch {
+		case v != "":
 			out = append(out, PlanField{Name: f.Name, Value: v})
+		case setOnly:
+			// An update sends a flag set to "" as a clear, so the plan shows it.
+			out = append(out, PlanField{Name: f.Name, Value: `""`})
 		}
 	})
 	return out

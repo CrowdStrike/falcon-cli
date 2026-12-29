@@ -24,6 +24,7 @@ package cmdtest
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -45,6 +46,17 @@ type Request struct {
 	Path   string
 	Query  url.Values
 	Body   string
+}
+
+// JSON decodes the request body as a JSON object, and fails the test when
+// it isn't one.
+func (r Request) JSON(t testing.TB) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal([]byte(r.Body), &body); err != nil {
+		t.Fatalf("%s %s body %q: %v", r.Method, r.Path, r.Body, err)
+	}
+	return body
 }
 
 // Recorder wraps an http.Handler and records every request it serves.

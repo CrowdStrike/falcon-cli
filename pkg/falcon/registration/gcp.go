@@ -35,6 +35,11 @@ import (
 // lowers a larger limit to this without an error.
 const MaxGCPPage = int64(500)
 
+// GCPDeploymentMethods are the deployment_method values of a GCP
+// registration, as the docs list them. infrastructure-manager also needs
+// infra_manager_region, which the CLI doesn't send yet.
+var GCPDeploymentMethods = []string{"terraform-native", "infrastructure-manager", "cspm-legacy"}
+
 // ListGCPAccounts returns the registered GCP accounts (projects and
 // organizations) selected by p, in API order, and the number of accounts.
 // onPage, when not nil, is called after every page with the accounts fetched
@@ -70,8 +75,7 @@ type GCPCreateParams struct {
 	EntityID string
 	// InfraProjectID is the infrastructure project ID.
 	InfraProjectID string
-	// DeploymentMethod is the deployment method, such as service_account or
-	// workload_identity.
+	// DeploymentMethod is the deployment method, one of GCPDeploymentMethods.
 	DeploymentMethod string
 }
 

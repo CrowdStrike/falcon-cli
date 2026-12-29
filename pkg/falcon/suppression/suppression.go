@@ -35,6 +35,17 @@ import (
 // larger limit with HTTP 400.
 const MaxPage = int64(50)
 
+// The values of the fixed-value fields of a suppression rule, in the case
+// the API stores. The docs list them, and live rules use only these.
+var (
+	// Reasons are the suppression_reason values.
+	Reasons = []string{"false-positive", "accept-risk", "compensating-control"}
+	// ScopeTypes are the scope_type values.
+	ScopeTypes = []string{"all_assets", "asset_filter"}
+	// RuleSelectionTypes are the rule_selection_type values.
+	RuleSelectionTypes = []string{"all_rules", "rule_selection_filter"}
+)
+
 // ListParams selects the suppression rules List returns.
 type ListParams struct {
 	// Filter is an FQL expression.

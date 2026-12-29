@@ -80,7 +80,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Group name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Group description")
-	cmd.Flags().StringVar(&opts.environment, "environment", "", "Environment label")
+	cmdutil.StringChoiceVar(cmd, &opts.environment, "environment", "", "Environment", groups.Environments)
 	cmd.Flags().StringVar(&opts.businessUnit, "business-unit", "", "Business unit label")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd

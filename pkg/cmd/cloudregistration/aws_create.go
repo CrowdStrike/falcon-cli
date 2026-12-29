@@ -80,7 +80,7 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.accountID, "account-id", "", "AWS account ID (required)")
-	cmd.Flags().StringVar(&opts.accountType, "account-type", "single", "Account type (single, organization)")
+	cmdutil.StringChoiceVar(cmd, &opts.accountType, "account-type", "commercial", "Account type", registration.AWSAccountTypes)
 	_ = cmd.MarkFlagRequired("account-id")
 	return cmd
 }

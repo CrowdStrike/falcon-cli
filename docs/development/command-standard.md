@@ -135,13 +135,18 @@ Don't change the paging model. `pkg/falcon/pager.go` and `cmdutil.NewWalk` do th
 
 A flag that takes one of a fixed set of values:
 
-- accepts any case and sends the case the API expects. Check it with `cmdutil.Choice` or `cmdutil.Choices` before the
-  first request;
-- lists the values in its help, in lower case: `"Account type: single or organization"`;
-- completes the values in the shell with `cmd.RegisterFlagCompletionFunc` and `cobra.FixedCompletions`.
+- accepts any case and sends the case the API expects. It is checked before the first request, and a value the API
+  doesn't take is a usage error;
+- lists the values at the end of its help, in lower case: `"Account type: commercial or gov"`;
+- completes the values in the shell. **(tested)**
+- has a default that the API takes, or no default.
 
-Keep the values in one exported slice next to the API code, such as `alerts.Statuses`, so the check, the help and the
-completion use the same list. Help, completion and checks never call the API.
+`cmdutil.StringChoiceVar` does all of this for a string flag. For a list flag, use `cmdutil.Choices` and
+`cmd.RegisterFlagCompletionFunc`, as `alerts list --status` does.
+
+Keep the values in one exported slice next to the API code, such as `alerts.Statuses` or `suppression.Reasons`, so the
+check, the help and the completion use the same list. Take the values from the API docs or spec, and check them
+against the values on live records with a read call. Help, completion and checks never call the API.
 
 ## Table output
 

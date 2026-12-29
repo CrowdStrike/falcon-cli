@@ -212,3 +212,20 @@ func TestRuleSeverity(t *testing.T) {
 		}
 	}
 }
+
+// TestRulesCreate_ChoiceFlags checks that provider and domain get the case
+// the API expects, which is case sensitive.
+func TestRulesCreate_ChoiceFlags(t *testing.T) {
+	t.Parallel()
+	rec := cmdtest.NewRecorder(cmdtest.Routes{
+		http.MethodPost + " " + rulesPath: cmdtest.OK(map[string]any{"resources": []any{rule}}),
+	}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	if _, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "create", "--name", "n", "--description", "d", "--provider", "azure", "--domain", "runtime", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	body := rec.Requests(rulesPath)[0].JSON(t)
+	if body["provider"] != "Azure" || body["domain"] != "Runtime" {
+		t.Errorf("body = %v, want provider Azure and domain Runtime", body)
+	}
+}

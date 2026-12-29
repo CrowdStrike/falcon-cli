@@ -87,11 +87,11 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Name of the suppression rule")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Description of the suppression rule")
-	cmd.Flags().StringVar(&opts.domain, "domain", "cspm", "Domain (default: cspm)")
-	cmd.Flags().StringVar(&opts.subdomain, "subdomain", "IOM", "Subdomain (default: IOM)")
-	cmd.Flags().StringVar(&opts.scopeType, "scope-type", "all_assets", "Scope type (default: all_assets)")
-	cmd.Flags().StringVar(&opts.suppressionReason, "reason", "false_positive", "Suppression reason: false_positive, accepted_risk")
-	cmd.Flags().StringVar(&opts.ruleSelectionType, "rule-selection-type", "rule_selection_filter", "Rule selection type")
+	cmd.Flags().StringVar(&opts.domain, "domain", "CSPM", "Rule domain")
+	cmd.Flags().StringVar(&opts.subdomain, "subdomain", "IOM", "Rule subdomain")
+	cmdutil.StringChoiceVar(cmd, &opts.scopeType, "scope-type", "all_assets", "Scope type", suppression.ScopeTypes)
+	cmdutil.StringChoiceVar(cmd, &opts.suppressionReason, "reason", "false-positive", "Suppression reason", suppression.Reasons)
+	cmdutil.StringChoiceVar(cmd, &opts.ruleSelectionType, "rule-selection-type", "rule_selection_filter", "Rule selection type", suppression.RuleSelectionTypes)
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
 }

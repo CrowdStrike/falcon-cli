@@ -242,7 +242,7 @@ falcon rtr run <device-id> --command "ps" --queue-offline
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--filter` | string |  | FQL host filter that selects the hosts (e.g. "platform_name:'Windows'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--level` | string | `read-only` | RTR permission level: read-only, active-responder, or admin |
+| `--level` | string | `read-only` | RTR permission level: read-only, active-responder or admin |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |

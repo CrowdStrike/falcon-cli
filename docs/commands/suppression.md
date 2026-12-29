@@ -60,13 +60,13 @@ falcon suppression create --name "My Rule" --description "Suppress false positiv
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--description` | string |  | Description of the suppression rule |
-| `--domain` | string | `cspm` | Domain (default: cspm) |
+| `--domain` | string | `CSPM` | Rule domain |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--name` | string |  | Name of the suppression rule |
-| `--reason` | string | `false_positive` | Suppression reason: false_positive, accepted_risk |
-| `--rule-selection-type` | string | `rule_selection_filter` | Rule selection type |
-| `--scope-type` | string | `all_assets` | Scope type (default: all_assets) |
-| `--subdomain` | string | `IOM` | Subdomain (default: IOM) |
+| `--reason` | string | `false-positive` | Suppression reason: false-positive, accept-risk or compensating-control |
+| `--rule-selection-type` | string | `rule_selection_filter` | Rule selection type: all_rules or rule_selection_filter |
+| `--scope-type` | string | `all_assets` | Scope type: all_assets or asset_filter |
+| `--subdomain` | string | `IOM` | Rule subdomain |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon suppression delete
@@ -222,7 +222,7 @@ falcon suppression update <id> --expiration-date 2025-12-31
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--expiration-date` | string |  | Expiration date (YYYY-MM-DD) |
 | `--name` | string |  | New name |
-| `--reason` | string |  | Suppression reason |
+| `--reason` | string |  | New suppression reason: false-positive, accept-risk or compensating-control |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 <!-- END GENERATED -->

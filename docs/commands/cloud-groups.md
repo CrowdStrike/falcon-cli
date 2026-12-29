@@ -63,7 +63,7 @@ falcon cloud-groups create --name "Production" --description "Production assets"
 | `--business-unit` | string |  | Business unit label |
 | `--description` | string |  | Group description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--environment` | string |  | Environment label |
+| `--environment` | string |  | Environment: dev, test, stage or prod |
 | `--name` | string |  | Group name |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -214,7 +214,7 @@ falcon cloud-groups update <id> --name "New Name"
 | `--business-unit` | string |  | New business unit |
 | `--description` | string |  | New description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--environment` | string |  | New environment |
+| `--environment` | string |  | New environment: "", dev, test, stage or prod |
 | `--name` | string |  | New name |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

@@ -120,7 +120,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "New name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New description")
-	cmd.Flags().StringVar(&opts.suppressionReason, "reason", "", "Suppression reason")
+	cmdutil.StringChoiceVar(cmd, &opts.suppressionReason, "reason", "", "New suppression reason", suppression.Reasons)
 	cmd.Flags().StringVar(&opts.suppressionExpirationDate, "expiration-date", "", "Expiration date (YYYY-MM-DD)")
 	return cmd
 }

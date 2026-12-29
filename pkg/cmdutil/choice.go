@@ -23,6 +23,8 @@ package cmdutil
 import (
 	"fmt"
 	"strings"
+
+	"github.com/spf13/cobra"
 )
 
 // Choice returns the entry of allowed that matches value, ignoring case. Flags
@@ -34,11 +36,7 @@ func Choice(flag, value string, allowed []string) (string, error) {
 			return a, nil
 		}
 	}
-	lower := make([]string, len(allowed))
-	for i, a := range allowed {
-		lower[i] = strings.ToLower(a)
-	}
-	return "", fmt.Errorf("invalid --%s %q: use one of %s (any case)", flag, value, strings.Join(lower, ", "))
+	return "", fmt.Errorf("invalid --%s %q: use one of %s (any case)", flag, value, strings.Join(shown(allowed), ", "))
 }
 
 // Choices applies Choice to every value.
@@ -52,4 +50,49 @@ func Choices(flag string, values, allowed []string) ([]string, error) {
 		out[i] = c
 	}
 	return out, nil
+}
+
+// ChoiceFlagHelp returns the help of a fixed-value flag: what, then the
+// values in lower case, such as "Account type: commercial or gov".
+func ChoiceFlagHelp(what string, allowed []string) string {
+	lower := shown(allowed)
+	switch len(lower) {
+	case 0:
+		return what
+	case 1:
+		return what + ": " + lower[0]
+	}
+	return what + ": " + strings.Join(lower[:len(lower)-1], ", ") + " or " + lower[len(lower)-1]
+}
+
+// StringChoiceVar adds a string flag that takes one of allowed, in any
+// case. Its help lists the values, the shell completes them, and a PreRunE
+// check turns a set value into the case the API expects, or returns a usage
+// error before any request. An unset flag keeps its default, which must be
+// one of allowed or "".
+func StringChoiceVar(cmd *cobra.Command, p *string, name, value, what string, allowed []string) {
+	cmd.Flags().StringVar(p, name, value, ChoiceFlagHelp(what, allowed))
+	_ = cmd.RegisterFlagCompletionFunc(name, cobra.FixedCompletions(lowerAll(allowed), cobra.ShellCompDirectiveNoFileComp))
+	chainPreRunE(cmd, func() error {
+		if !cmd.Flags().Changed(name) {
+			return nil
+		}
+		v, err := Choice(name, *p, allowed)
+		if err != nil {
+			return &FlagError{err: err}
+		}
+		*p = v
+		return nil
+	})
+}
+
+// shown returns allowed in lower case, with "" as `""`, for help and errors.
+func shown(allowed []string) []string {
+	out := lowerAll(allowed)
+	for i, v := range out {
+		if v == "" {
+			out[i] = `""`
+		}
+	}
+	return out
 }
