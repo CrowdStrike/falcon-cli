@@ -62,7 +62,7 @@ falcon container-vulnerabilities list --all --filter "severity:'CRITICAL'"
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: cve_id, severity, cvss, images_impacted, containers_impacted, remediation |
+| `--columns` | string |  | Columns to show, comma separated: severity, cvss, images_impacted, containers_impacted, remediation, cve_id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |

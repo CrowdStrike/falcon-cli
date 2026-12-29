@@ -56,7 +56,8 @@ func NewAzureCmd(f *factory.Factory) *cobra.Command {
 }
 
 var azureAccountTableDef = &output.TableDefinition{
-	Headers: []string{"TENANT_ID", "ACCOUNT_TYPE", "CLIENT_ID", "STATUS"},
+	Headers: []string{"ACCOUNT_TYPE", "CLIENT_ID", "STATUS", "TENANT_ID"},
+	ID:      "TENANT_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.RegistrationAzureAccountV1Ext)
 		if !ok || r == nil {
@@ -73,10 +74,10 @@ var azureAccountTableDef = &output.TableDefinition{
 			tenantID = r.TenantID
 		}
 		return []string{
-			tenantID,
 			r.AccountType,
 			r.ClientID,
 			status,
+			tenantID,
 		}
 	},
 }
@@ -118,7 +119,7 @@ func newCmdAzureList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, azureAccountTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, azureAccountTableDef)
 	return cmd
 }
 

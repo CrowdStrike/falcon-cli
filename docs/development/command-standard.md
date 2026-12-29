@@ -143,13 +143,13 @@ completion use the same list. Help, completion and checks never call the API.
 
 - Show the few columns that a person needs to pick a record, normally 4 to 6. JSON, JSONL and TOON always give the
   full API record, also for a command whose table leaves fields out.
-- A header is the API field name in upper case: `DEVICE_ID`, `COMPOSITE_ID`, `CHILD_CID`, `UUID`. So the name in
-  `--columns`, in `-o json` and in `--filter` is the same. Don't use a general `ID` header: many records have more
-  than one ID (an alert has `id`, `composite_id` and `aggregate_id`), and the header must say which one it is.
-  A column that the CLI computes, such as `COUNT`, has a plain name.
-- The ID of the record is the last column, and the table never truncates it. Set `NoTruncate` to its header.
+- An ID header is the API field name in upper case: `DEVICE_ID`, `COMPOSITE_ID`, `CHILD_CID`, `UUID`. So the name
+  in `--columns`, in `-o json` and in `--filter` is the same. Use `ID` only when the field is `id`. Many records
+  have more than one ID (an alert has `id`, `composite_id` and `aggregate_id`), and the header must say which one
+  it is. A column that the CLI computes, such as `COUNT`, has a plain name.
+- The ID of the record is the last column. Set `TableDefinition.ID` to its header, so the table never truncates it.
   **(tested)** The test knows an ID column by its name: `ID`, `UUID`, `CID`, `DIGEST`, or one of them after other
-  words, such as `DEVICE_ID`.
+  words, such as `DEVICE_ID`. A table whose rows are not records, such as the counts of `aggregate`, has no ID.
 - `--columns` and `--sort-by` take headers in any case. A name that matches no column is an error that lists the
   valid names, in every format: `--columns hostnme: unknown column hostnme (valid columns: ...)`. The shell
   completes the names, and the `--columns` help lists them. **(tested)** A command with more than 12 columns

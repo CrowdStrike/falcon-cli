@@ -72,15 +72,16 @@ func NewUsersCmd(f *factory.Factory) *cobra.Command {
 }
 
 var userTableDef = &output.TableDefinition{
-	Headers: []string{"UUID", "EMAIL", "FIRST_NAME", "LAST_NAME", "STATUS", "CREATED", "LAST_LOGIN"},
+	Headers: []string{"EMAIL", "FIRST_NAME", "LAST_NAME", "STATUS", "CREATED", "LAST_LOGIN", "UUID"},
+	ID:      "UUID",
 	RowFunc: func(item any) []string {
 		u, ok := item.(*models.DomainUser)
 		if !ok || u == nil {
 			return []string{"", "", "", "", "", "", ""}
 		}
 		return []string{
-			u.UUID, u.UID, u.FirstName, u.LastName, u.Status,
-			cmdutil.FormatDate(&u.CreatedAt), cmdutil.FormatDate(&u.LastLoginAt),
+			u.UID, u.FirstName, u.LastName, u.Status,
+			cmdutil.FormatDate(&u.CreatedAt), cmdutil.FormatDate(&u.LastLoginAt), u.UUID,
 		}
 	},
 }

@@ -34,13 +34,14 @@ import (
 // hostHeaders are the table columns for host output. Names are usable with
 // --columns and --sort-by.
 var hostHeaders = []string{
-	"DEVICE_ID", "HOSTNAME", "PLATFORM", "OS_VERSION", "STATUS",
-	"LAST_SEEN", "AGENT_VERSION", "LOCAL_IP", "TAGS", "GROUPS",
+	"HOSTNAME", "PLATFORM", "OS_VERSION", "STATUS",
+	"LAST_SEEN", "AGENT_VERSION", "LOCAL_IP", "TAGS", "GROUPS", "DEVICE_ID",
 }
 
 // hostTableDef renders *models.DeviceapiDeviceSwagger as a table row.
 var hostTableDef = &output.TableDefinition{
 	Headers: hostHeaders,
+	ID:      "DEVICE_ID",
 	RowFunc: func(item any) []string {
 		d, ok := item.(*models.DeviceapiDeviceSwagger)
 		if !ok {
@@ -56,7 +57,6 @@ func hostRow(d *models.DeviceapiDeviceSwagger) []string {
 		return make([]string, len(hostHeaders))
 	}
 	return []string{
-		falcon.Deref(d.DeviceID),
 		d.Hostname,
 		d.PlatformName,
 		d.OsVersion,
@@ -66,6 +66,7 @@ func hostRow(d *models.DeviceapiDeviceSwagger) []string {
 		d.LocalIP,
 		strconv.Itoa(len(d.Tags)),
 		strconv.Itoa(len(d.Groups)),
+		falcon.Deref(d.DeviceID),
 	}
 }
 

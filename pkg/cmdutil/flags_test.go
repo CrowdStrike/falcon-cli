@@ -51,7 +51,7 @@ func TestToOutputTableOptionsMaxColWidth(t *testing.T) {
 			t.Parallel()
 			var opts TableFormattingOptions
 			cmd := &cobra.Command{Use: "x"}
-			AddTableFormattingFlags(cmd, &opts, []string{"NAME", "ID"})
+			AddTableFormattingFlags(cmd, &opts, &output.TableDefinition{Headers: []string{"NAME", "ID"}, ID: "ID"})
 			if err := cmd.ParseFlags(tt.args); err != nil {
 				t.Fatalf("ParseFlags: %v", err)
 			}
@@ -169,7 +169,7 @@ func newColumnsCmd(ran *bool) *cobra.Command {
 			return nil
 		},
 	}
-	cols := []string{"NAME", "REGION", "DEVICE_ID"}
+	cols := &output.TableDefinition{Headers: []string{"NAME", "REGION", "DEVICE_ID"}, ID: "DEVICE_ID"}
 	AddTableFormattingFlags(cmd, &TableFormattingOptions{}, cols)
 	AddClientFilterFlags(cmd, &ClientFilterOptions{}, cols)
 	cmd.SetOut(io.Discard)
@@ -259,6 +259,9 @@ func TestColumnFlags_HelpAndAnnotation(t *testing.T) {
 	if got := cmd.Annotations[AnnotationColumns]; got != "NAME,REGION,DEVICE_ID" {
 		t.Errorf("columns annotation = %q", got)
 	}
+	if got := cmd.Annotations[AnnotationIDColumn]; got != "DEVICE_ID" {
+		t.Errorf("ID column annotation = %q", got)
+	}
 }
 
 func TestColumnFlags_LongLists(t *testing.T) {
@@ -268,7 +271,7 @@ func TestColumnFlags_LongLists(t *testing.T) {
 		cols[i] = fmt.Sprintf("C%d", i)
 	}
 	cmd := &cobra.Command{Use: "list"}
-	AddTableFormattingFlags(cmd, &TableFormattingOptions{}, cols)
+	AddTableFormattingFlags(cmd, &TableFormattingOptions{}, &output.TableDefinition{Headers: cols})
 	if got := cmd.Flags().Lookup("columns").Usage; strings.Contains(got, "c0") || !strings.Contains(got, "see Columns") {
 		t.Errorf("--columns help = %q, want a pointer to the Columns section", got)
 	}

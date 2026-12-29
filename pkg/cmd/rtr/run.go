@@ -163,8 +163,8 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 	_ = cmd.MarkFlagRequired("command")
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, runTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, runTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, runTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, runTableDef)
 
 	return cmd
 }
@@ -192,7 +192,8 @@ type hostResult struct {
 }
 
 var runTableDef = &output.TableDefinition{
-	Headers: []string{"DEVICE_ID", "HOSTNAME", "STATUS", "STDOUT", "STDERR"},
+	Headers: []string{"HOSTNAME", "STATUS", "STDOUT", "STDERR", "DEVICE_ID"},
+	ID:      "DEVICE_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*hostResult)
 		if !ok || r == nil {
@@ -202,7 +203,7 @@ var runTableDef = &output.TableDefinition{
 		if len(r.Errors) > 0 {
 			stderr = strings.TrimSpace(strings.Join(r.Errors, "; ") + " " + stderr)
 		}
-		return []string{r.DeviceID, r.Hostname, r.Status, flatten(r.Stdout), flatten(stderr)}
+		return []string{r.Hostname, r.Status, flatten(r.Stdout), flatten(stderr), r.DeviceID}
 	},
 }
 

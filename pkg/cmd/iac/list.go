@@ -36,7 +36,8 @@ import (
 )
 
 var iacTableDef = &output.TableDefinition{
-	Headers: []string{"DETECTION_ID", "RESOURCE_TYPE", "FILE", "LINE", "RULE_ID", "LAST_DETECTED"},
+	Headers: []string{"RESOURCE_TYPE", "FILE", "LINE", "RULE_ID", "LAST_DETECTED", "DETECTION_UUID"},
+	ID:      "DETECTION_UUID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsAPIDetectionResponse)
 		if !ok {
@@ -54,7 +55,7 @@ var iacTableDef = &output.TableDefinition{
 		if r.LastDetected != nil {
 			lastDetected = r.LastDetected.String()[:10]
 		}
-		return []string{strp(r.DetectionUUID), strp(r.ResourceType), strp(r.FileName), line, ruleID, lastDetected}
+		return []string{strp(r.ResourceType), strp(r.FileName), line, ruleID, lastDetected, strp(r.DetectionUUID)}
 	},
 }
 
@@ -108,8 +109,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, iacTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, iacTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, iacTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, iacTableDef)
 	return cmd
 }
 

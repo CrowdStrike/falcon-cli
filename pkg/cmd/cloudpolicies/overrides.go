@@ -56,19 +56,20 @@ func NewOverridesCmd(f *factory.Factory) *cobra.Command {
 }
 
 var overrideTableDef = &output.TableDefinition{
-	Headers: []string{"UUID", "RULE_ID", "TYPE", "CRN", "REGION", "REASON"},
+	Headers: []string{"RULE_ID", "TYPE", "CRN", "REGION", "REASON", "UUID"},
+	ID:      "UUID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ApimodelsRuleOverride)
 		if !ok || r == nil {
 			return nil
 		}
 		return []string{
-			deref(r.UUID),
 			r.RuleID,
 			deref(r.OverrideType),
 			deref(r.Crn),
 			deref(r.TargetRegion),
 			deref(r.Reason),
+			deref(r.UUID),
 		}
 	},
 }

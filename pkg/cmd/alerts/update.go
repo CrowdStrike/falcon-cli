@@ -124,7 +124,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.showInUI, "show-in-ui", true, "Show (true) or hide (false) the alerts in the Falcon console")
 	cmdutil.AddWriteFlags(cmd, &opts.write)
 	cmdutil.AddOutputFlag(cmd, &opts.output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.table, updateResultTable.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.table, updateResultTable)
 	cmd.MarkFlagsMutuallyExclusive("assign", "unassign")
 	_ = cmd.RegisterFlagCompletionFunc("status", cobra.FixedCompletions(alerts.Statuses, cobra.ShellCompDirectiveNoFileComp))
 
@@ -171,11 +171,11 @@ type updateResult struct {
 	Error       string `json:"error,omitempty"`
 }
 
-var updateResultHeaders = []string{"NAME", "STATUS", "RESULT", "ERROR", "ID"}
+var updateResultHeaders = []string{"NAME", "STATUS", "RESULT", "ERROR", "COMPOSITE_ID"}
 
 var updateResultTable = &output.TableDefinition{
-	Headers:    updateResultHeaders,
-	NoTruncate: []string{"ID"},
+	Headers: updateResultHeaders,
+	ID:      "COMPOSITE_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(updateResult)
 		if !ok {

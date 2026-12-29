@@ -176,7 +176,7 @@ func newContainmentCmd(f *factory.Factory, action containmentAction) *cobra.Comm
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddWriteFlags(cmd, &opts.Write)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, actionResultTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, actionResultTableDef)
 
 	return cmd
 }
@@ -202,16 +202,17 @@ func (t target) result(outcome, msg string) actionResult {
 	return actionResult{DeviceID: t.ID, Hostname: t.Hostname, Status: t.Status, Result: outcome, Error: msg}
 }
 
-var actionResultHeaders = []string{"DEVICE_ID", "HOSTNAME", "STATUS", "RESULT", "ERROR"}
+var actionResultHeaders = []string{"HOSTNAME", "STATUS", "RESULT", "ERROR", "DEVICE_ID"}
 
 var actionResultTableDef = &output.TableDefinition{
 	Headers: actionResultHeaders,
+	ID:      "DEVICE_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(actionResult)
 		if !ok {
 			return make([]string, len(actionResultHeaders))
 		}
-		return []string{r.DeviceID, r.Hostname, r.Status, r.Result, r.Error}
+		return []string{r.Hostname, r.Status, r.Result, r.Error, r.DeviceID}
 	},
 }
 

@@ -94,8 +94,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, assetTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, assetTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, assetTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, assetTableDef)
 
 	return cmd
 }
@@ -138,19 +138,20 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 }
 
 var assetTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "TYPE", "PROVIDER", "REGION", "ACCOUNT"},
+	Headers: []string{"NAME", "TYPE", "PROVIDER", "REGION", "ACCOUNT", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ResourcesCloudResource)
 		if !ok || r == nil {
 			return []string{"", "", "", "", "", ""}
 		}
 		return []string{
-			r.ID,
 			r.ResourceName,
 			r.ResourceType,
 			r.CloudProvider,
 			r.Region,
 			r.AccountID,
+			r.ID,
 		}
 	},
 }

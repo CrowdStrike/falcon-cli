@@ -34,13 +34,14 @@ import (
 )
 
 var clusterTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "STATUS", "K8S_VERSION", "CLOUD", "REGION"},
+	Headers: []string{"NAME", "STATUS", "K8S_VERSION", "CLOUD", "REGION", "CLUSTER_ID"},
+	ID:      "CLUSTER_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsCluster)
 		if !ok {
 			return nil
 		}
-		return []string{strp(r.ClusterID), strp(r.ClusterName), strp(r.ClusterStatus), strp(r.KubernetesVersion), strp(r.CloudName), strp(r.CloudRegion)}
+		return []string{strp(r.ClusterName), strp(r.ClusterStatus), strp(r.KubernetesVersion), strp(r.CloudName), strp(r.CloudRegion), strp(r.ClusterID)}
 	},
 }
 
@@ -67,6 +68,6 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 			return runList(cmd, f, opts, clusterTableDef, "clusters", kubernetes.MaxClusterPage, kubernetes.ListClusters)
 		},
 	}
-	addListFlags(cmd, opts, clusterTableDef.Headers, true)
+	addListFlags(cmd, opts, clusterTableDef, true)
 	return cmd
 }

@@ -83,7 +83,7 @@ var (
 	colAssigned = Column{"ASSIGNED", func(a *models.DetectsAlert) string { return falcon.Deref(a.AssignedToName) }}
 	// colID is always the last column and is never truncated, so it can be
 	// copied in full.
-	colID = Column{"ID", func(a *models.DetectsAlert) string { return falcon.Deref(a.CompositeID) }}
+	colID = Column{"COMPOSITE_ID", func(a *models.DetectsAlert) string { return falcon.Deref(a.CompositeID) }}
 )
 
 // Product-specific columns, used by the catalog in catalog.go.
@@ -135,16 +135,16 @@ func columnsFor(products []string) []Column {
 	return append(cols, colAssigned, colID)
 }
 
-// allColumns returns the headers of every column an alert table can have:
+// allColumns returns every column an alert table can have:
 // the common columns, the columns of every catalog product, and the ID last.
 // --columns and --sort-by accept these names; a name that is not in the
 // table for the --product given is an error when the table is printed.
-func allColumns() []string {
-	var names []string
+func allColumns() []Column {
+	var all []Column
 	add := func(cols ...Column) {
 		for _, c := range cols {
-			if !slices.Contains(names, c.Header) {
-				names = append(names, c.Header)
+			if !slices.ContainsFunc(all, func(a Column) bool { return a.Header == c.Header }) {
+				all = append(all, c)
 			}
 		}
 	}
@@ -153,7 +153,7 @@ func allColumns() []string {
 		add(p.Columns...)
 	}
 	add(colAssigned, colID)
-	return names
+	return all
 }
 
 // columnsHelp returns the Columns section of the alerts list help: the
@@ -188,8 +188,8 @@ func alertTable(cols []Column) *output.TableDefinition {
 		headers[i] = c.Header
 	}
 	return &output.TableDefinition{
-		Headers:    headers,
-		NoTruncate: []string{colID.Header},
+		Headers: headers,
+		ID:      colID.Header,
 		RowFunc: func(item any) []string {
 			row := make([]string, len(cols))
 			a, ok := item.(*models.DetectsAlert)

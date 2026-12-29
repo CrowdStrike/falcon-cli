@@ -175,8 +175,8 @@ func newCmdLibraryList(f *factory.Factory, kind libraryKind, example string) *co
 		cmd.Flags().BoolVar(&opts.IncludePrivate, "include-private", false, "Also list private scripts, including other users'")
 	}
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, libraryTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, libraryTableDef)
 	return cmd
 }
 
@@ -268,7 +268,7 @@ func newCmdLibraryGet(f *factory.Factory, kind libraryKind, example string) *cob
 		cmd.Flags().BoolVar(&opts.ShowContent, "show-content", false, "Include the script content (json, jsonl and toon output)")
 	}
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef)
 	return cmd
 }
 
@@ -307,7 +307,8 @@ func runLibraryGet(ctx context.Context, kind libraryKind, opts *libraryGetOption
 }
 
 var libraryTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "PLATFORM", "PERMISSION", "SIZE", "CREATED_BY", "MODIFIED"},
+	Headers: []string{"NAME", "PLATFORM", "PERMISSION", "SIZE", "CREATED_BY", "MODIFIED", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		f, ok := item.(*falconrtr.LibraryFile)
 		if !ok || f == nil {
@@ -318,13 +319,13 @@ var libraryTableDef = &output.TableDefinition{
 			size = strconv.FormatInt(*f.Size, 10)
 		}
 		return []string{
-			f.ID,
 			f.Name,
 			strings.Join(f.Platform, ","),
 			f.PermissionType,
 			size,
 			f.CreatedBy,
 			cmdutil.FormatDate(&f.ModifiedTimestamp),
+			f.ID,
 		}
 	},
 }

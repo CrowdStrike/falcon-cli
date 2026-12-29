@@ -47,8 +47,13 @@ type TableDefinition struct {
 	Headers []string
 	// RowFunc extracts column values from a single item.
 	RowFunc func(item any) []string
-	// NoTruncate names columns that the table format never truncates, such
-	// as IDs that users copy into other commands.
+	// ID is the header of the column that holds the record's ID, the last
+	// column. The table format never truncates it, so it can be copied into
+	// another command. Leave it empty for a table whose rows are not
+	// records, such as counts.
+	ID string
+	// NoTruncate names other columns that the table format never
+	// truncates.
 	NoTruncate []string
 }
 
@@ -56,6 +61,9 @@ type TableDefinition struct {
 func (d *TableDefinition) neverTruncate(i int) bool {
 	if i >= len(d.Headers) {
 		return false
+	}
+	if d.ID != "" && strings.EqualFold(d.ID, d.Headers[i]) {
+		return true
 	}
 	for _, h := range d.NoTruncate {
 		if strings.EqualFold(h, d.Headers[i]) {

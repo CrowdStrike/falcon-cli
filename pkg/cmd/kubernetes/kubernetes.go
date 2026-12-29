@@ -84,15 +84,15 @@ type listOptions struct {
 	Client cmdutil.ClientFilterOptions
 }
 
-// addListFlags adds the flags in opts to cmd, for a table with columns. With
+// addListFlags adds the flags in opts to cmd, for table. With
 // clientFilter it also adds --grep and --sort-by.
-func addListFlags(cmd *cobra.Command, opts *listOptions, columns []string, clientFilter bool) {
+func addListFlags(cmd *cobra.Command, opts *listOptions, table *output.TableDefinition, clientFilter bool) {
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, columns)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, table)
 	if clientFilter {
-		cmdutil.AddClientFilterFlags(cmd, &opts.Client, columns)
+		cmdutil.AddClientFilterFlags(cmd, &opts.Client, table)
 	}
 }
 

@@ -54,6 +54,11 @@ const (
 	// that every command with --columns has it, and that the record's ID is
 	// the last column. AddTableFormattingFlags sets it.
 	AnnotationColumns = "falcon-cli/columns"
+
+	// AnnotationIDColumn holds the header of the column with the record's
+	// ID, output.TableDefinition.ID. A test checks that it is the last
+	// column. AddTableFormattingFlags sets it.
+	AnnotationIDColumn = "falcon-cli/id-column"
 )
 
 // Annotations returns the annotations for a command, or a command group, that

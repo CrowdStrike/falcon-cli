@@ -22,7 +22,6 @@ package cloudpolicies
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
@@ -68,12 +67,8 @@ func NewPoliciesCmd(f *factory.Factory) *cobra.Command {
 }
 
 var ruleTableDef = &output.TableDefinition{
-	Headers: []string{
-		"UUID", "NAME", "SHORT_CODE", "SEVERITY", "PROVIDER", "ORIGIN",
-		"DOMAIN", "SUBDOMAIN", "SCOPE_TYPE", "DESCRIPTION", "LOGIC",
-		"LOGIC_FORMAT", "RESOURCE_TYPES", "AUTO_REMEDIABLE", "CLONEABLE",
-		"VISIBLE", "CREATED_AT", "UPDATED_AT",
-	},
+	Headers: []string{"NAME", "SEVERITY", "PROVIDER", "DOMAIN", "UPDATED_AT", "UUID"},
+	ID:      "UUID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ApimodelsRule)
 		if !ok || r == nil {
@@ -82,64 +77,16 @@ var ruleTableDef = &output.TableDefinition{
 
 		severity := ""
 		if r.Severity != nil {
-			switch *r.Severity {
-			case 1:
-				severity = "Informational"
-			case 2:
-				severity = "Medium"
-			case 3:
-				severity = "High"
-			case 4:
-				severity = "Critical"
-			}
-		}
-
-		shortCode := ""
-		if r.ShortCode != nil {
-			shortCode = fmt.Sprintf("%d", *r.ShortCode)
-		}
-
-		resourceTypes := make([]string, 0, len(r.ResourceTypes))
-		for _, rt := range r.ResourceTypes {
-			if rt != nil && rt.ResourceType != nil {
-				resourceTypes = append(resourceTypes, *rt.ResourceType)
-			}
-		}
-
-		autoRemediable := ""
-		if r.AutoRemediable != nil {
-			autoRemediable = fmt.Sprintf("%v", *r.AutoRemediable)
-		}
-
-		cloneable := ""
-		if r.Cloneable != nil {
-			cloneable = fmt.Sprintf("%v", *r.Cloneable)
-		}
-
-		createdAt := ""
-		if r.CreatedAt != nil {
-			createdAt = r.CreatedAt.String()
+			severity = severityName(*r.Severity)
 		}
 
 		return []string{
-			deref(r.UUID),
 			deref(r.Name),
-			shortCode,
 			severity,
 			deref(r.Provider),
-			deref(r.Origin),
 			deref(r.Domain),
-			deref(r.Subdomain),
-			deref(r.ScopeType),
-			deref(r.Description),
-			r.Logic,
-			r.LogicFormat,
-			strings.Join(resourceTypes, ","),
-			autoRemediable,
-			cloneable,
-			fmt.Sprintf("%v", r.Visible),
-			createdAt,
-			r.UpdatedAt.String(),
+			cmdutil.FormatDate(&r.UpdatedAt),
+			deref(r.UUID),
 		}
 	},
 }
@@ -149,4 +96,17 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// severityNames are the names of the rule severity levels, by the number the
+// API uses: 0 is the most severe.
+var severityNames = []string{"Critical", "High", "Medium", "Informational"}
+
+// severityName returns the name of the rule severity level n, or n itself
+// for a level the CLI doesn't know.
+func severityName(n int64) string {
+	if n >= 0 && n < int64(len(severityNames)) {
+		return severityNames[n]
+	}
+	return fmt.Sprint(n)
 }

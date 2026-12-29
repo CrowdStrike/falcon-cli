@@ -247,19 +247,19 @@ func TestColumnsFor(t *testing.T) {
 		}
 		return strings.Join(h, " ")
 	}
-	common := "CREATED PRODUCT SEVERITY STATUS NAME ASSIGNED ID"
+	common := "CREATED PRODUCT SEVERITY STATUS NAME ASSIGNED COMPOSITE_ID"
 	for _, products := range [][]string{nil, {"epp", "idp"}, {"not-in-catalog"}} {
 		if got := headers(columnsFor(products)); got != common {
 			t.Errorf("columnsFor(%v) = %q, want %q", products, got, common)
 		}
 	}
-	if got := headers(columnsFor([]string{"CWPP"})); got != "CREATED SEVERITY STATUS NAME CLUSTER NAMESPACE RESOURCE DETECTION_TYPE ASSIGNED ID" {
+	if got := headers(columnsFor([]string{"CWPP"})); got != "CREATED SEVERITY STATUS NAME CLUSTER NAMESPACE RESOURCE DETECTION_TYPE ASSIGNED COMPOSITE_ID" {
 		t.Errorf("columnsFor(CWPP) = %q", got)
 	}
 	for _, p := range Products {
 		cols := columnsFor([]string{p.Name})
-		if cols[len(cols)-1].Header != "ID" {
-			t.Errorf("%s: last column = %s, want ID", p.Name, cols[len(cols)-1].Header)
+		if cols[len(cols)-1].Header != "COMPOSITE_ID" {
+			t.Errorf("%s: last column = %s, want COMPOSITE_ID", p.Name, cols[len(cols)-1].Header)
 		}
 	}
 }
@@ -337,35 +337,35 @@ func TestList_HintForTerminalsAndAgents(t *testing.T) {
 		wantErrOut string // substring of stderr; empty means stderr must be empty
 	}{
 		{
-			name: "terminal, more match", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"},
+			name: "terminal, more match", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--limit", "2", "--columns", "composite_id", "--no-headers"},
 			wantLines: 2, wantErrOut: "Showing 2 of about 500 alerts. Use --limit for more, or --all for every one.",
 		},
-		{name: "pipe, more match", h: morePages, args: []string{"list", "--limit", "2", "--columns", "id", "--no-headers"}, wantLines: 2},
+		{name: "pipe, more match", h: morePages, args: []string{"list", "--limit", "2", "--columns", "composite_id", "--no-headers"}, wantLines: 2},
 		{
 			name: "agent, more match", h: morePages, streams: streams{agent: true}, args: []string{"list", "--limit", "2", "--output", "jsonl"},
 			wantLines: 2, wantErrOut: "Showing 2 of about 500 alerts. Use --limit for more, or --all for every one.",
 		},
 		{name: "agent, all", h: morePages, streams: streams{agent: true}, args: []string{"list", "--all", "--output", "jsonl"}, wantLines: 500},
-		{name: "terminal, every match returned", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--limit", "600", "--columns", "id", "--no-headers"}, wantLines: 500},
-		{name: "terminal, all", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 500},
+		{name: "terminal, every match returned", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--limit", "600", "--columns", "composite_id", "--no-headers"}, wantLines: 500},
+		{name: "terminal, all", h: morePages, streams: streams{stdoutTTY: true}, args: []string{"list", "--all", "--columns", "composite_id", "--no-headers"}, wantLines: 500},
 		{
-			name: "terminal, query with more matches", h: overWindow, streams: streams{stdoutTTY: true}, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"},
+			name: "terminal, query with more matches", h: overWindow, streams: streams{stdoutTTY: true}, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "composite_id", "--no-headers"},
 			wantLines: 5, wantErrOut: "Showing 5 of about 50000 alerts. Use --limit (up to 10000) for more, or narrow the filter.",
 		},
-		{name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "id", "--no-headers"}, wantLines: 5},
+		{name: "pipe, query with more matches", h: overWindow, args: []string{"list", "--query", "x", "--limit", "5", "--columns", "composite_id", "--no-headers"}, wantLines: 5},
 		{
-			name: "terminal, query all past the window", h: overWindow, streams: streams{stdoutTTY: true}, args: []string{"list", "--query", "x", "--all", "--columns", "id", "--no-headers"},
+			name: "terminal, query all past the window", h: overWindow, streams: streams{stdoutTTY: true}, args: []string{"list", "--query", "x", "--all", "--columns", "composite_id", "--no-headers"},
 			wantErr: windowErr, wantLines: 0,
 		},
 		{
-			name: "pipe, query all past the window", h: overWindow, args: []string{"list", "--query", "x", "--all", "--columns", "id", "--no-headers"},
+			name: "pipe, query all past the window", h: overWindow, args: []string{"list", "--query", "x", "--all", "--columns", "composite_id", "--no-headers"},
 			wantErr: windowErr, wantLines: 0,
 		},
 		{
-			name: "pipe, query limit past the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "20000", "--columns", "id", "--no-headers"},
+			name: "pipe, query limit past the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "20000", "--columns", "composite_id", "--no-headers"},
 			wantErr: windowErr, wantLines: 0,
 		},
-		{name: "pipe, query limit at the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 10000},
+		{name: "pipe, query limit at the window", h: overWindow, args: []string{"list", "--query", "x", "--limit", "10000", "--columns", "composite_id", "--no-headers"}, wantLines: 10000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -429,14 +429,14 @@ func TestList_LargeWalkWarnsAndGoesOn(t *testing.T) {
 		wantErrOut string // empty means stderr must be empty
 	}{
 		{
-			name: "all", args: []string{"list", "--all", "--columns", "id", "--no-headers"}, wantLines: 2000,
+			name: "all", args: []string{"list", "--all", "--columns", "composite_id", "--no-headers"}, wantLines: 2000,
 			wantErrOut: "warning: fetching about 1623381 alerts; press Ctrl-C to stop, or narrow the filter\n",
 		},
 		{
-			name: "large limit", args: []string{"list", "--limit", "20000", "--columns", "id", "--no-headers"}, wantLines: 2000,
+			name: "large limit", args: []string{"list", "--limit", "20000", "--columns", "composite_id", "--no-headers"}, wantLines: 2000,
 			wantErrOut: "warning: fetching about 20000 alerts; press Ctrl-C to stop, or narrow the filter\n",
 		},
-		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "id", "--no-headers"}, wantLines: 2000},
+		{name: "limit at the threshold", args: []string{"list", "--limit", "10000", "--columns", "composite_id", "--no-headers"}, wantLines: 2000},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -595,7 +595,7 @@ func TestList_QueryPastTheWindowFailsFast(t *testing.T) {
 		mu.Lock()
 		paths = nil
 		mu.Unlock()
-		out, errOut, err := runBoth(t, h, append([]string{"list", "--query", "x", "--columns", "id", "--no-headers"}, args...)...)
+		out, errOut, err := runBoth(t, h, append([]string{"list", "--query", "x", "--columns", "composite_id", "--no-headers"}, args...)...)
 		flag := "--all"
 		if args[0] == "--limit" {
 			flag = "--limit " + args[1]

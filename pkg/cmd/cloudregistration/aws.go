@@ -60,7 +60,8 @@ func NewAWSCmd(f *factory.Factory) *cobra.Command {
 }
 
 var awsAccountTableDef = &output.TableDefinition{
-	Headers: []string{"ACCOUNT_ID", "ACCOUNT_NAME", "TYPE", "ENVIRONMENT", "STATUS", "CSPM"},
+	Headers: []string{"ACCOUNT_NAME", "TYPE", "ENVIRONMENT", "STATUS", "CSPM", "ACCOUNT_ID"},
+	ID:      "ACCOUNT_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.DomainCloudAWSAccountV1)
 		if !ok || r == nil {
@@ -80,12 +81,12 @@ var awsAccountTableDef = &output.TableDefinition{
 		}
 
 		return []string{
-			r.AccountID,
 			r.AccountName,
 			r.AccountType,
 			r.Environment,
 			status,
 			cspm,
+			r.AccountID,
 		}
 	},
 }

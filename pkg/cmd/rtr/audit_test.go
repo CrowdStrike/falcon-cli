@@ -166,7 +166,7 @@ func TestAuditList(t *testing.T) {
 		if err != nil {
 			t.Fatalf("audit list error = %v", err)
 		}
-		if !strings.Contains(out, "COMMANDS") || !regexp.MustCompile(`audit-sess-0001.*\s2\s*\n`).MatchString(out) {
+		if !strings.Contains(out, "COMMANDS") || !regexp.MustCompile(`\s2\s+audit-sess-0001\s*\n`).MatchString(out) {
 			t.Errorf("stdout =\n%s", out)
 		}
 	})

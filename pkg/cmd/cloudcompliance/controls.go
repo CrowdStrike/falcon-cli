@@ -58,7 +58,8 @@ func NewCmdControls(f *factory.Factory) *cobra.Command {
 }
 
 var controlTableDef = &output.TableDefinition{
-	Headers: []string{"CODE", "NAME", "AUTHORITY", "SECTION", "REQUIREMENT", "ORIGIN"},
+	Headers: []string{"CODE", "NAME", "AUTHORITY", "SECTION", "REQUIREMENT", "ORIGIN", "UUID"},
+	ID:      "UUID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ApimodelsControl)
 		if !ok || r == nil {
@@ -71,6 +72,7 @@ var controlTableDef = &output.TableDefinition{
 			r.SectionName,
 			r.Requirement,
 			str(r.Origin),
+			str(r.UUID),
 		}
 	},
 }
@@ -119,7 +121,7 @@ func newCmdControlsList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, controlTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, controlTableDef)
 	return cmd
 }
 
@@ -167,7 +169,7 @@ func newCmdControlsGet(f *factory.Factory) *cobra.Command {
 			falcon cloud-compliance controls get <id>
 
 			# Get the controls that match a filter, as JSON
-			falcon cloud-compliance controls list --filter "compliance_control_authority:'CIS'" --columns code --no-headers |
+			falcon cloud-compliance controls list --filter "compliance_control_authority:'CIS'" --columns uuid --no-headers |
 			  falcon cloud-compliance controls get - --output json
 		`),
 		Table: controlTableDef,

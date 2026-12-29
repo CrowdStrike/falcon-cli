@@ -85,8 +85,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, iomTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, iomTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, iomTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, iomTableDef)
 
 	return cmd
 }
@@ -129,7 +129,8 @@ func runList(cmd *cobra.Command, opts *listOptions) error {
 }
 
 var iomTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "RULE_ID", "SEVERITY", "RESOURCE_ID", "STATUS", "CREATED"},
+	Headers: []string{"RULE_ID", "SEVERITY", "RESOURCE_ID", "STATUS", "CREATED", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		e, ok := item.(*models.EvaluationsEvaluation)
 		if !ok || e == nil {
@@ -151,6 +152,6 @@ var iomTableDef = &output.TableDefinition{
 			resourceID = e.Resource.ResourceID
 		}
 
-		return []string{e.ID, ruleID, severity, resourceID, status, created}
+		return []string{ruleID, severity, resourceID, status, created, e.ID}
 	},
 }

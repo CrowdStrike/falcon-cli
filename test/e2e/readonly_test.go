@@ -153,7 +153,7 @@ var _ = Describe("iac", Label("iac"), func() {
 	// that, --limit 10001 must fail after the first page with nothing on
 	// stdout, not at offset 10,000 with HTTP 400.
 	It("fails fast when --limit is past the 10,000-result window", Label("pagination"), func(ctx SpecContext) {
-		res := falcon("iac", "list", "--limit", "10001", "--columns", "detection_id", "--no-headers").run(ctx)
+		res := falcon("iac", "list", "--limit", "10001", "--columns", "detection_uuid", "--no-headers").run(ctx)
 		if res.Code == 0 {
 			needData(len(lines(res.Stdout)), 10001, "IaC detections")
 		}

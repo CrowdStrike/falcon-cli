@@ -47,7 +47,7 @@ func TestCommands(t *testing.T) {
 		http.MethodPost + " " + entitiesPath:   cmdtest.OK(map[string]any{"resources": []string{groupID}}),
 		http.MethodDelete + " " + entitiesPath: cmdtest.OK(map[string]any{"resources": []string{groupID}}),
 	}
-	const row = "ID,NAME,DESCRIPTION,ENVIRONMENT,BUSINESS_UNIT\n" + groupID + ",prod,Production,prod,web\n"
+	const row = "NAME,DESCRIPTION,ENVIRONMENT,BUSINESS_UNIT,ID\n" + "prod,Production,prod,web," + groupID + "\n"
 
 	tests := []struct {
 		name string

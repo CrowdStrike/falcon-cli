@@ -378,7 +378,7 @@ func TestActionResultTableDef(t *testing.T) {
 	t.Parallel()
 
 	row := actionResultTableDef.RowFunc(actionResult{DeviceID: "a", Hostname: "h", Status: "normal", Result: resultFailed, Error: "e"})
-	if want := []string{"a", "h", "normal", resultFailed, "e"}; !slices.Equal(row, want) {
+	if want := []string{"h", "normal", resultFailed, "e", "a"}; !slices.Equal(row, want) {
 		t.Errorf("row = %q, want %q", row, want)
 	}
 	if got := actionResultTableDef.RowFunc("wrong type"); len(got) != len(actionResultHeaders) {
@@ -494,7 +494,7 @@ func TestContainment(t *testing.T) {
 			name:       "contains a host by ID",
 			args:       []string{"contain", webID, "--yes"},
 			wantErrOut: []string{"1 host will be network contained: web-01", "Request accepted for 1 host"},
-			wantOut:    []string{`DEVICE_ID\s+HOSTNAME\s+STATUS\s+RESULT\s+ERROR`, webID + `\s+web-01\s+normal\s+accepted`},
+			wantOut:    []string{`HOSTNAME\s+STATUS\s+RESULT\s+ERROR\s+DEVICE_ID`, `web-01\s+normal\s+accepted\s+` + webID},
 			wantAction: "contain",
 			wantIDs:    [][]string{{webID}},
 		},
@@ -510,7 +510,7 @@ func TestContainment(t *testing.T) {
 			args:       []string{"contain", webID, unknownID, "--yes"},
 			wantErr:    "1 of 2 hosts accepted, 1 not changed",
 			wantErrOut: []string{"Not found, skipping: " + unknownID},
-			wantOut:    []string{unknownID + `\s+skipped\s+host not found`},
+			wantOut:    []string{`skipped\s+host not found\s+` + unknownID},
 			wantAction: "contain",
 			wantIDs:    [][]string{{webID}},
 		},
@@ -526,7 +526,7 @@ func TestContainment(t *testing.T) {
 			name:       "dry run lists the hosts and sends nothing",
 			args:       []string{"uncontain", "--filter", "platform_name:'Linux'", "--dry-run"},
 			wantErrOut: []string{"4 hosts will have network containment lifted"},
-			wantOut:    []string{winID + `\s+WIN-07\s+contained\s+dry run`},
+			wantOut:    []string{`WIN-07\s+contained\s+dry run\s+` + winID},
 		},
 	}
 
@@ -635,8 +635,8 @@ func TestContainment_Failures(t *testing.T) {
 			args:    []string{"contain", "--filter", "platform_name:'Linux'", "--yes", "--no-truncate"},
 			wantErr: []string{"contain: 3 of 4 hosts accepted, 1 not changed"},
 			wantOut: []string{
-				winID + `\s+WIN-07\s+contained\s+failed\s+Device ` + winID + ` is already contained \(code 409\)`,
-				webID + `\s+web-01\s+normal\s+accepted`,
+				`WIN-07\s+contained\s+failed\s+Device ` + winID + ` is already contained \(code 409\)\s+` + winID,
+				`web-01\s+normal\s+accepted\s+` + webID,
 			},
 			notErr: "Request accepted",
 		},

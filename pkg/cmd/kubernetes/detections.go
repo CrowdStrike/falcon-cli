@@ -36,20 +36,21 @@ import (
 )
 
 var detectionTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "SEVERITY", "TYPE", "IMAGES", "CONTAINERS", "LAST_DETECTED"},
+	Headers: []string{"NAME", "SEVERITY", "TYPE", "IMAGES", "CONTAINERS", "LAST_DETECTED", "DETECTION_ID"},
+	ID:      "DETECTION_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsAPICombinedDetections)
 		if !ok || r == nil {
 			return nil
 		}
 		return []string{
-			deref(r.DetectionID),
 			deref(r.DetectionName),
 			deref(r.DetectionSeverity),
 			deref(r.DetectionType),
 			fmtInt64(r.ImagesImpacted),
 			fmtInt64(r.ContainersImpacted),
 			deref(r.LastDetected),
+			deref(r.DetectionID),
 		}
 	},
 }
@@ -96,7 +97,7 @@ func NewCmdDetections(f *factory.Factory) *cobra.Command {
 				})
 		},
 	}
-	addListFlags(cmd, opts, detectionTableDef.Headers, false)
+	addListFlags(cmd, opts, detectionTableDef, false)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	return cmd
 }

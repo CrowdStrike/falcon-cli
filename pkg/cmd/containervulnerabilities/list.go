@@ -37,7 +37,8 @@ import (
 )
 
 var vulnTableDef = &output.TableDefinition{
-	Headers: []string{"CVE_ID", "SEVERITY", "CVSS", "IMAGES_IMPACTED", "CONTAINERS_IMPACTED", "REMEDIATION"},
+	Headers: []string{"SEVERITY", "CVSS", "IMAGES_IMPACTED", "CONTAINERS_IMPACTED", "REMEDIATION", "CVE_ID"},
+	ID:      "CVE_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsAPIVulnerabilityCombined)
 		if !ok {
@@ -59,7 +60,7 @@ var vulnTableDef = &output.TableDefinition{
 		if r.RemediationAvailable != nil && *r.RemediationAvailable {
 			remediation = "true"
 		}
-		return []string{falcon.Deref(r.CveID), falcon.Deref(r.Severity), cvss, images, containers, remediation}
+		return []string{falcon.Deref(r.Severity), cvss, images, containers, remediation, falcon.Deref(r.CveID)}
 	},
 }
 
@@ -113,8 +114,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, vulnTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, vulnTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, vulnTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, vulnTableDef)
 	return cmd
 }
 

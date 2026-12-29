@@ -56,7 +56,8 @@ func NewOCICmd(f *factory.Factory) *cobra.Command {
 }
 
 var ociAccountTableDef = &output.TableDefinition{
-	Headers: []string{"REGISTRATION_ID", "HOME_REGION", "STATUS"},
+	Headers: []string{"HOME_REGION", "STATUS", "REGISTRATION_ID"},
+	ID:      "REGISTRATION_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.DomainOCITenancyV1)
 		if !ok || r == nil {
@@ -75,9 +76,9 @@ var ociAccountTableDef = &output.TableDefinition{
 			status = *r.OverallStatus
 		}
 		return []string{
-			regID,
 			homeRegion,
 			status,
+			regID,
 		}
 	},
 }
@@ -119,7 +120,7 @@ func newCmdOCIList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, ociAccountTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, ociAccountTableDef)
 	return cmd
 }
 

@@ -71,7 +71,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, userTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, userTableDef)
 	return cmd
 }
 

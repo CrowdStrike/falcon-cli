@@ -190,3 +190,14 @@ func TestDelete_StdinNeedsYes(t *testing.T) {
 		})
 	}
 }
+
+// TestRuleSeverity checks the names the table gives the API's severity
+// numbers.
+func TestRuleSeverity(t *testing.T) {
+	t.Parallel()
+	for n, want := range map[int64]string{0: "Critical", 1: "High", 2: "Medium", 3: "Informational", 7: "7"} {
+		if got := severityName(n); got != want {
+			t.Errorf("severityName(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

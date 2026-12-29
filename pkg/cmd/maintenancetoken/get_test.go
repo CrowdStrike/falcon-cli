@@ -222,13 +222,13 @@ func TestGet(t *testing.T) {
 		{
 			name:    "several devices print a table and dedupe ids",
 			args:    []string{aid1, aid2, aid1, "--no-truncate"},
-			wantRe:  []string{`DEVICE_ID\s+TOKEN`, aid1 + `\s+` + tokenFor(aid1), aid2 + `\s+` + tokenFor(aid2)},
+			wantRe:  []string{`TOKEN\s+DEVICE_ID`, tokenFor(aid1) + `\s+` + aid1, tokenFor(aid2) + `\s+` + aid2},
 			wantIDs: []string{aid1, aid2},
 		},
 		{
 			name:    "filter resolves hosts and reveals each",
 			args:    []string{"--filter", "platform_name:'Windows'", "--no-truncate"},
-			wantRe:  []string{`DEVICE_ID\s+TOKEN`, aid1 + `\s+` + tokenFor(aid1), aid2 + `\s+` + tokenFor(aid2)},
+			wantRe:  []string{`TOKEN\s+DEVICE_ID`, tokenFor(aid1) + `\s+` + aid1, tokenFor(aid2) + `\s+` + aid2},
 			wantIDs: []string{aid1, aid2},
 		},
 		{
@@ -294,8 +294,8 @@ func TestGet_FilterSentToHostQuery(t *testing.T) {
 	}
 	// A filter can match any number of hosts, so even one match keeps the
 	// DEVICE_ID column; otherwise a script can't tell whose token it got.
-	if !regexp.MustCompile(`DEVICE_ID\s+TOKEN\n` + aid1 + `\s+` + tokenFor(aid1)).MatchString(out) {
-		t.Errorf("stdout should be a DEVICE_ID/TOKEN table:\n%s", out)
+	if !regexp.MustCompile(`TOKEN\s+DEVICE_ID\n` + tokenFor(aid1) + `\s+` + aid1).MatchString(out) {
+		t.Errorf("stdout should be a TOKEN/DEVICE_ID table:\n%s", out)
 	}
 }
 

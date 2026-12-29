@@ -70,7 +70,8 @@ func NewSuppressionCmd(f *factory.Factory) *cobra.Command {
 }
 
 var suppressionTable = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "DESCRIPTION", "STATUS", "CREATED"},
+	Headers: []string{"NAME", "DESCRIPTION", "STATUS", "CREATED", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ApimodelsSuppressionRule)
 		if !ok {
@@ -84,6 +85,6 @@ var suppressionTable = &output.TableDefinition{
 		if r.CreatedAt != nil {
 			created = r.CreatedAt.String()
 		}
-		return []string{falcon.Deref(r.ID), falcon.Deref(r.Name), r.Description, status, created}
+		return []string{falcon.Deref(r.Name), r.Description, status, created, falcon.Deref(r.ID)}
 	},
 }

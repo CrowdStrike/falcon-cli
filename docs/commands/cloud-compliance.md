@@ -131,7 +131,7 @@ falcon cloud-compliance controls get <id>... | - [flags]
 falcon cloud-compliance controls get <id>
 
 # Get the controls that match a filter, as JSON
-falcon cloud-compliance controls list --filter "compliance_control_authority:'CIS'" --columns code --no-headers |
+falcon cloud-compliance controls list --filter "compliance_control_authority:'CIS'" --columns uuid --no-headers |
 falcon cloud-compliance controls get - --output json
 ```
 
@@ -139,7 +139,7 @@ falcon cloud-compliance controls get - --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: code, name, authority, section, requirement, origin |
+| `--columns` | string |  | Columns to show, comma separated: code, name, authority, section, requirement, origin, uuid |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -177,7 +177,7 @@ falcon cloud-compliance controls list --all --filter "compliance_control_authori
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: code, name, authority, section, requirement, origin |
+| `--columns` | string |  | Columns to show, comma separated: code, name, authority, section, requirement, origin, uuid |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
@@ -224,7 +224,7 @@ falcon cloud-compliance frameworks --all --filter "compliance_framework_authorit
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: framework, score, pass, fail, total |
+| `--columns` | string |  | Columns to show, comma separated: framework, score, pass, fail, total, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
@@ -270,7 +270,7 @@ falcon cloud-compliance rules --all --filter "rule_provider:'Azure'"
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: rule_id, title, provider, pass, fail, score |
+| `--columns` | string |  | Columns to show, comma separated: title, provider, pass, fail, score, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |

@@ -58,7 +58,8 @@ func NewImageAssessmentCmd(f *factory.Factory) *cobra.Command {
 }
 
 var policyTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "DESCRIPTION", "ENABLED", "PRECEDENCE", "UPDATED"},
+	Headers: []string{"NAME", "DESCRIPTION", "ENABLED", "PRECEDENCE", "UPDATED", "POLICY_ID"},
+	ID:      "POLICY_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsAPIPolicyEntity)
 		if !ok || r == nil {
@@ -73,12 +74,12 @@ var policyTableDef = &output.TableDefinition{
 			precedence = fmt.Sprintf("%d", *r.Precedence)
 		}
 		return []string{
-			deref(r.PolicyID),
 			deref(r.Name),
 			deref(r.Description),
 			enabled,
 			precedence,
 			deref(r.UpdatedAt),
+			deref(r.PolicyID),
 		}
 	},
 }

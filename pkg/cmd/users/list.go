@@ -88,8 +88,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmd.Flags().StringVar(&opts.Sort, "sort", "", "Sort expression (e.g. \"uid|asc\")")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, userTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, userTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, userTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, userTableDef)
 
 	return cmd
 }

@@ -62,7 +62,7 @@ falcon kubernetes clusters --all
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: id, name, status, k8s_version, cloud, region |
+| `--columns` | string |  | Columns to show, comma separated: name, status, k8s_version, cloud, region, cluster_id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -106,7 +106,7 @@ falcon kubernetes containers --all --filter "cluster_name:'my-cluster'"
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: id, cluster, namespace, image_id, cloud, first_seen |
+| `--columns` | string |  | Columns to show, comma separated: cluster, namespace, image_id, cloud, first_seen, container_id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -153,7 +153,7 @@ falcon kubernetes detections --all --filter "severity:'critical'"
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: id, name, severity, type, images, containers, last_detected |
+| `--columns` | string |  | Columns to show, comma separated: name, severity, type, images, containers, last_detected, detection_id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
@@ -196,7 +196,7 @@ falcon kubernetes images --all --filter "registry:'my-registry'"
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: digest, registry, repository, tag, created |
+| `--columns` | string |  | Columns to show, comma separated: registry, repository, tag, created, digest |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |

@@ -93,7 +93,7 @@ func NewGetCmd[T any](f *factory.Factory, g GetCmd[T]) *cobra.Command {
 		},
 	}
 	AddOutputFlag(cmd, &out)
-	AddTableFormattingFlags(cmd, &table, g.Table.Headers)
+	AddTableFormattingFlags(cmd, &table, g.Table)
 	return cmd
 }
 

@@ -196,7 +196,7 @@ func TestRunTableRowFlattensOutput(t *testing.T) {
 		DeviceID: "aid", Hostname: "web-1", Status: statusError,
 		Stdout: "a\n  b\tc\n", Stderr: "warn", Errors: []string{"boom"},
 	})
-	want := []string{"aid", "web-1", statusError, "a b c", "boom warn"}
+	want := []string{"web-1", statusError, "a b c", "boom warn", "aid"}
 	if strings.Join(row, "|") != strings.Join(want, "|") {
 		t.Errorf("row = %q, want %q", row, want)
 	}

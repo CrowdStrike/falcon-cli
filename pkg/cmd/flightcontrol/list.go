@@ -79,7 +79,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 			falcon flight-control list --all --sort-by name
 
 			# Only the CIDs, for scripts
-			falcon flight-control list --all --columns cid --no-headers
+			falcon flight-control list --all --columns child_cid --no-headers
 		`),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -89,8 +89,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, tableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, tableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, tableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, tableDef)
 
 	return cmd
 }

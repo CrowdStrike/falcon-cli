@@ -135,7 +135,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&opts.AuditMessage, "audit-message", "", "Reason for the reveal, recorded in the Falcon audit log")
 	_ = cmd.MarkFlagRequired("audit-message")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, tokenHeaders)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, tokenTableDef)
 
 	return cmd
 }
@@ -208,17 +208,7 @@ func runGet(ctx context.Context, opts *getOptions) error {
 		return err
 	}
 
-	def := &output.TableDefinition{
-		Headers: tokenHeaders,
-		RowFunc: func(item any) []string {
-			t, ok := item.(*models.UninstallTokenUninstallTokenV1)
-			if !ok || t == nil {
-				return []string{"", ""}
-			}
-			return []string{falcon.Deref(t.DeviceID), falcon.Deref(t.UninstallToken)}
-		},
-	}
-	return output.NewPrinter(format, def, opts.Table.ToOutputTableOptions()).Print(out, tokens)
+	return output.NewPrinter(format, tokenTableDef, opts.Table.ToOutputTableOptions()).Print(out, tokens)
 }
 
 // resolveDeviceIDs returns the host IDs matching filter. It fails rather than
@@ -234,5 +224,17 @@ func resolveDeviceIDs(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	return ids, nil
 }
 
-// tokenHeaders are the columns of the token table.
-var tokenHeaders = []string{"DEVICE_ID", "TOKEN"}
+// tokenTableDef is the table of revealed tokens.
+var tokenTableDef = &output.TableDefinition{
+	Headers: []string{"TOKEN", "DEVICE_ID"},
+	ID:      "DEVICE_ID",
+	// A cut token is useless.
+	NoTruncate: []string{"TOKEN"},
+	RowFunc: func(item any) []string {
+		t, ok := item.(*models.UninstallTokenUninstallTokenV1)
+		if !ok || t == nil {
+			return []string{"", ""}
+		}
+		return []string{falcon.Deref(t.UninstallToken), falcon.Deref(t.DeviceID)}
+	},
+}

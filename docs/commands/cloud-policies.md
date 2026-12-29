@@ -149,7 +149,7 @@ falcon cloud-policies overrides get <uuid> <uuid> --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: uuid, rule_id, type, crn, region, reason |
+| `--columns` | string |  | Columns to show, comma separated: rule_id, type, crn, region, reason, uuid |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -275,7 +275,7 @@ falcon cloud-policies rules get - --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated; see Columns in the command help |
+| `--columns` | string |  | Columns to show, comma separated: name, severity, provider, domain, updated_at, uuid |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -286,12 +286,6 @@ falcon cloud-policies rules get - --output json
 List Falcon Cloud Security policy rules with optional FQL filtering.
 
 --limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
-
-Columns (for --columns and --sort-by):
-
-```text
-All: uuid, name, short_code, severity, provider, origin, domain, subdomain, scope_type, description, logic, logic_format, resource_types, auto_remediable, cloneable, visible, created_at, updated_at
-```
 
 ```
 falcon cloud-policies rules list [flags]
@@ -325,7 +319,7 @@ falcon cloud-policies rules list --all --filter "rule_provider:'AWS'"
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated; see Columns in the command help |
+| `--columns` | string |  | Columns to show, comma separated: name, severity, provider, domain, updated_at, uuid |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |

@@ -17,7 +17,7 @@ falcon hosts list --filter "platform_name:'Linux'" --all --output jsonl > linux-
 
 - When more results match than were returned, a note on stderr says "Showing N of about M", but only when stdout is a
   terminal or the `AI_AGENT` environment variable is set, as agent tools such as Claude Code do. A pipe or a file gets
-  none, so `falcon alerts list --columns id --no-headers | falcon alerts get -` stays quiet.
+  none, so `falcon alerts list --columns composite_id --no-headers | falcon alerts get -` stays quiet.
 - Client-side `--grep` and `--sort-by` apply to every result the command fetched, so with `--all` they apply to every
   match.
 - Commands that fetch IDs first get the full records in batches of 100 IDs, with up to 4 requests at a time.

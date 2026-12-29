@@ -131,7 +131,7 @@ falcon cloud-groups get - --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: id, name, description, environment, business_unit |
+| `--columns` | string |  | Columns to show, comma separated: name, description, environment, business_unit, id |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |

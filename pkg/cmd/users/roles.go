@@ -66,13 +66,14 @@ func NewCmdRoles(f *factory.Factory) *cobra.Command {
 }
 
 var roleTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "DESCRIPTION"},
+	Headers: []string{"NAME", "DESCRIPTION", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.DomainRole)
 		if !ok || r == nil {
 			return []string{"", "", ""}
 		}
-		return []string{falcon.Deref(r.ID), falcon.Deref(r.DisplayName), falcon.Deref(r.Description)}
+		return []string{falcon.Deref(r.DisplayName), falcon.Deref(r.Description), falcon.Deref(r.ID)}
 	},
 }
 
@@ -107,8 +108,8 @@ func NewCmdRolesList(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, roleTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, roleTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, roleTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, roleTableDef)
 	return cmd
 }
 

@@ -76,7 +76,7 @@ falcon hosts contain - --yes < device-ids.txt
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: device_id, hostname, status, result, error |
+| `--columns` | string |  | Columns to show, comma separated: hostname, status, result, error, device_id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
@@ -117,7 +117,7 @@ falcon hosts get - --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: device_id, hostname, platform, os_version, status, last_seen, agent_version, local_ip, tags, groups |
+| `--columns` | string |  | Columns to show, comma separated: hostname, platform, os_version, status, last_seen, agent_version, local_ip, tags, groups, device_id |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -157,7 +157,7 @@ falcon hosts list --all --output jsonl
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: device_id, hostname, platform, os_version, status, last_seen, agent_version, local_ip, tags, groups |
+| `--columns` | string |  | Columns to show, comma separated: hostname, platform, os_version, status, last_seen, agent_version, local_ip, tags, groups, device_id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -202,7 +202,7 @@ falcon hosts uncontain --filter "status:'contained'+tags:'FalconGroupingTags/inc
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: device_id, hostname, status, result, error |
+| `--columns` | string |  | Columns to show, comma separated: hostname, status, result, error, device_id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |

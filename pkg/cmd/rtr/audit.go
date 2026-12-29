@@ -111,8 +111,8 @@ func NewCmdAuditList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmd.Flags().BoolVar(&opts.WithCommands, "with-commands", false, "Include each session's command log")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, auditTableDef(true).Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, auditTableDef(true).Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, auditTableDef(true))
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, auditTableDef(true))
 	return cmd
 }
 
@@ -159,19 +159,20 @@ func runAuditList(cmd *cobra.Command, opts *auditListOptions) error {
 }
 
 func auditTableDef(withCommands bool) *output.TableDefinition {
-	headers := []string{"ID", "HOSTNAME", "USER", "ORIGIN", "CREATED", "DELETED"}
+	headers := []string{"HOSTNAME", "USER", "ORIGIN", "CREATED", "DELETED"}
 	if withCommands {
 		headers = append(headers, "COMMANDS")
 	}
+	headers = append(headers, "ID")
 	return &output.TableDefinition{
 		Headers: headers,
+		ID:      "ID",
 		RowFunc: func(item any) []string {
 			s, ok := item.(*models.DomainSession)
 			if !ok || s == nil {
 				return make([]string, len(headers))
 			}
 			row := []string{
-				falcon.Deref(s.ID),
 				falcon.Deref(s.Hostname),
 				falcon.Deref(s.UserID),
 				falcon.Deref(s.Origin),
@@ -181,7 +182,7 @@ func auditTableDef(withCommands bool) *output.TableDefinition {
 			if withCommands {
 				row = append(row, strconv.Itoa(len(s.Logs)))
 			}
-			return row
+			return append(row, falcon.Deref(s.ID))
 		},
 	}
 }

@@ -56,7 +56,11 @@ func NewGCPCmd(f *factory.Factory) *cobra.Command {
 }
 
 var gcpAccountTableDef = &output.TableDefinition{
-	Headers: []string{"DISPLAY_NAME", "PROJECT_ID", "CSPM", "STATUS"},
+	// The account's ID is parent_id: a project ID or an organization ID, as
+	// parent_type says. Live, project_id is empty for most accounts. gcp
+	// delete takes a registration ID, which DomainGCPAccountV1 does not carry.
+	Headers: []string{"DISPLAY_NAME", "PARENT_TYPE", "CSPM", "STATUS", "PARENT_ID"},
+	ID:      "PARENT_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.DomainGCPAccountV1)
 		if !ok || r == nil {
@@ -74,9 +78,10 @@ var gcpAccountTableDef = &output.TableDefinition{
 		}
 		return []string{
 			r.DisplayName,
-			r.ProjectID,
+			r.ParentType,
 			cspm,
 			status,
+			falcon.Deref(r.ParentID),
 		}
 	},
 }
@@ -118,7 +123,7 @@ func newCmdGCPList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, gcpAccountTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, gcpAccountTableDef)
 	return cmd
 }
 
