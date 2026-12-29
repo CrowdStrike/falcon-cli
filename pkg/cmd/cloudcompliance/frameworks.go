@@ -65,7 +65,8 @@ var (
 )
 
 var frameworksTable = &output.TableDefinition{
-	Headers: []string{"FRAMEWORK", "SCORE", "PASS", "FAIL", "TOTAL"},
+	Headers: []string{"FRAMEWORK", "SCORE", "PASS", "FAIL", "TOTAL", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		f, ok := item.(*models.ComplianceFrameworkSummary)
 		if !ok {
@@ -82,7 +83,7 @@ var frameworksTable = &output.TableDefinition{
 			fail = i32(f.Posture.Failing)
 			total = i32(f.Posture.Passing + f.Posture.Failing + f.Posture.Suppressed)
 		}
-		return []string{name, score, pass, fail, total}
+		return []string{name, score, pass, fail, total, str(f.ID)}
 	},
 }
 
@@ -105,7 +106,7 @@ func NewCmdFrameworks(f *factory.Factory) *cobra.Command {
 		},
 	}
 
-	addPosturesFlags(cmd, opts, frameworksList.table.Headers)
+	addPosturesFlags(cmd, opts, frameworksList.table)
 	return cmd
 }
 

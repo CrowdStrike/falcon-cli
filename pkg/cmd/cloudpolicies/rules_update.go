@@ -42,18 +42,28 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:         "update",
+		Use:         "update <uuid>",
 		Short:       "Update a policy rule",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
-		Long:        templates.LongDesc(`Update an existing Falcon Cloud Security policy rule.`),
-		Example: templates.Examples(`
-            # Update a rule's severity
-            falcon cloud-policies rules update --id <uuid> --severity 4
+		Long: templates.LongDesc(`
+			Update an existing Falcon Cloud Security policy rule. Only the
+			flags you set are changed.
 
-            # Update a rule's name and description
-            falcon cloud-policies rules update --id <uuid> --name "Updated Name" --description "New desc"
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+			--severity takes the API's number: 0 is critical, 1 high, 2
+			medium and 3 informational.`),
+		Example: templates.Examples(`
+			# Make a rule high severity
+			falcon cloud-policies rules update <uuid> --severity 1
+
+			# Update a rule's name and description
+			falcon cloud-policies rules update <uuid> --name "Updated Name" --description "New desc"
+		`),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.id = args[0]
+			if cmd.Flags().Changed("severity") && (opts.severity < 0 || opts.severity > 3) {
+				return cmdutil.FlagErrorf("invalid --severity %d: use 0 (critical), 1 (high), 2 (medium) or 3 (informational)", opts.severity)
+			}
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update policy rule " + opts.id, Fields: cmdutil.FlagFields(cmd, true)})
 			if err != nil || !proceed {
 				return err
@@ -89,10 +99,8 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.id, "id", "", "Rule UUID to update (required)")
 	cmd.Flags().StringVar(&opts.name, "name", "", "New rule name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New rule description")
-	cmd.Flags().Int64Var(&opts.severity, "severity", 0, "New severity level (1=Informational, 2=Medium, 3=High, 4=Critical)")
-	_ = cmd.MarkFlagRequired("id")
+	cmd.Flags().Int64Var(&opts.severity, "severity", 0, "New severity: 0 (critical), 1 (high), 2 (medium) or 3 (informational)")
 	return cmd
 }

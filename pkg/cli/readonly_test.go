@@ -144,11 +144,11 @@ func TestReadOnly(t *testing.T) {
 		{name: "version runs", args: []string{"version", "--read-only"}},
 		{name: "help runs", args: []string{"help", "hosts", "contain", "--read-only"}},
 		{name: "command help runs", args: []string{"hosts", "contain", "--help", "--read-only"}},
-		{name: "rtr run at the default level runs", path: run, args: []string{"rtr", "run", "--host", "x", "--command", "ps", "--yes", "--read-only"}},
-		{name: "rtr run at level read-only runs", path: run, args: []string{"rtr", "run", "--host", "x", "--command", "ps", "--level", "READ-ONLY", "--yes", "--read-only"}},
-		{name: "rtr run as admin is refused", path: run, args: []string{"rtr", "run", "--host", "x", "--command", "ps", "--level", "admin", "--yes", "--read-only"}, wantRefused: true},
-		{name: "rtr run as active-responder is refused", path: run, args: []string{"rtr", "run", "--host", "x", "--command", "ps", "--level", "active-responder", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": "true"}, wantRefused: true},
-		{name: "rtr run as admin with dry-run runs", path: run, args: []string{"rtr", "run", "--host", "x", "--command", "ps", "--level", "admin", "--dry-run", "--read-only"}},
+		{name: "rtr run at the default level runs", path: run, args: []string{"rtr", "run", "x", "--command", "ps", "--yes", "--read-only"}},
+		{name: "rtr run at level read-only runs", path: run, args: []string{"rtr", "run", "x", "--command", "ps", "--level", "READ-ONLY", "--yes", "--read-only"}},
+		{name: "rtr run as admin is refused", path: run, args: []string{"rtr", "run", "x", "--command", "ps", "--level", "admin", "--yes", "--read-only"}, wantRefused: true},
+		{name: "rtr run as active-responder is refused", path: run, args: []string{"rtr", "run", "x", "--command", "ps", "--level", "active-responder", "--yes"}, env: map[string]string{"FALCON_READ_ONLY": "true"}, wantRefused: true},
+		{name: "rtr run as admin with dry-run runs", path: run, args: []string{"rtr", "run", "x", "--command", "ps", "--level", "admin", "--dry-run", "--read-only"}},
 	}
 
 	for _, tt := range tests {
@@ -221,7 +221,7 @@ func TestReadOnlyMessage(t *testing.T) {
 		{
 			name: "rtr run as admin",
 			env:  "true",
-			args: []string{"rtr", "run", "--host", "x", "--command", "ps", "--level", "admin", "--yes"},
+			args: []string{"rtr", "run", "x", "--command", "ps", "--level", "admin", "--yes"},
 			want: "Error: falcon rtr run changes tenant state, and read-only mode is on " +
 				"(--read-only, FALCON_READ_ONLY or read_only in the config); use --dry-run to preview the change, " +
 				"or --level read-only\n",

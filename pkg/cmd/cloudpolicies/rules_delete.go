@@ -21,8 +21,6 @@
 package cloudpolicies
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -33,42 +31,21 @@ import (
 
 // NewCmdRulesDelete represents the cloud-policies rules delete command.
 func NewCmdRulesDelete(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "uuid",
+		Noun:        "policy rule",
+		IDs:         "policy rule UUIDs",
 		Short:       "Delete policy rules",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
-		Long:        templates.LongDesc(`Delete one or more Falcon Cloud Security policy rules by UUID.`),
+		Long:        `Delete one or more Falcon Cloud Security policy rules by UUID.`,
 		Example: templates.Examples(`
-            # Delete a rule
-            falcon cloud-policies rules delete --ids <uuid>
+			# Delete a rule
+			falcon cloud-policies rules delete <uuid>
 
-            # Delete multiple rules
-            falcon cloud-policies rules delete --ids <uuid1>,<uuid2>
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "policy rule", "policy rules"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
-			if err != nil || !proceed {
-				return err
-			}
-
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := policies.DeleteRules(cmd.Context(), client, ids); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d rule(s)\n", len(ids))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-policies rules delete <uuid> <uuid> --dry-run
+			falcon cloud-policies rules delete <uuid> <uuid> --yes
+		`),
+		Delete: policies.DeleteRules,
+	})
 }

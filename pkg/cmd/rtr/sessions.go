@@ -101,27 +101,28 @@ func NewCmdSessionsList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, sessionTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, sessionTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, sessionTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, sessionTableDef)
 
 	return cmd
 }
 
 var sessionTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "DEVICE_ID", "HOSTNAME", "PLATFORM", "OFFLINE_QUEUED", "CREATED", "DELETED"},
+	Headers: []string{"DEVICE_ID", "HOSTNAME", "PLATFORM", "OFFLINE_QUEUED", "CREATED", "DELETED", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		s, ok := item.(*models.DomainSession)
 		if !ok || s == nil {
 			return []string{"", "", "", "", "", "", ""}
 		}
 		return []string{
-			falcon.Deref(s.ID),
 			falcon.Deref(s.DeviceID),
 			falcon.Deref(s.Hostname),
 			s.PlatformName,
 			strconv.FormatBool(falcon.Deref(s.OfflineQueued)),
 			cmdutil.FormatDate(s.CreatedAt),
 			cmdutil.FormatDate(s.DeletedAt),
+			falcon.Deref(s.ID),
 		}
 	},
 }

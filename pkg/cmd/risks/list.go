@@ -35,19 +35,20 @@ import (
 )
 
 var riskTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "SEVERITY", "TITLE", "PROVIDER", "STATUS", "CREATED"},
+	Headers: []string{"SEVERITY", "TITLE", "PROVIDER", "STATUS", "CREATED", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.RisksUnionCloudRisk)
 		if !ok || r == nil {
 			return []string{"", "", "", "", "", ""}
 		}
 		return []string{
-			falcon.Deref(r.ID),
 			falcon.Deref(r.Severity),
 			falcon.Deref(r.RuleName),
 			falcon.Deref(r.Provider),
 			falcon.Deref(r.Status),
 			cmdutil.FormatDate(r.FirstSeen),
+			falcon.Deref(r.ID),
 		}
 	},
 }
@@ -107,8 +108,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddSortFlag(cmd, &opts.Sort)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, riskTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, riskTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, riskTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, riskTableDef)
 
 	return cmd
 }

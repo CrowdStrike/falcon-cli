@@ -23,12 +23,14 @@ package registration_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/gofalcon/falcon/client"
@@ -167,8 +169,39 @@ func TestGetAWSAccounts_MultiStatusIsNil(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAWSAccounts() error = %v", err)
 	}
-	if got != nil {
-		t.Errorf("GetAWSAccounts() = %#v, want nil on a 207 response", got)
+	if got == nil || len(got) != 0 {
+		t.Errorf("GetAWSAccounts() = %#v, want an empty, non-nil slice on a 207 response", got)
+	}
+}
+
+func TestGetAWSAccounts_Batches(t *testing.T) {
+	t.Parallel()
+	rec, c := newRecorder(t, func(r request) (int, any) {
+		res := []map[string]any{}
+		for _, id := range r.ids {
+			res = append(res, map[string]any{"account_id": id})
+		}
+		return http.StatusOK, resources(res...)
+	})
+
+	ids := make([]string, 0, falcon.MaxIDsPerRequest+1)
+	for i := range falcon.MaxIDsPerRequest + 1 {
+		ids = append(ids, fmt.Sprintf("a%03d", i))
+	}
+	got, err := registration.GetAWSAccounts(t.Context(), c, ids)
+	if err != nil {
+		t.Fatalf("GetAWSAccounts() error = %v", err)
+	}
+	if len(got) != len(ids) || got[0].AccountID != ids[0] || got[len(got)-1].AccountID != ids[len(ids)-1] {
+		t.Errorf("GetAWSAccounts() returned %d accounts, want %d in order", len(got), len(ids))
+	}
+	reqs := rec.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("got %d requests, want 2", len(reqs))
+	}
+	sizes := []int{len(reqs[0].ids), len(reqs[1].ids)}
+	if sizes[0]+sizes[1] != len(ids) || sizes[0] > falcon.MaxIDsPerRequest || sizes[1] > falcon.MaxIDsPerRequest {
+		t.Errorf("batch sizes = %v, want at most %d each, %d in all", sizes, falcon.MaxIDsPerRequest, len(ids))
 	}
 }
 
@@ -188,25 +221,6 @@ func TestCreateAWSAccount(t *testing.T) {
 	res := firstResource(t, only(t, rec, http.MethodPost, awsEntitiesPath).body)
 	if res["account_id"] != "111" || res["account_type"] != "organization" {
 		t.Errorf("request resource = %v, want account_id 111 and account_type organization", res)
-	}
-}
-
-func TestUpdateAWSAccount(t *testing.T) {
-	t.Parallel()
-	rec, c := newRecorder(t, func(_ request) (int, any) {
-		return http.StatusOK, resources(map[string]any{"account_id": "111"})
-	})
-
-	got, err := registration.UpdateAWSAccount(t.Context(), c, registration.AWSUpdateParams{AccountID: "111"})
-	if err != nil {
-		t.Fatalf("UpdateAWSAccount() error = %v", err)
-	}
-	if len(got) != 1 || got[0].AccountID != "111" {
-		t.Errorf("UpdateAWSAccount() = %v, want account 111", got)
-	}
-	res := firstResource(t, only(t, rec, http.MethodPatch, awsEntitiesPath).body)
-	if res["account_id"] != "111" {
-		t.Errorf("request resource = %v, want account_id 111", res)
 	}
 }
 
@@ -403,10 +417,6 @@ func TestAPIErrors(t *testing.T) {
 		}},
 		{"CloudRegistrationAwsCreateAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.CreateAWSAccount(ctx, c, registration.AWSCreateParams{AccountID: "111"})
-			return err
-		}},
-		{"CloudRegistrationAwsUpdateAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.UpdateAWSAccount(ctx, c, registration.AWSUpdateParams{AccountID: "111"})
 			return err
 		}},
 		{"CloudRegistrationAwsDeleteAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {

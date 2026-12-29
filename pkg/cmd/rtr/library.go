@@ -175,8 +175,8 @@ func newCmdLibraryList(f *factory.Factory, kind libraryKind, example string) *co
 		cmd.Flags().BoolVar(&opts.IncludePrivate, "include-private", false, "Also list private scripts, including other users'")
 	}
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, libraryTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, libraryTableDef)
 	return cmd
 }
 
@@ -236,8 +236,9 @@ func newCmdLibraryGet(f *factory.Factory, kind libraryKind, example string) *cob
 	singular := strings.TrimSuffix(kind.noun, "s")
 
 	long := fmt.Sprintf(`
-		Get RTR %s by ID. The command prints the %s it found. If any ID
-		matched nothing, it then fails and names those IDs.`, kind.noun, kind.noun)
+		Get RTR %s by ID. Give the IDs as arguments, or give "-" to read
+		them from stdin, one per line. The command prints the %s it found.
+		If any ID matched nothing, it then fails and names those IDs.`, kind.noun, kind.noun)
 	if kind.noun == scriptsKind.noun {
 		long += `
 
@@ -247,14 +248,18 @@ func newCmdLibraryGet(f *factory.Factory, kind libraryKind, example string) *cob
 	}
 
 	cmd := &cobra.Command{
-		Use:         "get <" + singular + "-id>...",
-		Short:       "Describe RTR " + kind.noun + " by ID",
+		Use:         "get <" + singular + "-id>... | -",
+		Short:       "Get RTR " + kind.noun + " by ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeRTRAdminWrite),
 		Long:        templates.LongDesc(long),
 		Example:     example,
 		Args:        cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.IDs = args
+			ids, err := cmdutil.ReadIDs(args, f.IOStreams.In, singular+" IDs")
+			if err != nil {
+				return err
+			}
+			opts.IDs = ids
 			return runLibraryGet(cmd.Context(), kind, opts)
 		},
 	}
@@ -263,15 +268,12 @@ func newCmdLibraryGet(f *factory.Factory, kind libraryKind, example string) *cob
 		cmd.Flags().BoolVar(&opts.ShowContent, "show-content", false, "Include the script content (json, jsonl and toon output)")
 	}
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, libraryTableDef)
 	return cmd
 }
 
 func runLibraryGet(ctx context.Context, kind libraryKind, opts *libraryGetOptions) error {
-	ids := uniqueIDs(opts.IDs)
-	if len(ids) == 0 {
-		return errors.New("at least one non-empty ID is required")
-	}
+	ids := opts.IDs
 	c, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
@@ -305,7 +307,8 @@ func runLibraryGet(ctx context.Context, kind libraryKind, opts *libraryGetOption
 }
 
 var libraryTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "PLATFORM", "PERMISSION", "SIZE", "CREATED_BY", "MODIFIED"},
+	Headers: []string{"NAME", "PLATFORM", "PERMISSION", "SIZE", "CREATED_BY", "MODIFIED", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		f, ok := item.(*falconrtr.LibraryFile)
 		if !ok || f == nil {
@@ -316,29 +319,13 @@ var libraryTableDef = &output.TableDefinition{
 			size = strconv.FormatInt(*f.Size, 10)
 		}
 		return []string{
-			f.ID,
 			f.Name,
 			strings.Join(f.Platform, ","),
 			f.PermissionType,
 			size,
 			f.CreatedBy,
 			cmdutil.FormatDate(&f.ModifiedTimestamp),
+			f.ID,
 		}
 	},
-}
-
-// uniqueIDs trims IDs, drops empty ones and removes duplicates, keeping
-// their order.
-func uniqueIDs(ids []string) []string {
-	seen := make(map[string]bool, len(ids))
-	var out []string
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	return out
 }

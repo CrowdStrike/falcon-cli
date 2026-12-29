@@ -29,6 +29,8 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
 	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/strfmt"
 )
 
 // MaxPage is the largest page the rules queries endpoint returns. Live, it
@@ -91,18 +93,21 @@ func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Lis
 	return rules, total, nil
 }
 
-// GetRules returns the policy rules with the given UUIDs in a single request.
+// GetRules returns the policy rules with the given UUIDs, in batches of
+// falcon.MaxIDsPerRequest. A UUID that matches no rule is left out.
 func GetRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsRule, error) {
-	params := cloud_policies.NewGetRuleParams().WithContext(ctx)
-	params.Ids = ids
-	resp, err := c.CloudPolicies.GetRule(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "GetRule")
-	}
-	if resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+	return falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsRule, error) {
+		params := cloud_policies.NewGetRuleParams().WithContext(ctx)
+		params.Ids = batch
+		resp, err := c.CloudPolicies.GetRule(params)
+		if err != nil {
+			return nil, falcon.HandleAPIError(err, "GetRule")
+		}
+		if resp.Payload == nil {
+			return nil, nil
+		}
+		return resp.Payload.Resources, nil
+	})
 }
 
 // CreateRuleParams describes the policy rule CreateRule creates.
@@ -155,31 +160,40 @@ type UpdateRuleParams struct {
 	Name *string
 	// Description is the new rule description.
 	Description *string
-	// Severity is the new severity level, 1 (Informational) to 4 (Critical).
-	// The API model always sends severity, so nil sends 0.
+	// Severity is the new severity level: 0 is critical, 1 high, 2 medium and
+	// 3 informational.
 	Severity *int64
+}
+
+// updateRuleBody is the UpdateRule request with only the fields that are set.
+// The gofalcon model, CommonUpdateRuleRequest, has no omitempty on severity,
+// attack_types, controls and rule_logic_list. So it always sends severity 0
+// (critical) and null lists, and an update of the name alone would make the
+// rule critical.
+type updateRuleBody struct {
+	UUID        string  `json:"uuid"`
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Severity    *int64  `json:"severity,omitempty"`
+}
+
+type updateRuleParams struct {
+	body *updateRuleBody
+}
+
+func (p *updateRuleParams) WriteToRequest(r runtime.ClientRequest, _ strfmt.Registry) error {
+	return r.SetBodyParam(p.body)
 }
 
 // UpdateRule updates a policy rule and returns the rules the API reports as
 // updated.
 func UpdateRule(ctx context.Context, c *client.CrowdStrikeAPISpecification, p UpdateRuleParams) ([]*models.ApimodelsRule, error) {
-	body := &models.CommonUpdateRuleRequest{
-		UUID: &p.ID,
-	}
-	if p.Name != nil {
-		body.Name = *p.Name
-	}
-	if p.Description != nil {
-		body.Description = *p.Description
-	}
-	if p.Severity != nil {
-		body.Severity = *p.Severity
-	}
+	body := &updateRuleBody{UUID: p.ID, Name: p.Name, Description: p.Description, Severity: p.Severity}
 
 	params := cloud_policies.NewUpdateRuleParams().WithContext(ctx)
-	params.Body = body
-
-	resp, err := c.CloudPolicies.UpdateRule(params)
+	resp, err := c.CloudPolicies.UpdateRule(params, func(op *runtime.ClientOperation) {
+		op.Params = &updateRuleParams{body: body}
+	})
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "UpdateRule")
 	}

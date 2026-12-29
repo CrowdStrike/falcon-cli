@@ -8,7 +8,8 @@ each one, and they include `create`, `update` and `delete` in every command grou
   `y` or `yes` changes nothing and exits `2`.
 - **`-y` / `--yes` skips the prompt.** Without it, the command refuses to run when it can't prompt: stdin or stdout is
   not a terminal, IDs come from stdin, or `FALCON_DISABLE_PROMPT=true`. It refuses before any request and exits `1`,
-  so a script that forgot `--yes` changes nothing.
+  so a script that forgot `--yes` changes nothing. `hosts contain` and `uncontain` are the exception: they look the
+  hosts up first, so that the refusal can say how many hosts would change. They send no change before the refusal.
 - **`--dry-run` shows the change and makes none.** It prints the values the request would send to stdout. Commands
   that look things up first (`hosts contain`, `users delete`, `users roles`, `rtr run`, `alerts update`) still do the
   lookups, so the dry run shows what the real run would act on. The API never sees the change, so a dry run can't
@@ -16,8 +17,8 @@ each one, and they include `create`, `update` and `delete` in every command grou
 
 ```bash
 # See what a delete would do, then do it without a prompt
-falcon cloud-groups delete --ids <id> --dry-run
-falcon cloud-groups delete --ids <id> --yes
+falcon cloud-groups delete <id> --dry-run
+falcon cloud-groups delete <id> --yes
 ```
 
 ## Read-only mode

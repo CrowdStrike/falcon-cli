@@ -23,6 +23,7 @@ package hosts
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -30,28 +31,6 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
-
-func TestNormalizeIDs(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		in   []string
-		want []string
-	}{
-		{"trims and drops empty", []string{" a ", "", "  ", "b"}, []string{"a", "b"}},
-		{"dedupes preserving order", []string{"b", "a", "b", "a", "c"}, []string{"b", "a", "c"}},
-		{"all empty", []string{"", " "}, []string{}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			if got := normalizeIDs(tt.in); !slices.Equal(got, tt.want) {
-				t.Errorf("normalizeIDs(%q) = %q, want %q", tt.in, got, tt.want)
-			}
-		})
-	}
-}
 
 func TestMissingIDs(t *testing.T) {
 	t.Parallel()
@@ -149,6 +128,30 @@ func TestGet_UnknownIDs(t *testing.T) {
 				t.Errorf("get error = %q, want it to name %s", err, tt.wantMissing)
 			}
 		})
+	}
+}
+
+// TestGet_Stdin checks that "-" reads device IDs from stdin, one per line,
+// and that "-" with other IDs is an error before any request.
+func TestGet_Stdin(t *testing.T) {
+	t.Parallel()
+	env, rec := newHostsEnv(t)
+	env.Factory.IOStreams.In = io.NopCloser(strings.NewReader(webID + "\n\n" + webID + "\n"))
+
+	out, _, err := env.Run(NewHostsCmd(env.Factory), "get", "-", "--columns", "hostname", "--no-headers")
+	if err != nil || out != "web-01\n" {
+		t.Fatalf("get - = %q, %v; want web-01", out, err)
+	}
+	if n := len(rec.Requests(detailsPath)); n != 1 {
+		t.Errorf("details requests = %d, want 1", n)
+	}
+
+	env, rec = newHostsEnv(t)
+	if _, _, err := env.Run(NewHostsCmd(env.Factory), "get", webID, "-"); err == nil || !strings.Contains(err.Error(), `"-" reads device IDs from stdin`) {
+		t.Fatalf("get <id> - error = %v, want a usage error", err)
+	}
+	if n := len(rec.Requests("")); n != 0 {
+		t.Errorf("sent %d requests, want none", n)
 	}
 }
 

@@ -22,7 +22,6 @@ package hosts
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -95,7 +94,9 @@ func NewCmdContain(f *factory.Factory) *cobra.Command {
 	cmd := newContainmentCmd(f, containAction)
 	cmd.Short = "Network contain hosts"
 	cmd.Long = templates.LongDesc(`
-        Network contain one or more hosts, selected by device ID or by an FQL filter.
+        Network contain one or more hosts, selected by device ID or by an FQL
+        filter. Give the device IDs as arguments, or give "-" to read them from
+        stdin, one per line; IDs from stdin need --yes.
 
         A contained host can only talk to the CrowdStrike cloud and the IPs
         allowed by its containment policy. Because this cuts hosts off the
@@ -118,6 +119,9 @@ func NewCmdContain(f *factory.Factory) *cobra.Command {
 
         # Contain every matching host without prompting (for scripts)
         falcon hosts contain --filter "tags:'FalconGroupingTags/compromised'" --yes
+
+        # Contain the hosts in a file of device IDs, one per line
+        falcon hosts contain - --yes < device-ids.txt
     `)
 	return cmd
 }
@@ -128,7 +132,8 @@ func NewCmdUncontain(f *factory.Factory) *cobra.Command {
 	cmd.Short = "Lift network containment from hosts"
 	cmd.Long = templates.LongDesc(`
         Lift network containment from one or more hosts, selected by device ID
-        or by an FQL filter.
+        or by an FQL filter. Give the device IDs as arguments, or give "-" to
+        read them from stdin, one per line; IDs from stdin need --yes.
 
         The command shows how many hosts match and asks for confirmation. Pass
         --yes to skip the prompt; without it the command refuses to run when it
@@ -150,13 +155,20 @@ func newContainmentCmd(f *factory.Factory, action containmentAction) *cobra.Comm
 	opts := &containmentOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use: action.use + " [<device-id>...] [--filter <fql>]",
+		Use: action.use + " [<device-id>... | -]",
 		Annotations: cmdutil.Annotations(
 			falcon.ScopeHostsRead,
 			falcon.ScopeHostsWrite,
 		),
+		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.IDs = args
+			if len(args) > 0 {
+				ids, err := cmdutil.ReadIDs(args, f.IOStreams.In, "device IDs")
+				if err != nil {
+					return err
+				}
+				opts.IDs = ids
+			}
 			return runContainment(cmd.Context(), opts, action)
 		},
 	}
@@ -164,7 +176,7 @@ func newContainmentCmd(f *factory.Factory, action containmentAction) *cobra.Comm
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddWriteFlags(cmd, &opts.Write)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, actionResultTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, actionResultTableDef)
 
 	return cmd
 }
@@ -190,21 +202,22 @@ func (t target) result(outcome, msg string) actionResult {
 	return actionResult{DeviceID: t.ID, Hostname: t.Hostname, Status: t.Status, Result: outcome, Error: msg}
 }
 
-var actionResultHeaders = []string{"DEVICE_ID", "HOSTNAME", "STATUS", "RESULT", "ERROR"}
+var actionResultHeaders = []string{"HOSTNAME", "STATUS", "RESULT", "ERROR", "DEVICE_ID"}
 
 var actionResultTableDef = &output.TableDefinition{
 	Headers: actionResultHeaders,
+	ID:      "DEVICE_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(actionResult)
 		if !ok {
 			return make([]string, len(actionResultHeaders))
 		}
-		return []string{r.DeviceID, r.Hostname, r.Status, r.Result, r.Error}
+		return []string{r.Hostname, r.Status, r.Result, r.Error, r.DeviceID}
 	},
 }
 
 func runContainment(ctx context.Context, opts *containmentOptions, action containmentAction) error {
-	ids := normalizeIDs(opts.IDs)
+	ids := opts.IDs
 	if err := validateSelection(ids, opts.Filter); err != nil {
 		return err
 	}
@@ -283,9 +296,9 @@ func (opts *containmentOptions) print(results []actionResult) error {
 func validateSelection(ids []string, filter string) error {
 	switch {
 	case len(ids) > 0 && filter != "":
-		return errors.New("specify device IDs or --filter, not both")
+		return cmdutil.FlagErrorf("specify device IDs or --filter, not both")
 	case len(ids) == 0 && filter == "":
-		return errors.New("specify at least one device ID or --filter")
+		return cmdutil.FlagErrorf("specify at least one device ID, \"-\" to read them from stdin, or --filter")
 	}
 	return nil
 }

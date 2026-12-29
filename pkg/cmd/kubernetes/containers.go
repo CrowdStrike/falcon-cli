@@ -34,13 +34,14 @@ import (
 )
 
 var containerTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "CLUSTER", "NAMESPACE", "IMAGE_ID", "CLOUD", "FIRST_SEEN"},
+	Headers: []string{"CLUSTER", "NAMESPACE", "IMAGE_ID", "CLOUD", "FIRST_SEEN", "CONTAINER_ID"},
+	ID:      "CONTAINER_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsContainer)
 		if !ok {
 			return nil
 		}
-		return []string{strp(r.ContainerID), r.ClusterName, r.Namespace, r.ContainerImageID, strp(r.CloudName), r.FirstSeen}
+		return []string{r.ClusterName, r.Namespace, r.ContainerImageID, strp(r.CloudName), r.FirstSeen, strp(r.ContainerID)}
 	},
 }
 
@@ -67,6 +68,6 @@ func NewCmdContainers(f *factory.Factory) *cobra.Command {
 			return runList(cmd, f, opts, containerTableDef, "containers", kubernetes.MaxContainerPage, kubernetes.ListContainers)
 		},
 	}
-	addListFlags(cmd, opts, containerTableDef.Headers, true)
+	addListFlags(cmd, opts, containerTableDef, true)
 	return cmd
 }

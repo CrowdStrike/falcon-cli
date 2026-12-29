@@ -39,6 +39,7 @@ type awsListOptions struct {
 	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
+	Client cmdutil.ClientFilterOptions
 }
 
 // NewCmdAWSList represents the cloud-registration aws list command.
@@ -75,7 +76,8 @@ func NewCmdAWSList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, awsAccountTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, awsAccountTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, awsAccountTableDef)
 
 	return cmd
 }
@@ -96,7 +98,7 @@ func runAWSList(cmd *cobra.Command, opts *awsListOptions) error {
 		return err
 	}
 
-	shown := resources
+	shown := output.FilterAndSort(resources, awsAccountTableDef, opts.Client.ToFilterOptions())
 	if err := output.NewPrinter(output.Format(opts.Output), awsAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, shown); err != nil {
 		return err
 	}

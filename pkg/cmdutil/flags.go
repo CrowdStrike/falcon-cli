@@ -92,7 +92,9 @@ func (v *formatValue) Set(s string) error {
 	return fmt.Errorf("use one of %s", strings.Join(v.allowed, ", "))
 }
 
-// AddIDsFlag adds an --ids flag for multi-ID commands.
+// AddIDsFlag adds an --ids flag for multi-ID commands. Only
+// cloud-compliance frameworks and rules use it; the command standard takes
+// IDs as arguments, so remove it when those become list and get.
 func AddIDsFlag(cmd *cobra.Command, p *[]string, required bool) {
 	cmd.Flags().StringSliceVar(p, "ids", nil, "One or more resource IDs (repeat flag or comma-separated)")
 	if required {
@@ -114,14 +116,13 @@ type TableFormattingOptions struct {
 const MaxColumnsInHelp = 12
 
 // AddTableFormattingFlags adds --columns, --no-headers, --no-truncate and
-// --max-col-width. columns is every table column the command can print, as
-// the headers name them, with the record's ID last; a command whose table
-// depends on its flags passes the columns of every variant. The --columns
-// help lists them (up to MaxColumnsInHelp), the shell completes them, and a
-// name that is not one of them fails before the command runs. See
-// AnnotationColumns.
-func AddTableFormattingFlags(cmd *cobra.Command, opts *TableFormattingOptions, columns []string) {
-	setColumns(cmd, columns)
+// --max-col-width for table, the table the command prints; a command whose
+// table depends on its flags passes a table with the columns of every
+// variant. The --columns help lists the columns (up to MaxColumnsInHelp),
+// the shell completes them, and a name that is not one of them fails before
+// the command runs. See AnnotationColumns.
+func AddTableFormattingFlags(cmd *cobra.Command, opts *TableFormattingOptions, table *output.TableDefinition) {
+	columns := setColumns(cmd, table)
 	names := lowerAll(columns)
 	help := "Columns to show, comma separated: " + strings.Join(names, ", ")
 	if len(names) > MaxColumnsInHelp {
@@ -143,13 +144,16 @@ func AddTableFormattingFlags(cmd *cobra.Command, opts *TableFormattingOptions, c
 	})
 }
 
-// setColumns records columns in cmd's AnnotationColumns. Both column flag
-// helpers call it; they must get the same columns.
-func setColumns(cmd *cobra.Command, columns []string) {
+// setColumns records the columns and the ID column of table in cmd's
+// annotations, and returns the columns. Both column flag helpers call it;
+// they must get the same table.
+func setColumns(cmd *cobra.Command, table *output.TableDefinition) []string {
 	if cmd.Annotations == nil {
 		cmd.Annotations = map[string]string{}
 	}
-	cmd.Annotations[AnnotationColumns] = strings.Join(columns, ",")
+	cmd.Annotations[AnnotationColumns] = strings.Join(table.Headers, ",")
+	cmd.Annotations[AnnotationIDColumn] = table.ID
+	return table.Headers
 }
 
 // chainPreRunE makes check run before cmd's current PreRunE.
@@ -264,11 +268,11 @@ type ClientFilterOptions struct {
 	SortBy string
 }
 
-// AddClientFilterFlags adds --grep and --sort-by. columns is the same list
-// AddTableFormattingFlags gets: --sort-by accepts only these names, in any
-// case and with an optional leading "-", and the shell completes them.
-func AddClientFilterFlags(cmd *cobra.Command, opts *ClientFilterOptions, columns []string) {
-	setColumns(cmd, columns)
+// AddClientFilterFlags adds --grep and --sort-by for table, the same table
+// AddTableFormattingFlags gets: --sort-by accepts only its column names, in
+// any case and with an optional leading "-", and the shell completes them.
+func AddClientFilterFlags(cmd *cobra.Command, opts *ClientFilterOptions, table *output.TableDefinition) {
+	columns := setColumns(cmd, table)
 	names := lowerAll(columns)
 	cmd.Flags().StringVar(&opts.Grep, "grep", "", "Case-insensitive substring match across all columns")
 	cmd.Flags().StringVar(&opts.SortBy, "sort-by", "", "Sort by column name (prefix with - for descending, e.g. -"+sortExample(columns)+")")

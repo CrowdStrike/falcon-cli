@@ -100,3 +100,23 @@ func TestUnknownColumns(t *testing.T) {
 		})
 	}
 }
+
+// TestTablePrinter_IDNeverTruncated checks that the ID column stays whole
+// at any --max-col-width, while other columns are cut.
+func TestTablePrinter_IDNeverTruncated(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 80)
+	def := &TableDefinition{
+		Headers: []string{"NAME", "DEVICE_ID"},
+		ID:      "DEVICE_ID",
+		RowFunc: func(any) []string { return []string{long, long} },
+	}
+	var buf bytes.Buffer
+	if err := NewPrinter(FormatTable, def, &TableOptions{MaxColWidth: 10, NoHeaders: true}).Print(&buf, []int{1}); err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Fields(buf.String())
+	if len(fields) != 2 || len([]rune(fields[0])) != 10 || fields[1] != long {
+		t.Errorf("row = %q, want NAME cut to 10 and DEVICE_ID whole", fields)
+	}
+}

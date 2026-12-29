@@ -64,12 +64,13 @@ func NewGroupsCmd(f *factory.Factory) *cobra.Command {
 }
 
 var groupTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "DESCRIPTION", "ENVIRONMENT", "BUSINESS_UNIT"},
+	Headers: []string{"NAME", "DESCRIPTION", "ENVIRONMENT", "BUSINESS_UNIT", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.AssetgroupmanagerV1CloudGroup)
 		if !ok {
 			return nil
 		}
-		return []string{r.ID, r.Name, r.Description, r.Environment, r.BusinessUnit}
+		return []string{r.Name, r.Description, r.Environment, r.BusinessUnit, r.ID}
 	},
 }

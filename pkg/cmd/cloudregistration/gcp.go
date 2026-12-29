@@ -56,7 +56,11 @@ func NewGCPCmd(f *factory.Factory) *cobra.Command {
 }
 
 var gcpAccountTableDef = &output.TableDefinition{
-	Headers: []string{"DISPLAY_NAME", "PROJECT_ID", "CSPM", "STATUS"},
+	// The account's ID is parent_id: a project ID or an organization ID, as
+	// parent_type says. Live, project_id is empty for most accounts. gcp
+	// delete takes a registration ID, which DomainGCPAccountV1 does not carry.
+	Headers: []string{"DISPLAY_NAME", "PARENT_TYPE", "CSPM", "STATUS", "PARENT_ID"},
+	ID:      "PARENT_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.DomainGCPAccountV1)
 		if !ok || r == nil {
@@ -74,9 +78,10 @@ var gcpAccountTableDef = &output.TableDefinition{
 		}
 		return []string{
 			r.DisplayName,
-			r.ProjectID,
+			r.ParentType,
 			cspm,
 			status,
+			falcon.Deref(r.ParentID),
 		}
 	},
 }
@@ -86,6 +91,7 @@ type gcpListOptions struct {
 	Paging cmdutil.ListPaging
 	Output string
 	Table  cmdutil.TableFormattingOptions
+	Client cmdutil.ClientFilterOptions
 }
 
 func newCmdGCPList(f *factory.Factory) *cobra.Command {
@@ -118,7 +124,8 @@ func newCmdGCPList(f *factory.Factory) *cobra.Command {
 
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, gcpAccountTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, gcpAccountTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, gcpAccountTableDef)
 	return cmd
 }
 
@@ -138,7 +145,7 @@ func runGCPList(cmd *cobra.Command, f *factory.Factory, opts *gcpListOptions) er
 		return err
 	}
 
-	if err := output.NewPrinter(output.Format(opts.Output), gcpAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, resources); err != nil {
+	if err := output.NewPrinter(output.Format(opts.Output), gcpAccountTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, output.FilterAndSort(resources, gcpAccountTableDef, opts.Client.ToFilterOptions())); err != nil {
 		return err
 	}
 	if err != nil {
@@ -207,36 +214,27 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 }
 
 func newCmdGCPDelete(f *factory.Factory) *cobra.Command {
-	var ids []string
-
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "registration-id",
+		Noun:        "GCP registration",
+		IDs:         "GCP registration IDs",
 		Short:       "Delete GCP registrations",
 		Annotations: cmdutil.Annotations(falcon.ScopeGCPRegistrationWrite),
-		Long:        templates.LongDesc(`Delete one or more GCP registrations from Falcon Cloud Security.`),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "GCP registration", "GCP registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
-			if err != nil || !proceed {
-				return err
-			}
+		Long: `
+			Delete one or more GCP registrations from Falcon Cloud Security, by
+			registration ID. The registration ID comes from the newer GCP
+			registration API (cloud-security-registration-google-cloud), not
+			from gcp list, which reads the legacy accounts and has no
+			registration ID. See
+			https://github.com/CrowdStrike/falcon-cli/issues/94.`,
+		Example: templates.Examples(`
+			# Delete a GCP registration
+			falcon cloud-registration gcp delete <registration-id>
 
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := registration.DeleteGCPRegistrations(cmd.Context(), client, ids); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d GCP registration(s)\n", len(ids))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-registration gcp delete <registration-id> <registration-id> --dry-run
+			falcon cloud-registration gcp delete <registration-id> <registration-id> --yes
+		`),
+		Delete: registration.DeleteGCPRegistrations,
+	})
 }

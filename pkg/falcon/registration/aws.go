@@ -87,19 +87,22 @@ func ListAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification,
 }
 
 // GetAWSAccounts returns the registered AWS accounts with the given account
-// IDs in a single request. It returns a nil slice when the API sends no
-// accounts payload, such as on a multi-status response.
+// IDs, in batches of falcon.MaxIDsPerRequest. An ID that matches no account is
+// left out. On success the result is never nil. A batch the API answers with
+// no accounts payload, such as a multi-status response, adds no accounts.
 func GetAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.DomainCloudAWSAccountV1, error) {
-	params := cloud_aws_registration.NewCloudRegistrationAwsGetAccountsParams().WithContext(ctx)
-	params.Ids = ids
-	resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsGetAccounts(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsGetAccounts")
-	}
-	if resp == nil || resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+	return falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.DomainCloudAWSAccountV1, error) {
+		params := cloud_aws_registration.NewCloudRegistrationAwsGetAccountsParams().WithContext(ctx)
+		params.Ids = batch
+		resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsGetAccounts(params)
+		if err != nil {
+			return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsGetAccounts")
+		}
+		if resp == nil || resp.Payload == nil {
+			return nil, nil
+		}
+		return resp.Payload.Resources, nil
+	})
 }
 
 // AWSCreateParams describes the AWS account CreateAWSAccount registers.
@@ -125,34 +128,6 @@ func CreateAWSAccount(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsCreateAccount(params)
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsCreateAccount")
-	}
-	if resp == nil || resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
-}
-
-// AWSUpdateParams describes the AWS account registration UpdateAWSAccount
-// updates.
-type AWSUpdateParams struct {
-	// AccountID is the AWS account ID.
-	AccountID string
-}
-
-// UpdateAWSAccount updates an AWS account registration and returns the
-// accounts the API reports as updated.
-func UpdateAWSAccount(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AWSUpdateParams) ([]*models.DomainCloudAWSAccountV1, error) {
-	params := cloud_aws_registration.NewCloudRegistrationAwsUpdateAccountParams().WithContext(ctx)
-	params.Body = &models.RestAWSAccountPatchRequestExtV1{
-		Resources: []*models.RestAWSAccountPatchExtV1{
-			{
-				AccountID: &p.AccountID,
-			},
-		},
-	}
-	resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsUpdateAccount(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsUpdateAccount")
 	}
 	if resp == nil || resp.Payload == nil {
 		return nil, nil

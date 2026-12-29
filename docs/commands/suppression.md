@@ -18,7 +18,7 @@ falcon suppression list
 falcon suppression create --name "Ignore dev buckets" --reason accepted_risk
 
 # Delete suppression rules
-falcon suppression delete --ids 1a2b3c4d
+falcon suppression delete 1a2b3c4d
 ```
 
 ## Commands
@@ -73,8 +73,10 @@ falcon suppression create --name "My Rule" --description "Suppress false positiv
 
 Delete one or more CSPM suppression rules by ID.
 
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+
 ```
-falcon suppression delete [flags]
+falcon suppression delete <id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -88,7 +90,11 @@ falcon suppression delete [flags]
 
 ```bash
 # Delete a suppression rule
-falcon suppression delete --ids <id>
+falcon suppression delete <id>
+
+# See what a delete would do, then do it without a prompt
+falcon suppression delete <id> <id> --dry-run
+falcon suppression delete <id> <id> --yes
 ```
 
 **Flags**
@@ -96,15 +102,16 @@ falcon suppression delete --ids <id>
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon suppression get
 
 Get one or more suppression rules by their IDs.
 
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no suppression rule, the command prints the suppression rules it found and exits 1.
+
 ```
-falcon suppression get [flags]
+falcon suppression get <id>... | - [flags]
 ```
 
 **Required API scopes**
@@ -114,15 +121,22 @@ falcon suppression get [flags]
 **Examples**
 
 ```bash
-# Get a specific suppression rule
-falcon suppression get --ids <id>
+# Get a suppression rule
+falcon suppression get <id>
+
+# Get every suppression rule that matches a filter, as JSON
+falcon suppression list --filter "suppression_reason:'accepted_risk'" --columns id --no-headers |
+falcon suppression get - --output json
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `--columns` | string |  | Columns to show, comma separated: name, description, status, created, id |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon suppression list
@@ -164,7 +178,7 @@ falcon suppression list --all
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: id, name, description, status, created |
+| `--columns` | string |  | Columns to show, comma separated: name, description, status, created, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -180,7 +194,7 @@ falcon suppression list --all
 Update an existing suppression rule.
 
 ```
-falcon suppression update [flags]
+falcon suppression update <id> [flags]
 ```
 
 > [!IMPORTANT]
@@ -194,10 +208,10 @@ falcon suppression update [flags]
 
 ```bash
 # Update a suppression rule's description
-falcon suppression update --id <id> --description "Updated reason"
+falcon suppression update <id> --description "Updated reason"
 
 # Set an expiration date
-falcon suppression update --id <id> --expiration-date 2025-12-31
+falcon suppression update <id> --expiration-date 2025-12-31
 ```
 
 **Flags**
@@ -207,7 +221,6 @@ falcon suppression update --id <id> --expiration-date 2025-12-31
 | `--description` | string |  | New description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--expiration-date` | string |  | Expiration date (YYYY-MM-DD) |
-| `--id` | string |  | Suppression rule ID (required) |
 | `--name` | string |  | New name |
 | `--reason` | string |  | Suppression reason |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |

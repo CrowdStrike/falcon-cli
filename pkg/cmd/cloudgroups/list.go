@@ -38,6 +38,8 @@ type listOptions struct {
 	Filter string
 	Paging cmdutil.ListPaging
 	Output string
+	Table  cmdutil.TableFormattingOptions
+	Client cmdutil.ClientFilterOptions
 }
 
 func NewCmdList(f *factory.Factory) *cobra.Command {
@@ -80,6 +82,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, groupTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, groupTableDef)
 	return cmd
 }
 
@@ -100,7 +104,7 @@ func runList(cmd *cobra.Command, f *factory.Factory, opts *listOptions) error {
 		return err
 	}
 
-	if err := output.NewPrinter(output.Format(opts.Output), groupTableDef).Print(ios.Out, resources); err != nil {
+	if err := output.NewPrinter(output.Format(opts.Output), groupTableDef, opts.Table.ToOutputTableOptions()).Print(ios.Out, output.FilterAndSort(resources, groupTableDef, opts.Client.ToFilterOptions())); err != nil {
 		return err
 	}
 	if err != nil {

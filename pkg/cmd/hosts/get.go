@@ -22,7 +22,6 @@ package hosts
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -48,40 +47,45 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	opts := &getOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:         "get <device-id>...",
-		Short:       "Describe hosts by device ID",
+		Use:         "get <device-id>... | -",
+		Short:       "Get hosts by device ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeHostsRead),
 		Long: templates.LongDesc(`
-            Get details for one or more hosts by device ID.
+            Get details for one or more hosts by device ID. Give the IDs as
+            arguments, or give "-" to read them from stdin, one per line.
 
             The command prints the hosts it found. If any device ID matched no
             host, it then fails and names those IDs.`),
 		Example: templates.Examples(`
-            # Describe a host
+            # Get a host
             falcon hosts get 4f1a7c2e9b3d4e5f8a6b0c1d2e3f4a5b
 
-            # Describe several hosts and emit full records as JSON
+            # Get several hosts, as full records in JSON
             falcon hosts get <device-id> <device-id> --output json
+
+            # Get every Linux host from a list
+            falcon hosts list --filter "platform_name:'Linux'" --columns device_id --no-headers |
+              falcon hosts get - --output json
         `),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.IDs = args
+			ids, err := cmdutil.ReadIDs(args, f.IOStreams.In, "device IDs")
+			if err != nil {
+				return err
+			}
+			opts.IDs = ids
 			return runGet(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, hostTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, hostTableDef)
 
 	return cmd
 }
 
 func runGet(ctx context.Context, opts *getOptions) error {
-	ids := normalizeIDs(opts.IDs)
-	if len(ids) == 0 {
-		return errors.New("at least one non-empty device ID is required")
-	}
-
+	ids := opts.IDs
 	client, err := opts.Factory.FalconClient()
 	if err != nil {
 		return err
@@ -98,25 +102,6 @@ func runGet(ctx context.Context, opts *getOptions) error {
 	}
 
 	return cmdutil.NotFound(missingIDs(ids, devices), len(ids), "host")
-}
-
-// normalizeIDs trims whitespace, drops empty entries, and removes duplicates
-// while preserving the caller's order.
-func normalizeIDs(ids []string) []string {
-	seen := make(map[string]struct{}, len(ids))
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		if _, dup := seen[id]; dup {
-			continue
-		}
-		seen[id] = struct{}{}
-		out = append(out, id)
-	}
-	return out
 }
 
 // missingIDs returns the requested IDs that have no matching device record.

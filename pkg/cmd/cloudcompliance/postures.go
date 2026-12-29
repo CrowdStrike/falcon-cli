@@ -57,13 +57,13 @@ type posturesList[T any] struct {
 // addPosturesFlags adds the flags of frameworks and rules to cmd. --ids
 // fetches the given IDs, so it can't be used with --filter, --limit or
 // --all, which select the IDs.
-func addPosturesFlags(cmd *cobra.Command, opts *posturesOptions, columns []string) {
+func addPosturesFlags(cmd *cobra.Command, opts *posturesOptions, table *output.TableDefinition) {
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmdutil.AddIDsFlag(cmd, &opts.IDs, false)
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, columns)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, columns)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, table)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, table)
 
 	paging := cmd.PreRunE
 	cmd.PreRunE = func(cmd *cobra.Command, args []string) error {

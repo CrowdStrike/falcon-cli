@@ -44,7 +44,7 @@ var _ = Describe("read-only mode", Label("read-only-mode"), func() {
 	})
 
 	It("refuses a write command from --read-only", func(ctx SpecContext) {
-		noCreds(falcon("cloud-groups", "delete", "--ids", "x", "--yes", "--read-only")).fails(ctx, refused)
+		noCreds(falcon("cloud-groups", "delete", "x", "--yes", "--read-only")).fails(ctx, refused)
 	})
 
 	It("refuses a write command from read_only in the falcon section, inherited by a profile", func(ctx SpecContext) {
@@ -71,7 +71,7 @@ var _ = Describe("read-only mode", Label("read-only-mode"), func() {
 	})
 
 	It("lets rtr run through only at --level read-only", func(ctx SpecContext) {
-		run := []string{"rtr", "run", "--host", "x", "--command", "ps", "--yes", "--read-only"}
+		run := []string{"rtr", "run", "x", "--command", "ps", "--yes", "--read-only"}
 		noCreds(falcon(run...)).failsWith(ctx, 4, noAuth)
 		noCreds(falcon(append(run, "--level", "read-only")...)).failsWith(ctx, 4, noAuth)
 		noCreds(falcon(append(run, "--level", "admin")...)).fails(ctx, "or --level read-only")

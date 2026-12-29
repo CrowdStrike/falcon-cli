@@ -22,9 +22,12 @@ package suppression_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -260,5 +263,40 @@ func TestDelete_APIError(t *testing.T) {
 	err := suppression.Delete(t.Context(), c, []string{"a"})
 	if err == nil || !strings.Contains(err.Error(), "DeleteSuppressionRules: access denied (HTTP 403)") {
 		t.Fatalf("Delete() error = %v, want a 403 access denied message", err)
+	}
+}
+
+// TestGet_Batches checks that Get sends 250 IDs in requests of at most
+// falcon.MaxIDsPerRequest.
+func TestGet_Batches(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var sizes []int
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ids := r.URL.Query()["ids"]
+		mu.Lock()
+		sizes = append(sizes, len(ids))
+		mu.Unlock()
+		res := []map[string]any{}
+		for _, id := range ids {
+			res = append(res, map[string]any{"id": id})
+		}
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": res})
+	}))
+	ids := make([]string, 250)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("id%d", i)
+	}
+
+	got, err := suppression.Get(t.Context(), c, ids)
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if len(got) != len(ids) {
+		t.Errorf("Get() returned %d items, want %d", len(got), len(ids))
+	}
+	slices.Sort(sizes)
+	if !slices.Equal(sizes, []int{50, 100, 100}) {
+		t.Errorf("request sizes = %v, want 50, 100, 100", sizes)
 	}
 }

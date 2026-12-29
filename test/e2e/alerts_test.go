@@ -64,7 +64,7 @@ var _ = Describe("alerts", Label("alerts"), func() {
 
 	It("returns exactly --limit alerts across cursor pages, with no repeats and no hint when piped", Label("pagination"), func(ctx SpecContext) {
 		// One page holds at most 1000 alerts, so 1001 takes a second page.
-		list := falcon("alerts", "list", "--since", "30d", "--limit", "1001", "--columns", "id", "--no-headers")
+		list := falcon("alerts", "list", "--since", "30d", "--limit", "1001", "--columns", "composite_id", "--no-headers")
 		res := list.ok(ctx)
 		ids := strings.Fields(string(res.Stdout))
 		needData(len(ids), 1001, "alerts in the last 30 days")
@@ -74,7 +74,7 @@ var _ = Describe("alerts", Label("alerts"), func() {
 	})
 
 	It("warns before a walk of more than 10,000 alerts and returns them, with no --yes", Label("pagination"), func(ctx SpecContext) {
-		res := falcon("alerts", "list", "--limit", "10001", "--include-hidden", "--columns", "id", "--no-headers").ok(ctx)
+		res := falcon("alerts", "list", "--limit", "10001", "--include-hidden", "--columns", "composite_id", "--no-headers").ok(ctx)
 		ids := strings.Fields(string(res.Stdout))
 		needData(len(ids), 10001, "alerts")
 		Expect(ids).To(HaveLen(10001))

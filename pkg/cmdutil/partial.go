@@ -44,3 +44,20 @@ func NotFound(missing []string, requested int, noun string) error {
 	return fmt.Errorf("%w: %d of %d IDs did not match any %s: %s",
 		ErrIncomplete, len(missing), requested, noun, strings.Join(missing, ", "))
 }
+
+// Missing returns the IDs in requested, in order, that no item in found has,
+// compared without case. id returns an item's ID. A get command passes the
+// result to NotFound.
+func Missing[T any](requested []string, found []T, id func(T) string) []string {
+	have := make(map[string]bool, len(found))
+	for _, f := range found {
+		have[strings.ToLower(id(f))] = true
+	}
+	var missing []string
+	for _, r := range requested {
+		if !have[strings.ToLower(r)] {
+			missing = append(missing, r)
+		}
+	}
+	return missing
+}

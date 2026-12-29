@@ -58,7 +58,8 @@ func NewImageAssessmentCmd(f *factory.Factory) *cobra.Command {
 }
 
 var policyTableDef = &output.TableDefinition{
-	Headers: []string{"ID", "NAME", "DESCRIPTION", "ENABLED", "PRECEDENCE", "UPDATED"},
+	Headers: []string{"NAME", "DESCRIPTION", "ENABLED", "PRECEDENCE", "UPDATED", "POLICY_ID"},
+	ID:      "POLICY_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsAPIPolicyEntity)
 		if !ok || r == nil {
@@ -73,18 +74,20 @@ var policyTableDef = &output.TableDefinition{
 			precedence = fmt.Sprintf("%d", *r.Precedence)
 		}
 		return []string{
-			deref(r.PolicyID),
 			deref(r.Name),
 			deref(r.Description),
 			enabled,
 			precedence,
 			deref(r.UpdatedAt),
+			deref(r.PolicyID),
 		}
 	},
 }
 
 func newCmdPoliciesList(f *factory.Factory) *cobra.Command {
 	var out string
+	var table cmdutil.TableFormattingOptions
+	var client cmdutil.ClientFilterOptions
 
 	cmd := &cobra.Command{
 		Use:         "list",
@@ -98,23 +101,26 @@ func newCmdPoliciesList(f *factory.Factory) *cobra.Command {
             # Output as JSON
             falcon image-assessment list --output json
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
+			falconClient, err := f.FalconClient()
 			if err != nil {
 				return err
 			}
 
-			policies, err := imageassessment.List(cmd.Context(), client)
+			policies, err := imageassessment.List(cmd.Context(), falconClient)
 			if err != nil {
 				return err
 			}
 
-			printer := output.NewPrinter(output.Format(out), policyTableDef)
-			return printer.Print(f.IOStreams.Out, policies)
+			printer := output.NewPrinter(output.Format(out), policyTableDef, table.ToOutputTableOptions())
+			return printer.Print(f.IOStreams.Out, output.FilterAndSort(policies, policyTableDef, client.ToFilterOptions()))
 		},
 	}
 
 	cmdutil.AddOutputFlag(cmd, &out)
+	cmdutil.AddTableFormattingFlags(cmd, &table, policyTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &client, policyTableDef)
 	return cmd
 }
 
@@ -130,10 +136,13 @@ func newCmdPoliciesCreate(f *factory.Factory) *cobra.Command {
 		Use:         "create",
 		Short:       "Create an image assessment policy",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageWrite),
+		Long: templates.LongDesc(`
+			Create a container image assessment policy. The name is required.`),
 		Example: templates.Examples(`
-            # Create a new policy
-            falcon image-assessment create --name "Production Images" --description "Policy for prod"
-        `),
+			# Create a new policy
+			falcon image-assessment create --name "Production Images" --description "Policy for prod"
+		`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create image assessment policy " + strconv.Quote(opts.name), Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -162,7 +171,7 @@ func newCmdPoliciesCreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.name, "name", "", "Policy name (required)")
+	cmd.Flags().StringVar(&opts.name, "name", "", "Policy name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Policy description")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd
@@ -179,17 +188,27 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:         "update",
+		Use:         "update <id>",
 		Short:       "Update an image assessment policy",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageWrite),
+		Long: templates.LongDesc(`
+			Update a container image assessment policy by ID. The command
+			sends every field, set or not: --enabled is true unless you
+			give --enabled=false, and --name and --description are empty unless you set
+			them.`),
 		Example: templates.Examples(`
-            # Enable a policy
-            falcon image-assessment update --id <uuid> --enabled true
+			# Enable a policy
+			falcon image-assessment update <id> --enabled
 
-            # Rename a policy
-            falcon image-assessment update --id <uuid> --name "New Name"
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+			# Rename a policy
+			falcon image-assessment update <id> --name "New Name"
+
+			# See what an update would do
+			falcon image-assessment update <id> --enabled=false --dry-run
+		`),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.id = args[0]
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update image assessment policy " + opts.id, Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
 				return err
@@ -220,24 +239,33 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.id, "id", "", "Policy UUID (required)")
 	cmd.Flags().StringVar(&opts.name, "name", "", "Policy name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Policy description")
 	cmd.Flags().BoolVar(&opts.enabled, "enabled", true, "Whether the policy is enabled")
-	_ = cmd.MarkFlagRequired("id")
 	return cmd
 }
 
 func newCmdPoliciesDelete(f *factory.Factory) *cobra.Command {
-	var id string
-
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:         "delete",
+		Use:         "delete <id>",
 		Short:       "Delete an image assessment policy",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageWrite),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Long: templates.LongDesc(`
+			Delete a container image assessment policy by ID. The API deletes
+			one policy per call, so the command takes exactly one ID.`),
+		Example: templates.Examples(`
+			# Delete a policy
+			falcon image-assessment delete <id>
+
+			# See what a delete would do, then do it without a prompt
+			falcon image-assessment delete <id> --dry-run
+			falcon image-assessment delete <id> --yes
+		`),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id := args[0]
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete image assessment policy " + id, Fields: nil})
 			if err != nil || !proceed {
 				return err
@@ -258,8 +286,6 @@ func newCmdPoliciesDelete(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&id, "id", "", "Policy UUID to delete (required)")
-	_ = cmd.MarkFlagRequired("id")
 	return cmd
 }
 

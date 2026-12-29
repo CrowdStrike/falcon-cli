@@ -39,13 +39,13 @@ func NewAWSCmd(f *factory.Factory) *cobra.Command {
 			falcon.ScopeAWSRegistrationRead,
 			falcon.ScopeAWSRegistrationWrite,
 		),
-		Long: templates.LongDesc(`List, register, update, and delete AWS cloud account registrations.`),
+		Long: templates.LongDesc(`List, register, and delete AWS cloud account registrations.`),
 		Example: templates.Examples(`
             # List all registered AWS accounts
             falcon cloud-registration aws list
 
             # Get a specific AWS account
-            falcon cloud-registration aws get --ids <account-id>
+            falcon cloud-registration aws get <account-id>
         `),
 	}
 
@@ -53,14 +53,14 @@ func NewAWSCmd(f *factory.Factory) *cobra.Command {
 		NewCmdAWSList(f),
 		NewCmdAWSGet(f),
 		NewCmdAWSCreate(f),
-		NewCmdAWSUpdate(f),
 		NewCmdAWSDelete(f),
 	)
 	return cmd
 }
 
 var awsAccountTableDef = &output.TableDefinition{
-	Headers: []string{"ACCOUNT_ID", "ACCOUNT_NAME", "TYPE", "ENVIRONMENT", "STATUS", "CSPM"},
+	Headers: []string{"ACCOUNT_NAME", "TYPE", "ENVIRONMENT", "STATUS", "CSPM", "ACCOUNT_ID"},
+	ID:      "ACCOUNT_ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.DomainCloudAWSAccountV1)
 		if !ok || r == nil {
@@ -80,12 +80,12 @@ var awsAccountTableDef = &output.TableDefinition{
 		}
 
 		return []string{
-			r.AccountID,
 			r.AccountName,
 			r.AccountType,
 			r.Environment,
 			status,
 			cspm,
+			r.AccountID,
 		}
 	},
 }

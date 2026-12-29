@@ -53,7 +53,7 @@ func NewRegistrationCmd(f *factory.Factory) *cobra.Command {
             falcon cloud-registration aws create --account-id 123456789012
 
             # Delete an AWS account registration
-            falcon cloud-registration aws delete --ids <id>
+            falcon cloud-registration aws delete <account-id>
         `),
 	}
 

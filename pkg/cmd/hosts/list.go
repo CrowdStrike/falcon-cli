@@ -81,8 +81,8 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&opts.Sort, "sort", "", "Sort expression (e.g. \"hostname.asc\" or \"last_seen.desc\")")
 	cmdutil.AddListPagingFlags(cmd, &opts.Paging, config.PageSize)
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, hostTableDef.Headers)
-	cmdutil.AddClientFilterFlags(cmd, &opts.Client, hostTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, hostTableDef)
+	cmdutil.AddClientFilterFlags(cmd, &opts.Client, hostTableDef)
 
 	return cmd
 }

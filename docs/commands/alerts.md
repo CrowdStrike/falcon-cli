@@ -118,7 +118,11 @@ falcon alerts get <composite-id> --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: created, product, severity, status, name, assigned, composite_id |
 | `--include-hidden` | bool | `true` | Include alerts hidden from the Falcon console |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon alerts list
@@ -136,7 +140,7 @@ A walk of more than 10,000 alerts prints a warning on stderr and goes on; press 
 Columns (for --columns and --sort-by):
 
 ```text
-Always: created, severity, status, name, assigned, id
+Always: created, severity, status, name, assigned, composite_id
 Without one --product: product
 --product epp: host, user, file, tactic
 --product ngsiem: tactic, technique
@@ -249,7 +253,7 @@ falcon alerts update <composite-id> --add-tag triage --dry-run
 |------|------|---------|-------------|
 | `--add-tag` | stringSlice |  | Add tags (repeat or comma-separate) |
 | `--assign` | string |  | Assign to this user ID (email address) |
-| `--columns` | string |  | Columns to show, comma separated: name, status, result, error, id |
+| `--columns` | string |  | Columns to show, comma separated: name, status, result, error, composite_id |
 | `--comment` | string |  | Add a comment (at most 1024 characters) |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |

@@ -33,11 +33,11 @@ falcon rtr audit list --filter "created_at:>'now-1d'"
 | [`falcon rtr audit`](#falcon-rtr-audit) | View the Real Time Response audit log |
 | [`falcon rtr audit list`](#falcon-rtr-audit-list) | List RTR sessions from the audit log |
 | [`falcon rtr put-files`](#falcon-rtr-put-files) | View Real Time Response put-files |
-| [`falcon rtr put-files get`](#falcon-rtr-put-files-get) | Describe RTR put-files by ID |
+| [`falcon rtr put-files get`](#falcon-rtr-put-files-get) | Get RTR put-files by ID |
 | [`falcon rtr put-files list`](#falcon-rtr-put-files-list) | List RTR put-files |
 | [`falcon rtr run`](#falcon-rtr-run) | Run a Real Time Response command on one or more hosts |
 | [`falcon rtr scripts`](#falcon-rtr-scripts) | View custom Real Time Response scripts |
-| [`falcon rtr scripts get`](#falcon-rtr-scripts-get) | Describe RTR scripts by ID |
+| [`falcon rtr scripts get`](#falcon-rtr-scripts-get) | Get RTR scripts by ID |
 | [`falcon rtr scripts list`](#falcon-rtr-scripts-list) | List RTR scripts |
 | [`falcon rtr sessions`](#falcon-rtr-sessions) | View Real Time Response sessions |
 | [`falcon rtr sessions list`](#falcon-rtr-sessions-list) | List Real Time Response sessions |
@@ -88,7 +88,7 @@ falcon rtr audit list --filter "user_id:'api-client-*'" --limit 500
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: id, hostname, user, origin, created, deleted, commands |
+| `--columns` | string |  | Columns to show, comma separated: hostname, user, origin, created, deleted, commands, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
@@ -112,10 +112,10 @@ Even reading the library needs the Real time response (admin): Write API scope, 
 
 ## falcon rtr put-files get
 
-Get RTR put-files by ID. The command prints the put-files it found. If any ID matched nothing, it then fails and names those IDs.
+Get RTR put-files by ID. Give the IDs as arguments, or give "-" to read them from stdin, one per line. The command prints the put-files it found. If any ID matched nothing, it then fails and names those IDs.
 
 ```
-falcon rtr put-files get <put-file-id>... [flags]
+falcon rtr put-files get <put-file-id>... | - [flags]
 ```
 
 **Required API scopes**
@@ -133,7 +133,7 @@ falcon rtr put-files get <put-file-id>
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
+| `--columns` | string |  | Columns to show, comma separated: name, platform, permission, size, created_by, modified, id |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -165,7 +165,7 @@ falcon rtr put-files list --filter "sha256:'<sha256>'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
+| `--columns` | string |  | Columns to show, comma separated: name, platform, permission, size, created_by, modified, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
@@ -179,7 +179,7 @@ falcon rtr put-files list --filter "sha256:'<sha256>'"
 
 Run a Real Time Response (RTR) command on one or more hosts through a batch session, then print the result for each host.
 
-Select hosts by ID with --host, or with an FQL host filter with --filter. The first word of --command is the RTR base command. --level selects the RTR permission level and its batch endpoint; the command must be allowed at that level.
+Select hosts by device ID, given as arguments or as "-" to read them from stdin one per line, or with an FQL host filter with --filter. The first word of --command is the RTR base command. --level selects the RTR permission level and its batch endpoint; the command must be allowed at that level.
 
 RTR commands run on real endpoints, so every run prints the command and the number of matched hosts and asks for confirmation. Pass --yes to skip the prompt; it is required when the terminal cannot prompt. --dry-run looks the hosts up, prints them, and runs nothing.
 
@@ -198,7 +198,7 @@ admin:            cswindiag, falconscript, put, put-and-run, run, runscript
 ```
 
 ```
-falcon rtr run [flags]
+falcon rtr run [<device-id>... | -] [flags]
 ```
 
 > [!IMPORTANT]
@@ -215,7 +215,7 @@ falcon rtr run [flags]
 
 ````bash
 # List a directory on one host, with a confirmation prompt
-falcon rtr run --host <device-id> --command "ls C:\Windows\Temp"
+falcon rtr run <device-id> --command "ls C:\Windows\Temp"
 
 # See which hosts a filter selects, and run nothing
 falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "netstat" --dry-run
@@ -224,25 +224,24 @@ falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "net
 falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "netstat" --yes
 
 # Kill a process as an Active Responder
-falcon rtr run --host <id1>,<id2> --level active-responder --command "kill 1234"
+falcon rtr run <device-id> <device-id> --level active-responder --command "kill 1234"
 
 # Run an inline PowerShell script as an RTR Administrator, full JSON output
-falcon rtr run --host <device-id> --level admin --command 'runscript -Raw=```Get-Process```' --output json
+falcon rtr run <device-id> --level admin --command 'runscript -Raw=```Get-Process```' --output json
 
 # Queue the command for hosts that are offline
-falcon rtr run --host <device-id> --command "ps" --queue-offline
+falcon rtr run <device-id> --command "ps" --queue-offline
 ````
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: device_id, hostname, status, stdout, stderr |
+| `--columns` | string |  | Columns to show, comma separated: hostname, status, stdout, stderr, device_id |
 | `--command` | string |  | RTR command line to run, e.g. "ls C:\Windows" |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--filter` | string |  | FQL host filter that selects the hosts (e.g. "platform_name:'Windows'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--host` | stringSlice |  | Host (device) ID to run the command on (repeat flag or comma-separated) |
 | `--level` | string | `read-only` | RTR permission level: read-only, active-responder, or admin |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
@@ -265,12 +264,12 @@ Even reading the library needs the Real time response (admin): Write API scope, 
 
 ## falcon rtr scripts get
 
-Get RTR scripts by ID. The command prints the scripts it found. If any ID matched nothing, it then fails and names those IDs.
+Get RTR scripts by ID. Give the IDs as arguments, or give "-" to read them from stdin, one per line. The command prints the scripts it found. If any ID matched nothing, it then fails and names those IDs.
 
 Script content is left out unless you pass --show-content, because scripts can hold credentials. Content appears only in json, jsonl and toon output.
 
 ```
-falcon rtr scripts get <script-id>... [flags]
+falcon rtr scripts get <script-id>... | - [flags]
 ```
 
 **Required API scopes**
@@ -291,7 +290,7 @@ falcon rtr scripts get <script-id> --show-content --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
+| `--columns` | string |  | Columns to show, comma separated: name, platform, permission, size, created_by, modified, id |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -329,7 +328,7 @@ falcon rtr scripts list --filter "platform:'windows'" --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: id, name, platform, permission, size, created_by, modified |
+| `--columns` | string |  | Columns to show, comma separated: name, platform, permission, size, created_by, modified, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--include-private` | bool |  | Also list private scripts, including other users' |
@@ -382,7 +381,7 @@ falcon rtr sessions list --filter "deleted_at:null" --all --output jsonl
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: id, device_id, hostname, platform, offline_queued, created, deleted |
+| `--columns` | string |  | Columns to show, comma separated: device_id, hostname, platform, offline_queued, created, deleted, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |

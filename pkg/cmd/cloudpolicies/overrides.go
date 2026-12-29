@@ -56,50 +56,43 @@ func NewOverridesCmd(f *factory.Factory) *cobra.Command {
 }
 
 var overrideTableDef = &output.TableDefinition{
-	Headers: []string{"UUID", "RULE_ID", "TYPE", "CRN", "REGION", "REASON"},
+	Headers: []string{"RULE_ID", "TYPE", "CRN", "REGION", "REASON", "UUID"},
+	ID:      "UUID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ApimodelsRuleOverride)
 		if !ok || r == nil {
 			return nil
 		}
 		return []string{
-			deref(r.UUID),
 			r.RuleID,
 			deref(r.OverrideType),
 			deref(r.Crn),
 			deref(r.TargetRegion),
 			deref(r.Reason),
+			deref(r.UUID),
 		}
 	},
 }
 
 func newCmdOverridesGet(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var out string
-
-	cmd := &cobra.Command{
-		Use:         "get",
+	return cmdutil.NewGetCmd(f, cmdutil.GetCmd[*models.ApimodelsRuleOverride]{
+		Arg:         "uuid",
+		Noun:        "rule override",
+		IDs:         "rule override UUIDs",
 		Short:       "Get rule overrides by ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
+		Long:        `Get one or more rule overrides by their UUIDs.`,
+		Example: templates.Examples(`
+			# Get a rule override
+			falcon cloud-policies overrides get <uuid>
 
-			overrides, err := policies.GetOverrides(cmd.Context(), client, ids)
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(out), overrideTableDef)
-			return printer.Print(f.IOStreams.Out, overrides)
-		},
-	}
-
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	cmdutil.AddOutputFlag(cmd, &out)
-	return cmd
+			# Get several rule overrides, as JSON
+			falcon cloud-policies overrides get <uuid> <uuid> --output json
+		`),
+		Table: overrideTableDef,
+		Get:   policies.GetOverrides,
+		ID:    func(o *models.ApimodelsRuleOverride) string { return deref(o.UUID) },
+	})
 }
 
 func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
@@ -171,35 +164,21 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 }
 
 func newCmdOverridesDelete(f *factory.Factory) *cobra.Command {
-	var ids []string
-
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "uuid",
+		Noun:        "rule override",
+		IDs:         "rule override UUIDs",
 		Short:       "Delete rule overrides",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "rule override", "rule overrides"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
-			if err != nil || !proceed {
-				return err
-			}
+		Long:        `Delete one or more rule overrides by UUID.`,
+		Example: templates.Examples(`
+			# Delete a rule override
+			falcon cloud-policies overrides delete <uuid>
 
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := policies.DeleteOverrides(cmd.Context(), client, ids); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d rule override(s)\n", len(ids))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-policies overrides delete <uuid> <uuid> --dry-run
+			falcon cloud-policies overrides delete <uuid> <uuid> --yes
+		`),
+		Delete: policies.DeleteOverrides,
+	})
 }

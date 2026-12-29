@@ -87,6 +87,13 @@ reads stdin. Use `cmdutil.ReadIDs`:
 
 IDs on stdin mean the terminal can't answer a prompt, so a write command needs `--yes` (see below).
 
+Build a plain `get` or `delete` with `cmdutil.NewGetCmd` or `cmdutil.NewDeleteCmd`. They follow every rule on this
+page: the usage line, `Args`, stdin, the table flags, `NotFound`, the prompt and `--dry-run`. Write the command by hand
+only when it needs more, such as `hosts contain`, which also takes `--filter`.
+
+A command that can select records by ID or by `--filter` writes its usage as `[<device-id>... | -]`, takes
+`cobra.ArbitraryArgs`, and checks in `RunE` that it got IDs or `--filter`, not both.
+
 To print only IDs, name the ID column with `--columns` and add `--no-headers`. There is no `-q`, `--quiet` or other
 IDs-only flag.
 
@@ -136,13 +143,13 @@ completion use the same list. Help, completion and checks never call the API.
 
 - Show the few columns that a person needs to pick a record, normally 4 to 6. JSON, JSONL and TOON always give the
   full API record, also for a command whose table leaves fields out.
-- A header is the API field name in upper case: `DEVICE_ID`, `COMPOSITE_ID`, `CHILD_CID`, `UUID`. So the name in
-  `--columns`, in `-o json` and in `--filter` is the same. Don't use a general `ID` header: many records have more
-  than one ID (an alert has `id`, `composite_id` and `aggregate_id`), and the header must say which one it is.
-  A column that the CLI computes, such as `COUNT`, has a plain name.
-- The ID of the record is the last column, and the table never truncates it. Set `NoTruncate` to its header.
+- An ID header is the API field name in upper case: `DEVICE_ID`, `COMPOSITE_ID`, `CHILD_CID`, `UUID`. So the name
+  in `--columns`, in `-o json` and in `--filter` is the same. Use `ID` only when the field is `id`. Many records
+  have more than one ID (an alert has `id`, `composite_id` and `aggregate_id`), and the header must say which one
+  it is. A column that the CLI computes, such as `COUNT`, has a plain name.
+- The ID of the record is the last column. Set `TableDefinition.ID` to its header, so the table never truncates it.
   **(tested)** The test knows an ID column by its name: `ID`, `UUID`, `CID`, `DIGEST`, or one of them after other
-  words, such as `DEVICE_ID`.
+  words, such as `DEVICE_ID`. A table whose rows are not records, such as the counts of `aggregate`, has no ID.
 - `--columns` and `--sort-by` take headers in any case. A name that matches no column is an error that lists the
   valid names, in every format: `--columns hostnme: unknown column hostnme (valid columns: ...)`. The shell
   completes the names, and the `--columns` help lists them. **(tested)** A command with more than 12 columns
@@ -165,7 +172,9 @@ A command that changes tenant state follows [Write commands](../guides/write-com
 - It calls `WriteOptions.Begin` with a `cmdutil.Plan` before the first request that changes state. `Begin` handles
   the dry run, the prompt and the refusal when it can't prompt.
 - A command that looks things up before the change calls `WriteOptions.CheckCanConfirm` first, so a script without
-  `--yes` fails before any request.
+  `--yes` fails before any request. A command may instead do its read lookups before the refusal, so that the refusal
+  can name the count, as `hosts contain` does: "refusing to contain 3 hosts without confirmation". It must send no
+  change before the refusal.
 - Read-only mode refuses it unless `--dry-run` is set, or a `cmdutil.ReadOnlyIf` flag value says it only reads.
   **(tested)**
 - A write command that acts on more than one record prints one row per record: the result

@@ -71,8 +71,10 @@ falcon cloud-groups create --name "Production" --description "Production assets"
 
 Delete one or more Falcon Cloud Security asset groups by ID.
 
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+
 ```
-falcon cloud-groups delete [flags]
+falcon cloud-groups delete <id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -86,7 +88,11 @@ falcon cloud-groups delete [flags]
 
 ```bash
 # Delete a cloud group
-falcon cloud-groups delete --ids <id>
+falcon cloud-groups delete <id>
+
+# See what a delete would do, then do it without a prompt
+falcon cloud-groups delete <id> <id> --dry-run
+falcon cloud-groups delete <id> <id> --yes
 ```
 
 **Flags**
@@ -94,15 +100,16 @@ falcon cloud-groups delete --ids <id>
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-groups get
 
 Get one or more Falcon Cloud Security asset groups by ID.
 
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no cloud group, the command prints the cloud groups it found and exits 1.
+
 ```
-falcon cloud-groups get [flags]
+falcon cloud-groups get <id>... | - [flags]
 ```
 
 **Required API scopes**
@@ -112,15 +119,22 @@ falcon cloud-groups get [flags]
 **Examples**
 
 ```bash
-# Get a specific cloud group
-falcon cloud-groups get --ids <id>
+# Get a cloud group
+falcon cloud-groups get <id>
+
+# Get every production group, as JSON
+falcon cloud-groups list --filter "environment:'production'" --columns id --no-headers |
+falcon cloud-groups get - --output json
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `--columns` | string |  | Columns to show, comma separated: name, description, environment, business_unit, id |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-groups list
@@ -161,16 +175,22 @@ falcon cloud-groups list --all
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
+| `--columns` | string |  | Columns to show, comma separated: name, description, environment, business_unit, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
+| `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+| `--sort-by` | string |  | Sort by column name (prefix with - for descending, e.g. -name) |
 
 ## falcon cloud-groups update
 
-Update an existing Falcon Cloud Security asset group.
+Update an existing Falcon Cloud Security asset group. Only the flags you set are changed. Give a flag an empty value, such as --description "", to clear the field.
 
 ```
-falcon cloud-groups update [flags]
+falcon cloud-groups update <id> [flags]
 ```
 
 > [!IMPORTANT]
@@ -184,7 +204,7 @@ falcon cloud-groups update [flags]
 
 ```bash
 # Update a cloud group name
-falcon cloud-groups update --id <id> --name "New Name"
+falcon cloud-groups update <id> --name "New Name"
 ```
 
 **Flags**
@@ -195,7 +215,6 @@ falcon cloud-groups update --id <id> --name "New Name"
 | `--description` | string |  | New description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--environment` | string |  | New environment |
-| `--id` | string |  | Group ID to update |
 | `--name` | string |  | New name |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

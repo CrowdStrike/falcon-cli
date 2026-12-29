@@ -45,10 +45,13 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	opts := &getOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:         "get <uuid|email>...",
+		Use:         "get <uuid|email>... | -",
 		Short:       "Get users by UUID or email",
 		Annotations: cmdutil.Annotations(falcon.ScopeUserManagementRead),
-		Long:        templates.LongDesc(`Get one or more users by UUID or login email address.`),
+		Long: templates.LongDesc(`
+			Get one or more users by UUID or login email address. Give them as
+			arguments, or give "-" to read them from stdin, one per line. If any
+			of them matches no user, the command prints nothing and fails.`),
 		Example: templates.Examples(`
 			# Get a user by email
 			falcon users get jdoe@example.com
@@ -58,13 +61,17 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 		`),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.Users = args
+			users, err := cmdutil.ReadIDs(args, f.IOStreams.In, "user UUIDs or emails")
+			if err != nil {
+				return err
+			}
+			opts.Users = users
 			return runGet(cmd.Context(), opts)
 		},
 	}
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, userTableDef.Headers)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, userTableDef)
 	return cmd
 }
 

@@ -21,13 +21,18 @@
 package policies_test
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
+	"github.com/crowdstrike/gofalcon/falcon/client"
 )
 
 const (
@@ -187,17 +192,32 @@ func TestUpdateRule_UnsetFieldsOmitted(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{}})
 	}))
 
-	if _, err := policies.UpdateRule(t.Context(), c, policies.UpdateRuleParams{ID: "id1"}); err != nil {
+	name := "n"
+	if _, err := policies.UpdateRule(t.Context(), c, policies.UpdateRuleParams{ID: "id1", Name: &name}); err != nil {
 		t.Fatalf("UpdateRule() error = %v", err)
 	}
-	for _, k := range []string{"name", "description"} {
-		if _, ok := body[k]; ok {
-			t.Errorf("body = %v, want no %s", body, k)
-		}
+	// The gofalcon model always sends severity 0 (critical) and null lists.
+	// An update of the name alone must not change them.
+	want := map[string]any{"uuid": "id1", "name": "n"}
+	if len(body) != len(want) || body["uuid"] != "id1" || body["name"] != "n" {
+		t.Errorf("body = %v, want %v", body, want)
 	}
-	// The API model has no omitempty on severity, so it is always sent.
-	if body["severity"] != float64(0) {
-		t.Errorf("body[severity] = %v, want 0", body["severity"])
+}
+
+func TestUpdateRule_SeverityCritical(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = decodeBody(t, r)
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{}})
+	}))
+
+	critical := int64(0)
+	if _, err := policies.UpdateRule(t.Context(), c, policies.UpdateRuleParams{ID: "id1", Severity: &critical}); err != nil {
+		t.Fatalf("UpdateRule() error = %v", err)
+	}
+	if v, ok := body["severity"]; !ok || v != float64(0) {
+		t.Errorf("body = %v, want severity 0", body)
 	}
 }
 
@@ -329,4 +349,54 @@ func TestDeleteOverrides(t *testing.T) {
 func TestDeleteOverrides_APIError(t *testing.T) {
 	t.Parallel()
 	assertForbidden(t, policies.DeleteOverrides(t.Context(), falcontest.NewClient(t, forbidden(t)), []string{"o1"}))
+}
+
+// TestGet_Batches checks that GetRules and GetOverrides send 250 IDs in
+// requests of at most falcon.MaxIDsPerRequest.
+func TestGet_Batches(t *testing.T) {
+	t.Parallel()
+	gets := map[string]func(context.Context, *client.CrowdStrikeAPISpecification, []string) (int, error){
+		"GetRules": func(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) (int, error) {
+			got, err := policies.GetRules(ctx, c, ids)
+			return len(got), err
+		},
+		"GetOverrides": func(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) (int, error) {
+			got, err := policies.GetOverrides(ctx, c, ids)
+			return len(got), err
+		},
+	}
+	for name, get := range gets {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			var sizes []int
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ids := r.URL.Query()["ids"]
+				mu.Lock()
+				sizes = append(sizes, len(ids))
+				mu.Unlock()
+				res := []map[string]any{}
+				for _, id := range ids {
+					res = append(res, map[string]any{"uuid": id})
+				}
+				falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": res})
+			}))
+			ids := make([]string, 250)
+			for i := range ids {
+				ids[i] = fmt.Sprintf("id%d", i)
+			}
+
+			n, err := get(t.Context(), c, ids)
+			if err != nil {
+				t.Fatalf("%s() error = %v", name, err)
+			}
+			if n != len(ids) {
+				t.Errorf("%s() returned %d items, want %d", name, n, len(ids))
+			}
+			slices.Sort(sizes)
+			if !slices.Equal(sizes, []int{50, 100, 100}) {
+				t.Errorf("request sizes = %v, want 50, 100, 100", sizes)
+			}
+		})
+	}
 }

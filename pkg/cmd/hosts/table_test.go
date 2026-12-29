@@ -50,12 +50,12 @@ func TestHostRow(t *testing.T) {
 				Tags:         []string{"FalconGroupingTags/prod", "FalconGroupingTags/web"},
 				Groups:       []string{"a1b2c3"},
 			},
-			want: []string{id, "web-01", "Linux", "Ubuntu 22.04", "normal", "2026-11-30", "7.18.17106.0", "10.0.4.21", "2", "1"},
+			want: []string{"web-01", "Linux", "Ubuntu 22.04", "normal", "2026-11-30", "7.18.17106.0", "10.0.4.21", "2", "1", id},
 		},
 		{
 			name: "sparse device with nil ID and unparseable timestamp",
 			in:   &models.DeviceapiDeviceSwagger{Hostname: "lonely", LastSeen: "yesterday"},
-			want: []string{"", "lonely", "", "", "", "yesterday", "", "", "0", "0"},
+			want: []string{"lonely", "", "", "", "yesterday", "", "", "0", "0", ""},
 		},
 		{
 			name: "nil device",

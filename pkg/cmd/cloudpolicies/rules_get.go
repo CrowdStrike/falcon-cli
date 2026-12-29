@@ -25,45 +25,33 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
-	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
 // NewCmdRulesGet represents the cloud-policies rules get command.
 func NewCmdRulesGet(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var out string
-
-	cmd := &cobra.Command{
-		Use:         "get",
+	return cmdutil.NewGetCmd(f, cmdutil.GetCmd[*models.ApimodelsRule]{
+		Arg:         "uuid",
+		Noun:        "policy rule",
+		IDs:         "policy rule UUIDs",
 		Short:       "Get policy rules by ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
-		Long:        templates.LongDesc(`Get one or more Falcon Cloud Security policy rules by their UUIDs.`),
+		Long:        `Get one or more Falcon Cloud Security policy rules by their UUIDs.`,
 		Example: templates.Examples(`
-            # Get a specific rule
-            falcon cloud-policies rules get --ids <uuid>
+			# Get a rule
+			falcon cloud-policies rules get <uuid>
 
-            # Get multiple rules
-            falcon cloud-policies rules get --ids <uuid1>,<uuid2>
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
+			# Get several rules
+			falcon cloud-policies rules get <uuid> <uuid>
 
-			rules, err := policies.GetRules(cmd.Context(), client, ids)
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(out), ruleTableDef)
-			return printer.Print(f.IOStreams.Out, rules)
-		},
-	}
-
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	cmdutil.AddOutputFlag(cmd, &out)
-	return cmd
+			# Get every critical AWS rule, as JSON
+			falcon cloud-policies rules list --all --filter "rule_provider:'AWS'+rule_severity:'Critical'" --columns uuid --no-headers |
+			  falcon cloud-policies rules get - --output json
+		`),
+		Table: ruleTableDef,
+		Get:   policies.GetRules,
+		ID:    func(r *models.ApimodelsRule) string { return deref(r.UUID) },
+	})
 }

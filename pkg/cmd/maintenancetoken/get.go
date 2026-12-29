@@ -44,12 +44,12 @@ const (
 	maxQueryLimit = int64(5000)
 )
 
-// ErrNoTarget is returned when none of --device-id, --bulk, or --filter is given.
-var ErrNoTarget = errors.New("specify one of --device-id, --bulk, or --filter")
+// ErrNoTarget is returned when none of device IDs, --bulk, or --filter is given.
+var ErrNoTarget = errors.New("specify device IDs, \"-\" to read them from stdin, --bulk, or --filter")
 
-// ErrConflictingTargets is returned when more than one of --device-id, --bulk,
+// ErrConflictingTargets is returned when more than one of device IDs, --bulk,
 // and --filter is given.
-var ErrConflictingTargets = errors.New("--device-id, --bulk, and --filter are mutually exclusive")
+var ErrConflictingTargets = errors.New("device IDs, --bulk and --filter can't be used together")
 
 // ErrNoAuditMessage is returned when --audit-message is missing or blank.
 var ErrNoAuditMessage = errors.New("--audit-message is required: it is recorded in the Falcon audit log with each reveal")
@@ -71,7 +71,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 	opts := &getOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "get",
+		Use:   "get [<device-id>... | -]",
 		Short: "Reveal maintenance tokens for hosts or the bulk token",
 		Annotations: cmdutil.Annotations(
 			falcon.ScopeSensorUpdatePoliciesWrite,
@@ -82,7 +82,8 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 
             Choose exactly one target:
 
-            * --device-id reveals the token for one or more hosts (AIDs).
+            * Device IDs (AIDs), as arguments or "-" to read them from stdin one
+              per line, reveal the token for each of those hosts.
             * --bulk reveals the CID-wide bulk maintenance token, which works on
               every host in the CID. Store it with care.
             * --filter resolves hosts with a Hosts FQL filter, then reveals a
@@ -93,7 +94,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
             with each reveal, so say why you need the token (for example a
             ticket number).
 
-            With table output and a single target (one --device-id, or --bulk),
+            With table output and a single target (one device ID, or --bulk),
             the command prints only the token so you can capture it in a script.
             Otherwise it prints a DEVICE_ID / TOKEN table (or CSV with
             --output csv), or the full records with --output json, jsonl, or toon.
@@ -102,10 +103,10 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
             traffic, which includes the token.`),
 		Example: templates.Examples(`
             # Reveal one host's token and capture it in a variable
-            TOKEN=$(falcon maintenance-token get --device-id <aid> --audit-message "INC-1234 reinstall")
+            TOKEN=$(falcon maintenance-token get <aid> --audit-message "INC-1234 reinstall")
 
             # Reveal tokens for several hosts
-            falcon maintenance-token get --device-id <aid1>,<aid2> --audit-message "CHG-42 upgrade"
+            falcon maintenance-token get <aid1> <aid2> --audit-message "CHG-42 upgrade"
 
             # Reveal the bulk maintenance token
             falcon maintenance-token get --bulk --audit-message "CHG-42 fleet upgrade"
@@ -114,28 +115,34 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
             falcon maintenance-token get --filter "platform_name:'Windows'+groups:'<group-id>'" \
               --audit-message "CHG-42 upgrade" --output json
         `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				ids, err := cmdutil.ReadIDs(args, f.IOStreams.In, "device IDs")
+				if err != nil {
+					return err
+				}
+				opts.DeviceIDs = ids
+			}
 			return runGet(cmd.Context(), opts)
 		},
 	}
 
-	cmd.Flags().StringSliceVar(&opts.DeviceIDs, "device-id", nil, "One or more host IDs (AIDs) (repeat flag or comma-separated)")
 	cmd.Flags().BoolVar(&opts.Bulk, "bulk", false, "Reveal the CID-wide bulk maintenance token")
 	cmdutil.AddFilterFlag(cmd, &opts.Filter)
 	cmd.Flags().Lookup("filter").Usage = "Hosts FQL filter that selects the hosts (e.g. \"hostname:'web-01'\")"
 	cmd.Flags().Int64Var(&opts.MaxDevices, "max-devices", defaultMaxDevices, fmt.Sprintf("With --filter, the most hosts to reveal tokens for (1-%d)", maxQueryLimit))
-	cmd.Flags().StringVar(&opts.AuditMessage, "audit-message", "", "Reason for the reveal, recorded in the Falcon audit log (required)")
+	cmd.Flags().StringVar(&opts.AuditMessage, "audit-message", "", "Reason for the reveal, recorded in the Falcon audit log")
+	_ = cmd.MarkFlagRequired("audit-message")
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
-	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, tokenHeaders)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, tokenTableDef)
 
 	return cmd
 }
 
-// validate checks the flag combination and normalizes DeviceIDs (trimmed,
-// blanks dropped, duplicates removed, order kept).
+// validate checks the flag combination. cmdutil.ReadIDs has already
+// trimmed DeviceIDs and dropped blanks and duplicates.
 func (o *getOptions) validate() error {
-	o.DeviceIDs = dedupe(o.DeviceIDs)
-
 	targets := 0
 	if len(o.DeviceIDs) > 0 {
 		targets++
@@ -161,20 +168,6 @@ func (o *getOptions) validate() error {
 		return fmt.Errorf("--max-devices must be between 1 and %d, got %d", maxQueryLimit, o.MaxDevices)
 	}
 	return nil
-}
-
-func dedupe(ids []string) []string {
-	seen := make(map[string]bool, len(ids))
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		out = append(out, id)
-	}
-	return out
 }
 
 func runGet(ctx context.Context, opts *getOptions) error {
@@ -215,17 +208,7 @@ func runGet(ctx context.Context, opts *getOptions) error {
 		return err
 	}
 
-	def := &output.TableDefinition{
-		Headers: tokenHeaders,
-		RowFunc: func(item any) []string {
-			t, ok := item.(*models.UninstallTokenUninstallTokenV1)
-			if !ok || t == nil {
-				return []string{"", ""}
-			}
-			return []string{falcon.Deref(t.DeviceID), falcon.Deref(t.UninstallToken)}
-		},
-	}
-	return output.NewPrinter(format, def, opts.Table.ToOutputTableOptions()).Print(out, tokens)
+	return output.NewPrinter(format, tokenTableDef, opts.Table.ToOutputTableOptions()).Print(out, tokens)
 }
 
 // resolveDeviceIDs returns the host IDs matching filter. It fails rather than
@@ -241,5 +224,17 @@ func resolveDeviceIDs(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	return ids, nil
 }
 
-// tokenHeaders are the columns of the token table.
-var tokenHeaders = []string{"DEVICE_ID", "TOKEN"}
+// tokenTableDef is the table of revealed tokens.
+var tokenTableDef = &output.TableDefinition{
+	Headers: []string{"TOKEN", "DEVICE_ID"},
+	ID:      "DEVICE_ID",
+	// A cut token is useless.
+	NoTruncate: []string{"TOKEN"},
+	RowFunc: func(item any) []string {
+		t, ok := item.(*models.UninstallTokenUninstallTokenV1)
+		if !ok || t == nil {
+			return []string{"", ""}
+		}
+		return []string{falcon.Deref(t.UninstallToken), falcon.Deref(t.DeviceID)}
+	},
+}

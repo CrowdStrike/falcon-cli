@@ -22,6 +22,7 @@ package users
 
 import (
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -38,6 +39,12 @@ func TestGet(t *testing.T) {
 	}
 	if !strings.Contains(out, bobUUID) || strings.Contains(out, "alice@example.com") {
 		t.Errorf("stdout should show only bob:\n%s", out)
+	}
+
+	env.Factory.IOStreams.In = io.NopCloser(strings.NewReader("bob@example.com\n\n"))
+	out, _, err = env.Run(NewUsersCmd(env.Factory), "get", "-", "--columns", "uuid", "--no-headers")
+	if err != nil || out != bobUUID+"\n" {
+		t.Errorf("get - = %q, %v; want bob's UUID", out, err)
 	}
 
 	_, _, err = env.Run(NewUsersCmd(env.Factory), "get", nobody)

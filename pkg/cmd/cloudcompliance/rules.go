@@ -62,7 +62,8 @@ var (
 )
 
 var rulesTable = &output.TableDefinition{
-	Headers: []string{"RULE_ID", "TITLE", "PROVIDER", "PASS", "FAIL", "SCORE"},
+	Headers: []string{"TITLE", "PROVIDER", "PASS", "FAIL", "SCORE", "ID"},
+	ID:      "ID",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ComplianceRulePostureSummary)
 		if !ok {
@@ -74,7 +75,7 @@ var rulesTable = &output.TableDefinition{
 			fail = i32(r.Posture.Failing)
 			score = i32p(r.Posture.Score)
 		}
-		return []string{str(r.ID), str(r.Name), str(r.Provider), pass, fail, score}
+		return []string{str(r.Name), str(r.Provider), pass, fail, score, str(r.ID)}
 	},
 }
 
@@ -97,7 +98,7 @@ func NewCmdRules(f *factory.Factory) *cobra.Command {
 		},
 	}
 
-	addPosturesFlags(cmd, opts, rulesList.table.Headers)
+	addPosturesFlags(cmd, opts, rulesList.table)
 	return cmd
 }
 

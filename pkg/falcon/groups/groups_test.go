@@ -207,7 +207,7 @@ func TestUpdate_UnsetFieldsOmitted(t *testing.T) {
 	if _, err := groups.Update(t.Context(), c, groups.UpdateParams{ID: "g1"}); err != nil {
 		t.Fatalf("Update() error = %v", err)
 	}
-	for _, key := range []string{"name", "description", "environment", "business_unit"} {
+	for _, key := range []string{"name", "description", "environment", "business_unit", "owners"} {
 		if _, ok := body[key]; ok {
 			t.Errorf("body = %v, want no %s", body, key)
 		}

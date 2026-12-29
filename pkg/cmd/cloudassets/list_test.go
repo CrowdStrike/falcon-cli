@@ -42,9 +42,9 @@ func TestList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list error = %v", err)
 	}
-	want := "ID,NAME,TYPE,PROVIDER,REGION,ACCOUNT\n" +
-		"a2,my-vault,keyvault,azure,eastus,sub-1\n" +
-		"a1,my-ec2,ec2:instance,aws,us-east-1,1234\n"
+	want := "NAME,TYPE,PROVIDER,REGION,ACCOUNT,ID\n" +
+		"my-vault,keyvault,azure,eastus,sub-1,a2\n" +
+		"my-ec2,ec2:instance,aws,us-east-1,1234,a1\n"
 	if out != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
 	}

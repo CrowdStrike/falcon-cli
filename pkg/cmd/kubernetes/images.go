@@ -34,7 +34,8 @@ import (
 )
 
 var imageTableDef = &output.TableDefinition{
-	Headers: []string{"DIGEST", "REGISTRY", "REPOSITORY", "TAG", "CREATED"},
+	Headers: []string{"REGISTRY", "REPOSITORY", "TAG", "CREATED", "DIGEST"},
+	ID:      "DIGEST",
 	RowFunc: func(item any) []string {
 		r, ok := item.(*models.ModelsAPICustomerAndImage)
 		if !ok {
@@ -44,7 +45,7 @@ var imageTableDef = &output.TableDefinition{
 		if r.CreatedAt != nil {
 			created = *r.CreatedAt
 		}
-		return []string{strp(r.Digest), strp(r.Registry), strp(r.Repository), strp(r.Tag), created}
+		return []string{strp(r.Registry), strp(r.Repository), strp(r.Tag), created, strp(r.Digest)}
 	},
 }
 
@@ -71,6 +72,6 @@ func NewCmdImages(f *factory.Factory) *cobra.Command {
 			return runList(cmd, f, opts, imageTableDef, "images", kubernetes.MaxImagePage, kubernetes.ListImages)
 		},
 	}
-	addListFlags(cmd, opts, imageTableDef.Headers, true)
+	addListFlags(cmd, opts, imageTableDef, true)
 	return cmd
 }

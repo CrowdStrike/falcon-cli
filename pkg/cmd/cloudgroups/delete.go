@@ -21,8 +21,6 @@
 package cloudgroups
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -32,39 +30,20 @@ import (
 )
 
 func NewCmdDelete(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "id",
+		Noun:        "cloud group",
 		Short:       "Delete cloud groups",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsWrite),
-		Long:        templates.LongDesc(`Delete one or more Falcon Cloud Security asset groups by ID.`),
+		Long:        `Delete one or more Falcon Cloud Security asset groups by ID.`,
 		Example: templates.Examples(`
-            # Delete a cloud group
-            falcon cloud-groups delete --ids <id>
-        `),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "cloud group", "cloud groups"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
-			if err != nil || !proceed {
-				return err
-			}
+			# Delete a cloud group
+			falcon cloud-groups delete <id>
 
-			falconClient, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := groups.Delete(cmd.Context(), falconClient, ids); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d cloud group(s)\n", len(ids))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-groups delete <id> <id> --dry-run
+			falcon cloud-groups delete <id> <id> --yes
+		`),
+		Delete: groups.Delete,
+	})
 }

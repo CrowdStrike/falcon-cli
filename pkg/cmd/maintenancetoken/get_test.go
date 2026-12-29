@@ -23,6 +23,7 @@ package maintenancetoken
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -42,10 +43,8 @@ func TestGetOptionsValidate(t *testing.T) {
 		opts    getOptions
 		wantErr error
 		wantSub string
-		wantIDs []string
 	}{
 		{name: "no target", opts: getOptions{AuditMessage: msg}, wantErr: ErrNoTarget},
-		{name: "only blank device ids", opts: getOptions{DeviceIDs: []string{" ", ""}, AuditMessage: msg}, wantErr: ErrNoTarget},
 		{name: "device ids and bulk", opts: getOptions{DeviceIDs: []string{"a"}, Bulk: true, AuditMessage: msg}, wantErr: ErrConflictingTargets},
 		{name: "device ids and filter", opts: getOptions{DeviceIDs: []string{"a"}, Filter: "hostname:'x'", AuditMessage: msg}, wantErr: ErrConflictingTargets},
 		{name: "bulk and filter", opts: getOptions{Bulk: true, Filter: "hostname:'x'", AuditMessage: msg}, wantErr: ErrConflictingTargets},
@@ -56,11 +55,6 @@ func TestGetOptionsValidate(t *testing.T) {
 		{name: "bulk ok", opts: getOptions{Bulk: true, AuditMessage: msg}},
 		{name: "filter ok", opts: getOptions{Filter: "hostname:'x'", MaxDevices: defaultMaxDevices, AuditMessage: msg}},
 		{name: "max-devices ignored without filter", opts: getOptions{Bulk: true, MaxDevices: 0, AuditMessage: msg}},
-		{
-			name:    "device ids trimmed and deduped in order",
-			opts:    getOptions{DeviceIDs: []string{" b ", "a", "b", "", "a"}, AuditMessage: msg},
-			wantIDs: []string{"b", "a"},
-		},
 	}
 
 	for _, tt := range tests {
@@ -83,9 +77,44 @@ func TestGetOptionsValidate(t *testing.T) {
 					t.Fatalf("unexpected error: %v", err)
 				}
 			}
+		})
+	}
+}
 
-			if tt.wantIDs != nil && !slices.Equal(o.DeviceIDs, tt.wantIDs) {
-				t.Errorf("DeviceIDs = %v, want %v", o.DeviceIDs, tt.wantIDs)
+// TestGet_TargetArgs checks how the device ID arguments are read: from
+// stdin with "-", trimmed and without duplicates, and never mixed with
+// another target. Every case fails or succeeds before any reveal it
+// doesn't need.
+func TestGet_TargetArgs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		args        []string
+		stdin       string
+		wantErr     string
+		wantReveals int
+	}{
+		{name: "stdin, with blanks and a duplicate", args: []string{"-"}, stdin: aid1 + "\n\n " + aid1 + " \n" + aid2 + "\n", wantReveals: 2},
+		{name: "dash with an ID", args: []string{aid1, "-"}, wantErr: `"-" reads device IDs from stdin`},
+		{name: "only blank IDs", args: []string{" "}, wantErr: "no device IDs given"},
+		{name: "IDs and --bulk", args: []string{aid1, "--bulk"}, wantErr: ErrConflictingTargets.Error()},
+		{name: "old --device-id flag", args: []string{"--device-id", aid1}, wantErr: "unknown flag: --device-id"},
+		{name: "no audit message", args: []string{aid1, "--audit-message", ""}, wantErr: ErrNoAuditMessage.Error()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			env, rec := newTokenEnv(t, nil, 0)
+			env.Factory.IOStreams.In = io.NopCloser(strings.NewReader(tt.stdin))
+
+			args := append([]string{"get", "--audit-message", "CHG-1"}, tt.args...)
+			_, _, err := env.Run(NewMaintenanceTokenCmd(env.Factory), args...)
+			if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			}
+			if n := len(rec.Requests(revealPath)); n != tt.wantReveals {
+				t.Errorf("reveal requests = %d, want %d", n, tt.wantReveals)
 			}
 		})
 	}
@@ -180,7 +209,7 @@ func TestGet(t *testing.T) {
 	}{
 		{
 			name:    "single device prints only the token",
-			args:    []string{"--device-id", aid1},
+			args:    []string{aid1},
 			wantOut: tokenFor(aid1) + "\n",
 			wantIDs: []string{aid1},
 		},
@@ -192,25 +221,25 @@ func TestGet(t *testing.T) {
 		},
 		{
 			name:    "several devices print a table and dedupe ids",
-			args:    []string{"--device-id", aid1 + "," + aid2, "--device-id", aid1, "--no-truncate"},
-			wantRe:  []string{`DEVICE_ID\s+TOKEN`, aid1 + `\s+` + tokenFor(aid1), aid2 + `\s+` + tokenFor(aid2)},
+			args:    []string{aid1, aid2, aid1, "--no-truncate"},
+			wantRe:  []string{`TOKEN\s+DEVICE_ID`, tokenFor(aid1) + `\s+` + aid1, tokenFor(aid2) + `\s+` + aid2},
 			wantIDs: []string{aid1, aid2},
 		},
 		{
 			name:    "filter resolves hosts and reveals each",
 			args:    []string{"--filter", "platform_name:'Windows'", "--no-truncate"},
-			wantRe:  []string{`DEVICE_ID\s+TOKEN`, aid1 + `\s+` + tokenFor(aid1), aid2 + `\s+` + tokenFor(aid2)},
+			wantRe:  []string{`TOKEN\s+DEVICE_ID`, tokenFor(aid1) + `\s+` + aid1, tokenFor(aid2) + `\s+` + aid2},
 			wantIDs: []string{aid1, aid2},
 		},
 		{
 			name:     "json is a list of records even for one device",
-			args:     []string{"--device-id", aid1, "--output", "json"},
+			args:     []string{aid1, "--output", "json"},
 			wantJSON: 1,
 			wantIDs:  []string{aid1},
 		},
 		{
 			name:    "jsonl prints one line per device",
-			args:    []string{"--device-id", aid1, "--device-id", aid2, "--output", "jsonl"},
+			args:    []string{aid1, aid2, "--output", "jsonl"},
 			wantRe:  []string{`(?m)\A\{[^\n]*` + tokenFor(aid1) + `[^\n]*\}\n\{[^\n]*` + tokenFor(aid2) + `[^\n]*\}\n\z`},
 			wantIDs: []string{aid1, aid2},
 		},
@@ -265,8 +294,8 @@ func TestGet_FilterSentToHostQuery(t *testing.T) {
 	}
 	// A filter can match any number of hosts, so even one match keeps the
 	// DEVICE_ID column; otherwise a script can't tell whose token it got.
-	if !regexp.MustCompile(`DEVICE_ID\s+TOKEN\n` + aid1 + `\s+` + tokenFor(aid1)).MatchString(out) {
-		t.Errorf("stdout should be a DEVICE_ID/TOKEN table:\n%s", out)
+	if !regexp.MustCompile(`TOKEN\s+DEVICE_ID\n` + tokenFor(aid1) + `\s+` + aid1).MatchString(out) {
+		t.Errorf("stdout should be a TOKEN/DEVICE_ID table:\n%s", out)
 	}
 }
 
@@ -285,7 +314,7 @@ func TestGet_PrintsNothingOnFailure(t *testing.T) {
 	}{
 		{
 			name:        "a later device fails",
-			args:        []string{"--device-id", aid1 + ",unknown-aid"},
+			args:        []string{aid1, "unknown-aid"},
 			wantErr:     "unknown-aid",
 			wantReveals: 2,
 		},

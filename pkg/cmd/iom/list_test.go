@@ -44,8 +44,8 @@ func TestList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list error = %v", err)
 	}
-	want := "ID,RULE_ID,SEVERITY,RESOURCE_ID,STATUS,CREATED\n" +
-		"iom-001,rule-abc,high,arn:aws:s3:::my-bucket,open,2025-06-01\n"
+	want := "RULE_ID,SEVERITY,RESOURCE_ID,STATUS,CREATED,ID\n" +
+		"rule-abc,high,arn:aws:s3:::my-bucket,open,2025-06-01,iom-001\n"
 	if out != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", out, want)
 	}

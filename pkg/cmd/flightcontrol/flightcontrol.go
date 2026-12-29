@@ -70,19 +70,20 @@ func NewFlightControlCmd(f *factory.Factory) *cobra.Command {
 }
 
 var tableDef = &output.TableDefinition{
-	Headers: []string{"CID", "NAME", "STATUS", "CHECKSUM", "PARENT_CID", "DOMAINS"},
+	Headers: []string{"NAME", "STATUS", "CHECKSUM", "PARENT_CID", "DOMAINS", "CHILD_CID"},
+	ID:      "CHILD_CID",
 	RowFunc: func(item any) []string {
 		c, ok := item.(*models.DomainChildLink)
 		if !ok || c == nil {
 			return []string{"", "", "", "", "", ""}
 		}
 		return []string{
-			falcon.Deref(c.ChildCid),
 			c.Name,
 			c.Status,
 			falcon.Deref(c.Checksum),
 			falcon.Deref(c.ChildOf),
 			strings.Join(c.Domains, ","),
+			falcon.Deref(c.ChildCid),
 		}
 	},
 }

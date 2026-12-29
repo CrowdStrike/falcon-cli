@@ -59,7 +59,7 @@ falcon flight-control get <cid> <cid> --output json
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--columns` | string |  | Columns to show, comma separated: cid, name, status, checksum, parent_cid, domains |
+| `--columns` | string |  | Columns to show, comma separated: name, status, checksum, parent_cid, domains, child_cid |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
@@ -94,7 +94,7 @@ falcon flight-control list --all --grep acme
 falcon flight-control list --all --sort-by name
 
 # Only the CIDs, for scripts
-falcon flight-control list --all --columns cid --no-headers
+falcon flight-control list --all --columns child_cid --no-headers
 ```
 
 **Flags**
@@ -102,7 +102,7 @@ falcon flight-control list --all --columns cid --no-headers
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--all` | bool |  | Return every result (narrow with a filter first: this can be many pages) |
-| `--columns` | string |  | Columns to show, comma separated: cid, name, status, checksum, parent_cid, domains |
+| `--columns` | string |  | Columns to show, comma separated: name, status, checksum, parent_cid, domains, child_cid |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |

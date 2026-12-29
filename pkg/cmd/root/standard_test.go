@@ -98,7 +98,7 @@ var rules = map[string]func(c *cobra.Command) string{
 	// arguments are a user and role IDs, is not one.
 	"stdin": func(c *cobra.Command) string {
 		args := strings.Fields(c.Use)[1:]
-		if len(args) > 0 && strings.HasSuffix(strings.Trim(args[0], "[]"), "...") && !strings.HasSuffix(c.Use, " | -") {
+		if len(args) > 0 && strings.HasSuffix(strings.Trim(args[0], "[]"), "...") && !strings.HasSuffix(strings.TrimSuffix(c.Use, "]"), " | -") {
 			return fmt.Sprintf("Use %q takes repeated IDs but doesn't end with \" | -\"; read them with cmdutil.ReadIDs", c.Use)
 		}
 		return ""
@@ -124,8 +124,15 @@ var rules = map[string]func(c *cobra.Command) string{
 			return ""
 		}
 		names := strings.Split(cols, ",")
-		if last := names[len(names)-1]; !cmdutil.IsIDColumn(last) {
-			return fmt.Sprintf("the last column is %s; put the record's ID last", last)
+		last := names[len(names)-1]
+		id := c.Annotations[cmdutil.AnnotationIDColumn]
+		switch {
+		case id == "":
+			return "the table has no ID; set TableDefinition.ID to the header of the record's ID column"
+		case id != last:
+			return fmt.Sprintf("the ID column %s is not last (the last is %s); put the record's ID last", id, last)
+		case !cmdutil.IsIDColumn(id):
+			return fmt.Sprintf("the ID column %s is not named as an ID; use the API field name, such as DEVICE_ID", id)
 		}
 		return ""
 	},
@@ -201,79 +208,24 @@ func missingFlags(c *cobra.Command, want []string) string {
 // here, and the test fails while a command is listed for a rule it follows.
 // Don't add to it: a new command follows every rule.
 var standardExceptions = map[string][]string{
-	"falcon alerts aggregate":                 {"required-text", "use"},
-	"falcon alerts get":                       {"get-flags"},
-	"falcon cloud-assets list":                {"id-last"},
-	"falcon cloud-compliance controls create": {"args", "long", "required-text"},
-	"falcon cloud-compliance controls delete": {"args", "example", "id-flag", "long"},
-	"falcon cloud-compliance controls get":    {"args", "example", "get-flags", "id-flag", "long"},
-	"falcon cloud-compliance controls list":   {"id-last", "list-flags"},
-	"falcon cloud-compliance frameworks":      {"id-flag", "id-last", "verb"},
-	"falcon cloud-compliance rules":           {"id-flag", "id-last", "verb"},
-	"falcon cloud-groups create":              {"args"},
-	"falcon cloud-groups delete":              {"args", "id-flag"},
-	"falcon cloud-groups get":                 {"args", "get-flags", "id-flag"},
-	"falcon cloud-groups list":                {"list-flags"},
-	"falcon cloud-groups update":              {"args", "id-flag"},
-	"falcon cloud-groups values":              {"args", "verb"},
-	"falcon cloud-policies overrides create":  {"args", "long", "required-text"},
-	"falcon cloud-policies overrides delete":  {"args", "example", "id-flag", "long"},
-	"falcon cloud-policies overrides get":     {"args", "example", "get-flags", "id-flag", "long"},
-	"falcon cloud-policies rules create":      {"args", "required-text"},
-	"falcon cloud-policies rules delete":      {"args", "id-flag"},
-	"falcon cloud-policies rules get":         {"args", "get-flags", "id-flag"},
-	"falcon cloud-policies rules list":        {"id-last"},
-	"falcon cloud-policies rules update":      {"args", "id-flag", "required-text"},
-	"falcon cloud-registration aws create":    {"args", "required-text"},
-	"falcon cloud-registration aws delete":    {"args", "id-flag"},
-	"falcon cloud-registration aws get":       {"args", "get-flags", "id-flag"},
-	"falcon cloud-registration aws list":      {"id-last", "list-flags"},
-	"falcon cloud-registration aws update":    {"args", "required-text"},
-	"falcon cloud-registration azure create":  {"args", "required-text"},
-	"falcon cloud-registration azure delete":  {"args", "required-text"},
-	"falcon cloud-registration azure list":    {"id-last", "list-flags"},
-	"falcon cloud-registration gcp create":    {"args", "required-text"},
-	"falcon cloud-registration gcp delete":    {"args", "example", "id-flag"},
-	"falcon cloud-registration gcp list":      {"id-last", "list-flags"},
-	"falcon cloud-registration oci create":    {"args", "required-text"},
-	"falcon cloud-registration oci delete":    {"args", "example", "id-flag"},
-	"falcon cloud-registration oci list":      {"id-last", "list-flags"},
-	"falcon container-vulnerabilities list":   {"id-last"},
-	"falcon flight-control get":               {"id-last"},
-	"falcon flight-control list":              {"id-last"},
-	"falcon hosts contain":                    {"args", "id-last", "stdin", "use"},
-	"falcon hosts get":                        {"id-last", "stdin"},
-	"falcon hosts list":                       {"args", "id-last"},
-	"falcon hosts uncontain":                  {"args", "id-last", "stdin", "use"},
-	"falcon iac list":                         {"id-last"},
-	"falcon image-assessment create":          {"args", "long", "required-text"},
-	"falcon image-assessment delete":          {"args", "example", "id-flag", "long", "required-text"},
-	"falcon image-assessment list":            {"args", "list-flags"},
-	"falcon image-assessment update":          {"args", "id-flag", "long", "required-text"},
-	"falcon iom list":                         {"id-last"},
-	"falcon kubernetes clusters":              {"id-last", "verb"},
-	"falcon kubernetes containers":            {"id-last", "verb"},
-	"falcon kubernetes detections":            {"id-last", "verb"},
-	"falcon kubernetes images":                {"id-last", "verb"},
-	"falcon maintenance-token get":            {"args", "id-last", "required-text"},
-	"falcon risks list":                       {"id-last"},
-	"falcon rtr audit list":                   {"id-last"},
-	"falcon rtr put-files get":                {"id-last", "stdin"},
-	"falcon rtr put-files list":               {"id-last"},
-	"falcon rtr run":                          {"id-last"},
-	"falcon rtr scripts get":                  {"id-last", "stdin"},
-	"falcon rtr scripts list":                 {"id-last"},
-	"falcon rtr sessions list":                {"id-last"},
-	"falcon suppression create":               {"args"},
-	"falcon suppression delete":               {"args", "id-flag"},
-	"falcon suppression get":                  {"args", "get-flags", "id-flag"},
-	"falcon suppression list":                 {"id-last"},
-	"falcon suppression update":               {"args", "id-flag", "required-text"},
-	"falcon users delete":                     {"stdin"},
-	"falcon users get":                        {"id-last", "stdin"},
-	"falcon users list":                       {"id-last"},
-	"falcon users roles list":                 {"id-last"},
-	"falcon version":                          {"args"},
+	"falcon alerts aggregate":                {"required-text", "use"},
+	"falcon cloud-compliance frameworks":     {"id-flag", "verb"},
+	"falcon cloud-compliance rules":          {"id-flag", "verb"},
+	"falcon cloud-groups create":             {"args"},
+	"falcon cloud-groups values":             {"args", "verb"},
+	"falcon cloud-policies overrides create": {"args", "long", "required-text"},
+	"falcon cloud-policies rules create":     {"args", "required-text"},
+	"falcon cloud-registration aws create":   {"args", "required-text"},
+	"falcon cloud-registration azure create": {"args", "required-text"},
+	"falcon cloud-registration gcp create":   {"args", "required-text"},
+	"falcon cloud-registration oci create":   {"args", "required-text"},
+	"falcon hosts list":                      {"args"},
+	"falcon kubernetes clusters":             {"verb"},
+	"falcon kubernetes containers":           {"verb"},
+	"falcon kubernetes detections":           {"verb"},
+	"falcon kubernetes images":               {"verb"},
+	"falcon suppression create":              {"args"},
+	"falcon version":                         {"args"},
 }
 
 // TestCommandStandard checks every runnable command against the rules, and

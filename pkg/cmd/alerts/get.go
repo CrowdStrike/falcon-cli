@@ -35,6 +35,8 @@ import (
 func NewCmdGet(f *factory.Factory) *cobra.Command {
 	var out string
 	var hidden bool
+	var tableOpts cmdutil.TableFormattingOptions
+	table := alertTable(columnsFor(nil))
 
 	cmd := &cobra.Command{
 		Use:         "get <composite-id>... | -",
@@ -61,7 +63,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := output.NewPrinter(output.Format(out), alertTable(columnsFor(nil))).Print(f.IOStreams.Out, found); err != nil {
+			if err := output.NewPrinter(output.Format(out), table, tableOpts.ToOutputTableOptions()).Print(f.IOStreams.Out, found); err != nil {
 				return err
 			}
 			missing, unique := missingAlerts(ids, found)
@@ -71,6 +73,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 
 	cmd.Flags().BoolVar(&hidden, "include-hidden", true, "Include alerts hidden from the Falcon console")
 	cmdutil.AddOutputFlag(cmd, &out)
+	cmdutil.AddTableFormattingFlags(cmd, &tableOpts, table)
 	return cmd
 }
 
