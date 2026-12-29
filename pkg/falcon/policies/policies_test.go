@@ -192,17 +192,32 @@ func TestUpdateRule_UnsetFieldsOmitted(t *testing.T) {
 		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{}})
 	}))
 
-	if _, err := policies.UpdateRule(t.Context(), c, policies.UpdateRuleParams{ID: "id1"}); err != nil {
+	name := "n"
+	if _, err := policies.UpdateRule(t.Context(), c, policies.UpdateRuleParams{ID: "id1", Name: &name}); err != nil {
 		t.Fatalf("UpdateRule() error = %v", err)
 	}
-	for _, k := range []string{"name", "description"} {
-		if _, ok := body[k]; ok {
-			t.Errorf("body = %v, want no %s", body, k)
-		}
+	// The gofalcon model always sends severity 0 (critical) and null lists.
+	// An update of the name alone must not change them.
+	want := map[string]any{"uuid": "id1", "name": "n"}
+	if len(body) != len(want) || body["uuid"] != "id1" || body["name"] != "n" {
+		t.Errorf("body = %v, want %v", body, want)
 	}
-	// The API model has no omitempty on severity, so it is always sent.
-	if body["severity"] != float64(0) {
-		t.Errorf("body[severity] = %v, want 0", body["severity"])
+}
+
+func TestUpdateRule_SeverityCritical(t *testing.T) {
+	t.Parallel()
+	var body map[string]any
+	c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body = decodeBody(t, r)
+		falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": []map[string]any{}})
+	}))
+
+	critical := int64(0)
+	if _, err := policies.UpdateRule(t.Context(), c, policies.UpdateRuleParams{ID: "id1", Severity: &critical}); err != nil {
+		t.Fatalf("UpdateRule() error = %v", err)
+	}
+	if v, ok := body["severity"]; !ok || v != float64(0) {
+		t.Errorf("body = %v, want severity 0", body)
 	}
 }
 

@@ -18,7 +18,7 @@ falcon cloud-policies rules list
 falcon cloud-policies rules get <uuid>
 
 # Create a custom rule
-falcon cloud-policies rules create --name "My Rule" --severity 3 --provider AWS
+falcon cloud-policies rules create --name "My Rule" --description "Checks for X" --provider AWS --logic "resource.public == true"
 
 # Delete a rule
 falcon cloud-policies rules delete <uuid>
@@ -332,7 +332,9 @@ falcon cloud-policies rules list --all --filter "rule_provider:'AWS'"
 
 ## falcon cloud-policies rules update
 
-Update an existing Falcon Cloud Security policy rule.
+Update an existing Falcon Cloud Security policy rule. Only the flags you set are changed.
+
+--severity takes the API's number: 0 is critical, 1 high, 2 medium and 3 informational.
 
 ```
 falcon cloud-policies rules update <uuid> [flags]
@@ -348,8 +350,8 @@ falcon cloud-policies rules update <uuid> [flags]
 **Examples**
 
 ```bash
-# Update a rule's severity
-falcon cloud-policies rules update <uuid> --severity 4
+# Make a rule high severity
+falcon cloud-policies rules update <uuid> --severity 1
 
 # Update a rule's name and description
 falcon cloud-policies rules update <uuid> --name "Updated Name" --description "New desc"
@@ -362,7 +364,7 @@ falcon cloud-policies rules update <uuid> --name "Updated Name" --description "N
 | `--description` | string |  | New rule description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--name` | string |  | New rule name |
-| `--severity` | int64 |  | New severity level (1=Informational, 2=Medium, 3=High, 4=Critical) |
+| `--severity` | int64 |  | New severity: 0 (critical), 1 (high), 2 (medium) or 3 (informational) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 <!-- END GENERATED -->

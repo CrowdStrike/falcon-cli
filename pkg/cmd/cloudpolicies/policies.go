@@ -52,7 +52,7 @@ func NewPoliciesCmd(f *factory.Factory) *cobra.Command {
             falcon cloud-policies rules get <uuid>
 
             # Create a custom rule
-            falcon cloud-policies rules create --name "My Rule" --severity 3 --provider AWS
+            falcon cloud-policies rules create --name "My Rule" --description "Checks for X" --provider AWS --logic "resource.public == true"
 
             # Delete a rule
             falcon cloud-policies rules delete <uuid>
