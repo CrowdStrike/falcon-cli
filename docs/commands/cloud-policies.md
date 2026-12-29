@@ -68,8 +68,8 @@ falcon cloud-policies overrides create [flags]
 **Examples**
 
 ```bash
-# Disable a rule for a specific account/region
-falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <crn> --target-region us-east-1 --reason "Not applicable" --comment "Dev account" --details "{}"
+# Suppress a rule's findings for one resource, as an accepted risk
+falcon cloud-policies overrides create --rule-id <rule-uuid> --type suppression --crn <crn> --reason accept-risk --comment "<why>"
 ```
 
 **Flags**
@@ -84,7 +84,7 @@ falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <cr
 | `--reason` | string |  | Reason for override (required) |
 | `--rule-id` | string |  | Rule UUID to override (required) |
 | `--target-region` | string | `*` | Target region ('*' for all) |
-| `--type` | string |  | Override type (disable, severity_change) (required) |
+| `--type` | string |  | Override type: disable, severity, notification or suppression (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-policies overrides delete

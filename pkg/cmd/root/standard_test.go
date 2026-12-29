@@ -247,9 +247,7 @@ func missingFlags(c *cobra.Command, want []string) string {
 // commands to the standard: each change that fixes a command removes it
 // here, and the test fails while a command is listed for a rule it follows.
 // Don't add to it: a new command follows every rule.
-var standardExceptions = map[string][]string{
-	"falcon cloud-policies overrides create": {"choice"},
-}
+var standardExceptions = map[string][]string{}
 
 // TestCommandStandard checks every runnable command against the rules, and
 // that standardExceptions lists exactly the rules each command breaks.

@@ -116,8 +116,8 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 			cloud resource or account (--crn) in a region. It prints the ID of
 			the new override.`),
 		Example: templates.Examples(`
-            # Disable a rule for a specific account/region
-            falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <crn> --target-region us-east-1 --reason "Not applicable" --comment "Dev account" --details "{}"
+            # Suppress a rule's findings for one resource, as an accepted risk
+            falcon cloud-policies overrides create --rule-id <rule-uuid> --type suppression --crn <crn> --reason accept-risk --comment "<why>"
         `),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -154,7 +154,7 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 	cmdutil.AddWriteFlags(cmd, &write)
 	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.ruleID, "rule-id", "", "Rule UUID to override")
-	cmd.Flags().StringVar(&opts.overrideType, "type", "", "Override type (disable, severity_change)")
+	cmdutil.StringChoiceVar(cmd, &opts.overrideType, "type", "", "Override type", policies.OverrideTypes)
 	cmd.Flags().StringVar(&opts.crn, "crn", "", "Cloud resource name / account scope")
 	cmd.Flags().StringVar(&opts.targetRegion, "target-region", "*", "Target region ('*' for all)")
 	cmd.Flags().StringVar(&opts.reason, "reason", "", "Reason for override")

@@ -262,3 +262,42 @@ func TestOverridesDelete_SomeNotFound(t *testing.T) {
 		t.Errorf("stdout = %q, want %q", out, want)
 	}
 }
+
+// TestOverridesCreate_Type checks that --type takes the API's override types
+// in any case, sends them in lower case, and refuses the old values before any
+// request.
+func TestOverridesCreate_Type(t *testing.T) {
+	t.Parallel()
+	create := []string{"overrides", "create", "--rule-id", ruleUUID, "--crn", "crn:1", "--reason", "accept-risk", "--comment", "c", "--yes", "--type"}
+
+	rec := cmdtest.NewRecorder(cmdtest.Routes{
+		http.MethodPost + " " + overridesPath: cmdtest.OK(map[string]any{"resources": []any{overrideUUID}}),
+	}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), append(create, "Suppression")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != overrideUUID+"\n" {
+		t.Errorf("stdout = %q, want the new UUID alone", out)
+	}
+	overrides, _ := rec.Requests(overridesPath)[0].JSON(t)["overrides"].([]any)
+	if len(overrides) != 1 {
+		t.Fatalf("overrides = %v, want one", overrides)
+	}
+	if o, _ := overrides[0].(map[string]any); o["override_type"] != "suppression" {
+		t.Errorf("override = %v, want override_type suppression", o)
+	}
+
+	for _, old := range []string{"disabled", "severity_change"} {
+		rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
+		env := cmdtest.NewEnv(t, rec)
+		_, _, err := env.Run(NewPoliciesCmd(env.Factory), append(create, old)...)
+		if err == nil || !strings.Contains(err.Error(), "invalid --type") {
+			t.Errorf("--type %s: error = %v, want invalid --type", old, err)
+		}
+		if n := len(rec.Requests("")); n != 0 {
+			t.Errorf("--type %s sent %d requests, want none", old, n)
+		}
+	}
+}
