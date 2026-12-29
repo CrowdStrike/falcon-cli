@@ -35,7 +35,9 @@ All commands also take the [global flags](README.md#global-flags).
 
 ## falcon suppression create
 
-Create a new CSPM suppression rule.
+Create a CSPM suppression rule, which hides the findings of the rules it selects on the assets it selects. It prints the ID of the new rule.
+
+The --rule-* flags select the rules, and the scope flags (--account-id, --cloud-provider, --region, --resource-type, --resource-id, --resource-name, --service-category, --tag, --cloud-group-id) select the assets. Each flag is repeatable and takes a comma list. A value matches when it is one of the values of its flag, and the flags all apply. With no --rule-* flag, the rule applies to all rules; with no scope flag, to all assets. It needs at least one of the two.
 
 ```
 falcon suppression create [flags]
@@ -51,23 +53,43 @@ falcon suppression create [flags]
 **Examples**
 
 ```bash
-# Create a suppression rule
-falcon suppression create --name "My Rule" --description "Suppress false positives"
+# Suppress the findings of one policy rule in one AWS account
+falcon suppression create --name "<name>" --rule-name "<policy rule name>" --cloud-provider aws --account-id <account-id>
+
+# Accept the risk of every medium finding in a region, until a date
+falcon suppression create --name "<name>" --reason accept-risk --rule-severity medium --region us-west-2 --expiration-date 2027-06-30
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--account-id` | stringSlice |  | Cloud account IDs to suppress findings on |
+| `--cloud-group-id` | stringSlice |  | Cloud group IDs to suppress findings on |
+| `--cloud-provider` | stringSlice |  | Cloud providers to suppress findings on: aws, azure, gcp or oci |
+| `--comment` | string |  | Suppression comment |
 | `--description` | string |  | Description of the suppression rule |
 | `--domain` | string | `CSPM` | Rule domain |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--expiration-date` | string |  | Date the suppression ends, YYYY-MM-DD (the end of the day, UTC) or RFC 3339 |
 | `--name` | string |  | Name of the suppression rule (required) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--reason` | string | `false-positive` | Suppression reason: false-positive, accept-risk or compensating-control |
-| `--rule-selection-type` | string | `rule_selection_filter` | Rule selection type: all_rules or rule_selection_filter |
-| `--scope-type` | string | `all_assets` | Scope type: all_assets or asset_filter |
+| `--region` | stringSlice |  | Regions to suppress findings in, such as us-east-1 |
+| `--resource-id` | stringSlice |  | Resource IDs to suppress findings on |
+| `--resource-name` | stringSlice |  | Resource names to suppress findings on |
+| `--resource-type` | stringSlice |  | Resource types to suppress findings on, such as AWS::EC2::Instance |
+| `--rule-id` | stringSlice |  | Policy rule UUIDs to suppress |
+| `--rule-name` | stringSlice |  | Policy rule names to suppress |
+| `--rule-origin` | stringSlice |  | Policy rule origins to suppress: default or custom |
+| `--rule-provider` | stringSlice |  | Policy rule providers to suppress: aws, azure, gcp, oci, aspm, kubernetes or general |
+| `--rule-resource-type` | stringSlice |  | Policy rule resource type names to suppress |
+| `--rule-risk-factor` | stringSlice |  | Policy rule risk factors to suppress |
+| `--rule-service` | stringSlice |  | Policy rule services to suppress, such as EC2 |
+| `--rule-severity` | stringSlice |  | Policy rule severities to suppress: critical, high, medium or informational |
+| `--service-category` | stringSlice |  | Service categories to suppress findings on |
 | `--subdomain` | string | `IOM` | Rule subdomain |
+| `--tag` | stringSlice |  | Resource tags to suppress findings on, as key=value |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon suppression delete

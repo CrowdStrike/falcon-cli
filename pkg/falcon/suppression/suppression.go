@@ -23,11 +23,15 @@ package suppression
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/client/cloud_policies"
 	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/strfmt"
 )
 
 // MaxPage is the largest page the suppression rule queries endpoint returns,
@@ -40,10 +44,10 @@ const MaxPage = int64(50)
 var (
 	// Reasons are the suppression_reason values.
 	Reasons = []string{"false-positive", "accept-risk", "compensating-control"}
-	// ScopeTypes are the scope_type values.
-	ScopeTypes = []string{"all_assets", "asset_filter"}
-	// RuleSelectionTypes are the rule_selection_type values.
-	RuleSelectionTypes = []string{"all_rules", "rule_selection_filter"}
+	// CloudProviders are the scope_asset_filter cloud_providers values.
+	CloudProviders = []string{"aws", "azure", "gcp", "oci"}
+	// RuleOrigins are the rule_selection_filter rule_origins values.
+	RuleOrigins = []string{"Default", "Custom"}
 )
 
 // ListParams selects the suppression rules List returns.
@@ -117,30 +121,76 @@ func getRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []
 	return resp.Payload.Resources, nil
 }
 
-// CreateParams describes the suppression rule Create makes. Every field is
-// sent as given; Description is omitted from the request when empty.
+// CreateParams describes the suppression rule Create creates.
 type CreateParams struct {
 	Name              string
 	Description       string
 	Domain            string
 	Subdomain         string
-	ScopeType         string
 	SuppressionReason string
-	RuleSelectionType string
+	// Comment is the suppression comment.
+	Comment string
+	// Expires is the suppression expiration date, in RFC 3339, or "".
+	Expires string
+	// Rules selects the rules the suppression applies to. When it is
+	// empty, the rule applies to all rules.
+	Rules models.ApimodelsRuleSelectionFilter
+	// Scope selects the assets the suppression applies to. When it is
+	// empty, the rule applies to all assets.
+	Scope models.SuppressionrulesScopeAssetFilter
 }
 
-// Create makes a suppression rule and returns the IDs the API reports for it.
+// The rule_selection_type and scope_type values Create sends.
+const (
+	allRules            = "all_rules"
+	ruleSelectionFilter = "rule_selection_filter"
+	allAssets           = "all_assets"
+	assetFilter         = "asset_filter"
+)
+
+// isEmptyRules reports whether f selects rules by no field.
+func isEmptyRules(f models.ApimodelsRuleSelectionFilter) bool {
+	return len(f.RuleIds)+len(f.RuleNames)+len(f.RuleOrigins)+len(f.RuleProviders)+
+		len(f.RuleResourceTypeNames)+len(f.RuleRiskFactors)+len(f.RuleServices)+len(f.RuleSeverities) == 0
+}
+
+func isEmptyScope(f models.SuppressionrulesScopeAssetFilter) bool {
+	return len(f.AccountIds)+len(f.CloudGroupIds)+len(f.CloudProviders)+len(f.Regions)+len(f.ResourceIds)+
+		len(f.ResourceNames)+len(f.ResourceTypes)+len(f.ServiceCategories)+len(f.Tags) == 0
+}
+
+// CreateBody returns the request body of Create. The rule selection type is
+// rule_selection_filter with the filter when p.Rules selects by a field,
+// and all_rules when it doesn't; the scope type is asset_filter or
+// all_assets in the same way.
+func CreateBody(p CreateParams) *models.SuppressionrulesCreateSuppressionRuleRequest {
+	body := &models.SuppressionrulesCreateSuppressionRuleRequest{
+		Name:                      &p.Name,
+		Description:               p.Description,
+		Domain:                    &p.Domain,
+		Subdomain:                 &p.Subdomain,
+		SuppressionReason:         &p.SuppressionReason,
+		SuppressionComment:        p.Comment,
+		SuppressionExpirationDate: p.Expires,
+		RuleSelectionType:         falcon.StringPtr(allRules),
+		ScopeType:                 falcon.StringPtr(allAssets),
+	}
+	if !isEmptyRules(p.Rules) {
+		body.RuleSelectionType = falcon.StringPtr(ruleSelectionFilter)
+		body.RuleSelectionFilter = &p.Rules
+	}
+	if !isEmptyScope(p.Scope) {
+		body.ScopeType = falcon.StringPtr(assetFilter)
+		body.ScopeAssetFilter = &p.Scope
+	}
+	return body
+}
+
+// Create creates a suppression rule and returns the IDs the API reports as
+// created.
 func Create(ctx context.Context, c *client.CrowdStrikeAPISpecification, p CreateParams) ([]string, error) {
 	params := cloud_policies.NewCreateSuppressionRuleParams().WithContext(ctx)
-	params.Body = &models.SuppressionrulesCreateSuppressionRuleRequest{
-		Name:              &p.Name,
-		Description:       p.Description,
-		Domain:            &p.Domain,
-		Subdomain:         &p.Subdomain,
-		ScopeType:         &p.ScopeType,
-		SuppressionReason: &p.SuppressionReason,
-		RuleSelectionType: &p.RuleSelectionType,
-	}
+	params.Body = CreateBody(p)
 
 	resp, err := c.CloudPolicies.CreateSuppressionRule(params)
 	if err != nil {
@@ -169,29 +219,40 @@ type UpdateParams struct {
 	SuppressionExpirationDate *string
 }
 
-// Update changes the suppression rule p.ID and returns the updated rule, or
-// nil when the API returns none.
+// updateBody is the body of an update. The gofalcon model,
+// SuppressionrulesUpdateSuppressionRuleRequest, has no omitempty on
+// description and suppression_comment, so it sends them as null when they
+// are not set, which can clear them. This body sends only the fields set.
+type updateBody struct {
+	ID                        string  `json:"id"`
+	Name                      *string `json:"name,omitempty"`
+	Description               *string `json:"description,omitempty"`
+	SuppressionReason         *string `json:"suppression_reason,omitempty"`
+	SuppressionExpirationDate *string `json:"suppression_expiration_date,omitempty"`
+}
+
+type updateParams struct {
+	body *updateBody
+}
+
+func (p *updateParams) WriteToRequest(r runtime.ClientRequest, _ strfmt.Registry) error {
+	return r.SetBodyParam(p.body)
+}
+
+// Update changes the fields of p that are set, and returns the rule the API
+// reports.
 func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p UpdateParams) (*models.ApimodelsSuppressionRule, error) {
-	body := &models.SuppressionrulesUpdateSuppressionRuleRequest{
-		ID: &p.ID,
+	body := &updateBody{
+		ID:                        p.ID,
+		Name:                      p.Name,
+		Description:               p.Description,
+		SuppressionReason:         p.SuppressionReason,
+		SuppressionExpirationDate: p.SuppressionExpirationDate,
 	}
-	if p.Name != nil {
-		body.Name = *p.Name
-	}
-	if p.Description != nil {
-		body.Description = p.Description
-	}
-	if p.SuppressionReason != nil {
-		body.SuppressionReason = *p.SuppressionReason
-	}
-	if p.SuppressionExpirationDate != nil {
-		body.SuppressionExpirationDate = *p.SuppressionExpirationDate
-	}
-
 	params := cloud_policies.NewUpdateSuppressionRuleParams().WithContext(ctx)
-	params.Body = body
-
-	resp, err := c.CloudPolicies.UpdateSuppressionRule(params)
+	resp, err := c.CloudPolicies.UpdateSuppressionRule(params, func(op *runtime.ClientOperation) {
+		op.Params = &updateParams{body: body}
+	})
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "UpdateSuppressionRule")
 	}
@@ -207,4 +268,18 @@ func Delete(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []st
 	p.Ids = ids
 	resp, err := c.CloudPolicies.DeleteSuppressionRules(p)
 	return falcon.ItemsResult("DeleteSuppressionRules", ids, resp, err)
+}
+
+// ExpirationDate returns the suppression_expiration_date value of s: s
+// itself when it is RFC 3339, and the end of the day in UTC when it is
+// YYYY-MM-DD.
+func ExpirationDate(s string) (string, error) {
+	if _, err := time.Parse(time.RFC3339, s); err == nil {
+		return s, nil
+	}
+	d, err := time.Parse(time.DateOnly, s)
+	if err != nil {
+		return "", fmt.Errorf("%q is not YYYY-MM-DD or RFC 3339", s)
+	}
+	return d.Add(24*time.Hour - time.Second).Format(time.RFC3339), nil
 }

@@ -33,6 +33,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/suppression"
+	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
 const (
@@ -119,9 +120,8 @@ func TestCreate(t *testing.T) {
 		Name:              "My Rule",
 		Domain:            "cspm",
 		Subdomain:         "IOM",
-		ScopeType:         "all_assets",
 		SuppressionReason: "false_positive",
-		RuleSelectionType: "rule_selection_filter",
+		Scope:             models.SuppressionrulesScopeAssetFilter{Regions: []string{"us-east-1"}},
 	})
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
@@ -133,17 +133,19 @@ func TestCreate(t *testing.T) {
 		"name":                "My Rule",
 		"domain":              "cspm",
 		"subdomain":           "IOM",
-		"scope_type":          "all_assets",
+		"scope_type":          "asset_filter",
 		"suppression_reason":  "false_positive",
-		"rule_selection_type": "rule_selection_filter",
+		"rule_selection_type": "all_rules",
 	}
 	for k, v := range want {
 		if body[k] != v {
 			t.Errorf("body[%q] = %v, want %q", k, body[k], v)
 		}
 	}
-	if _, ok := body["description"]; ok {
-		t.Errorf("body has description %v, want it omitted when empty", body["description"])
+	for _, k := range []string{"description", "rule_selection_filter"} {
+		if _, ok := body[k]; ok {
+			t.Errorf("body has %s %v, want it omitted when empty", k, body[k])
+		}
 	}
 }
 
@@ -215,15 +217,10 @@ func TestUpdate_UnsetFieldsOmitted(t *testing.T) {
 	if body["id"] != "r1" {
 		t.Errorf("body[id] = %v, want r1", body["id"])
 	}
-	for _, k := range []string{"name", "suppression_reason", "suppression_expiration_date"} {
-		if v, ok := body[k]; ok {
-			t.Errorf("body has %s = %v, want it omitted", k, v)
-		}
-	}
-	// The API model has no omitempty on description, so an unset
-	// description is sent as null rather than as a value.
-	if v, ok := body["description"]; !ok || v != nil {
-		t.Errorf("body[description] = %v (present %t), want null", v, ok)
+	// The gofalcon model sends description and suppression_comment as
+	// null when they are not set, which can clear them; Update doesn't.
+	if len(body) != 1 {
+		t.Errorf("body = %v, want only the id", body)
 	}
 }
 
