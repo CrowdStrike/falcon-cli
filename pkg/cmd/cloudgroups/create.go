@@ -49,6 +49,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
             # Create a cloud group
             falcon cloud-groups create --name "Production" --description "Production assets"
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create a cloud group", Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {

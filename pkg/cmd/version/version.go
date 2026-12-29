@@ -45,6 +45,7 @@ func NewCmdVersion(f *factory.Factory) *cobra.Command {
 		Short:   shortDesc,
 		Long:    longDesc,
 		Example: examples,
+		Args:    cobra.NoArgs,
 		RunE:    runVer(f),
 	}
 	utils.DisableAuthCheck(cmd)

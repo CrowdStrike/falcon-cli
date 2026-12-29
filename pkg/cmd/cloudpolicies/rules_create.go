@@ -54,6 +54,7 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
             # Create a custom rule
             falcon cloud-policies rules create --name "My Custom Rule" --description "Checks for X" --provider AWS --domain CSPM --logic "resource.public == true"
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create policy rule " + strconv.Quote(opts.name), Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -85,8 +86,8 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.name, "name", "", "Rule name (required)")
-	cmd.Flags().StringVar(&opts.description, "description", "", "Rule description (required)")
+	cmd.Flags().StringVar(&opts.name, "name", "", "Rule name")
+	cmd.Flags().StringVar(&opts.description, "description", "", "Rule description")
 	cmdutil.StringChoiceVar(cmd, &opts.provider, "provider", "", "Cloud provider", policies.Providers)
 	cmdutil.StringChoiceVar(cmd, &opts.domain, "domain", "CSPM", "Rule domain", policies.Domains)
 	cmd.Flags().StringVar(&opts.logic, "logic", "", "Rule logic expression")

@@ -64,7 +64,7 @@ falcon cloud-groups create --name "Production" --description "Production assets"
 | `--description` | string |  | Group description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--environment` | string |  | Environment: dev, test, stage or prod |
-| `--name` | string |  | Group name |
+| `--name` | string |  | Group name (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-groups delete
@@ -249,6 +249,6 @@ falcon cloud-groups list --filter "environment:'production'"
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--field` | string |  | Field to list values for (environment, business_unit, business_impact, owner) |
+| `--field` | string |  | Field to list values for (environment, business_unit, business_impact, owner) (required) |
 
 <!-- END GENERATED -->

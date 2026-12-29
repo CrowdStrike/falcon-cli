@@ -238,7 +238,7 @@ falcon rtr run <device-id> --command "ps" --queue-offline
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--columns` | string |  | Columns to show, comma separated: hostname, status, stdout, stderr, device_id |
-| `--command` | string |  | RTR command line to run, e.g. "ls C:\Windows" |
+| `--command` | string |  | RTR command line to run, e.g. "ls C:\Windows" (required) |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--filter` | string |  | FQL host filter that selects the hosts (e.g. "platform_name:'Windows'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |

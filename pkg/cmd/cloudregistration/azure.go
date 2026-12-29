@@ -171,6 +171,7 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
             # Register an Azure tenant
             falcon cloud-registration azure create --tenant-id <uuid>
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "register Azure tenant " + opts.tenantID, Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -200,7 +201,7 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.tenantID, "tenant-id", "", "Azure tenant ID (required)")
+	cmd.Flags().StringVar(&opts.tenantID, "tenant-id", "", "Azure tenant ID")
 	_ = cmd.MarkFlagRequired("tenant-id")
 	return cmd
 }

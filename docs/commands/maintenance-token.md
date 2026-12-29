@@ -24,7 +24,7 @@ falcon maintenance-token get --bulk --audit-message "CHG-42 fleet upgrade"
 
 | Command | Description |
 |---------|-------------|
-| [`falcon maintenance-token get`](#falcon-maintenance-token-get) | Reveal maintenance tokens for hosts or the bulk token |
+| [`falcon maintenance-token get`](#falcon-maintenance-token-get) | Get maintenance tokens for hosts or the bulk token |
 
 All commands also take the [global flags](README.md#global-flags).
 
@@ -74,7 +74,7 @@ falcon maintenance-token get --filter "platform_name:'Windows'+groups:'<group-id
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--audit-message` | string |  | Reason for the reveal, recorded in the Falcon audit log |
+| `--audit-message` | string |  | Reason for the reveal, recorded in the Falcon audit log (required) |
 | `--bulk` | bool |  | Reveal the CID-wide bulk maintenance token |
 | `--columns` | string |  | Columns to show, comma separated: token, device_id |
 | `--filter` | string |  | Hosts FQL filter that selects the hosts (e.g. "hostname:'web-01'") |

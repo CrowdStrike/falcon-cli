@@ -168,11 +168,15 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return ""
 	},
-	// Short is a sentence-case phrase with no full stop.
+	// Short is a sentence-case phrase with no full stop. A get's starts with
+	// "Get".
 	"short": func(c *cobra.Command) string {
 		s := c.Short
 		if s == "" || s != strings.TrimSpace(s) || strings.HasSuffix(s, ".") || strings.ToUpper(s[:1]) != s[:1] {
 			return fmt.Sprintf("Short %q: start with a capital letter, no full stop", s)
+		}
+		if c.Name() == "get" && !strings.HasPrefix(s, "Get ") {
+			return fmt.Sprintf("Short %q: a get starts with \"Get\", not \"Describe\" or \"Show\"", s)
 		}
 		return ""
 	},
@@ -235,24 +239,14 @@ func missingFlags(c *cobra.Command, want []string) string {
 // here, and the test fails while a command is listed for a rule it follows.
 // Don't add to it: a new command follows every rule.
 var standardExceptions = map[string][]string{
-	"falcon alerts aggregate":                {"required-text", "use"},
 	"falcon cloud-compliance frameworks":     {"id-flag", "verb"},
 	"falcon cloud-compliance rules":          {"id-flag", "verb"},
-	"falcon cloud-groups create":             {"args"},
 	"falcon cloud-groups values":             {"args", "choice", "verb"},
-	"falcon cloud-policies overrides create": {"args", "choice", "long", "required-text"},
-	"falcon cloud-policies rules create":     {"args", "required-text"},
-	"falcon cloud-registration aws create":   {"args", "required-text"},
-	"falcon cloud-registration azure create": {"args", "required-text"},
-	"falcon cloud-registration gcp create":   {"args", "required-text"},
-	"falcon cloud-registration oci create":   {"args", "required-text"},
-	"falcon hosts list":                      {"args"},
+	"falcon cloud-policies overrides create": {"choice"},
 	"falcon kubernetes clusters":             {"verb"},
 	"falcon kubernetes containers":           {"verb"},
 	"falcon kubernetes detections":           {"verb"},
 	"falcon kubernetes images":               {"verb"},
-	"falcon suppression create":              {"args"},
-	"falcon version":                         {"args"},
 }
 
 // TestCommandStandard checks every runnable command against the rules, and

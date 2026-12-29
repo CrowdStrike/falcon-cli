@@ -51,6 +51,7 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
             # Register an organization management account
             falcon cloud-registration aws create --account-id 123456789012 --account-type organization
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "register AWS account " + opts.accountID, Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -79,7 +80,7 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.accountID, "account-id", "", "AWS account ID (required)")
+	cmd.Flags().StringVar(&opts.accountID, "account-id", "", "AWS account ID")
 	cmdutil.StringChoiceVar(cmd, &opts.accountType, "account-type", "commercial", "Account type", registration.AWSAccountTypes)
 	_ = cmd.MarkFlagRequired("account-id")
 	return cmd

@@ -213,6 +213,9 @@ func flagTable(fs *pflag.FlagSet) string {
 		// UnquoteUsage strips the backticks pflag reads as a value name from
 		// the usage; the type column shows the flag's real type.
 		_, usage := pflag.UnquoteUsage(f)
+		if cmdutil.IsRequiredFlag(f) {
+			usage += " (required)"
+		}
 		typ := f.Value.Type()
 		def := ""
 		if !slices.Contains([]string{"", "false", "[]", "0"}, f.DefValue) {

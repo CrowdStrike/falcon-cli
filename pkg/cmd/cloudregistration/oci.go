@@ -174,6 +174,7 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
             # Register an OCI tenancy
             falcon cloud-registration oci create --tenancy-ocid <ocid> --home-region us-ashburn-1 --user-email admin@example.com
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "register OCI tenancy " + opts.tenancyOcid, Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -207,9 +208,9 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.tenancyOcid, "tenancy-ocid", "", "OCI tenancy OCID (required)")
-	cmd.Flags().StringVar(&opts.homeRegion, "home-region", "", "OCI home region (required)")
-	cmd.Flags().StringVar(&opts.userEmail, "user-email", "", "User email for notifications (required)")
+	cmd.Flags().StringVar(&opts.tenancyOcid, "tenancy-ocid", "", "OCI tenancy OCID")
+	cmd.Flags().StringVar(&opts.homeRegion, "home-region", "", "OCI home region")
+	cmd.Flags().StringVar(&opts.userEmail, "user-email", "", "User email for notifications")
 	_ = cmd.MarkFlagRequired("tenancy-ocid")
 	_ = cmd.MarkFlagRequired("home-region")
 	_ = cmd.MarkFlagRequired("user-email")

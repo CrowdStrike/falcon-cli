@@ -177,6 +177,7 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
             # Register a GCP project
             falcon cloud-registration gcp create --entity-id <project-number> --infra-project-id <project-id> --deployment-method terraform-native
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "register GCP project " + opts.infraProjectID, Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -205,8 +206,8 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.entityID, "entity-id", "", "GCP project number or organization ID (required)")
-	cmd.Flags().StringVar(&opts.infraProjectID, "infra-project-id", "", "Infrastructure project ID (required)")
+	cmd.Flags().StringVar(&opts.entityID, "entity-id", "", "GCP project number or organization ID")
+	cmd.Flags().StringVar(&opts.infraProjectID, "infra-project-id", "", "Infrastructure project ID")
 	cmdutil.StringChoiceVar(cmd, &opts.deploymentMethod, "deployment-method", "terraform-native", "Deployment method", registration.GCPDeploymentMethods)
 	_ = cmd.MarkFlagRequired("entity-id")
 	_ = cmd.MarkFlagRequired("infra-project-id")

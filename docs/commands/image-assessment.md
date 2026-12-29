@@ -47,7 +47,7 @@ falcon image-assessment create --name "Production Images" --description "Policy 
 |------|------|---------|-------------|
 | `--description` | string |  | Policy description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--name` | string |  | Policy name |
+| `--name` | string |  | Policy name (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon image-assessment delete

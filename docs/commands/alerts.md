@@ -60,7 +60,7 @@ Count the alerts that match a filter, grouped by the values of one field. The AP
 With --interval, the field must be a timestamp and the counts are grouped by time period.
 
 ```
-falcon alerts aggregate --group-by <field> [flags]
+falcon alerts aggregate [flags]
 ```
 
 **Required API scopes**

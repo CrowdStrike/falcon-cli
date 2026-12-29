@@ -74,9 +74,9 @@ falcon users create --email jdoe@example.com --first-name Jane --last-name Doe \
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--email` | string |  | Email address, used as the user's Falcon login |
-| `--first-name` | string |  | First name |
-| `--last-name` | string |  | Last name |
+| `--email` | string |  | Email address, used as the user's Falcon login (required) |
+| `--first-name` | string |  | First name (required) |
+| `--last-name` | string |  | Last name (required) |
 | `--role` | stringSlice |  | Role ID to grant (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

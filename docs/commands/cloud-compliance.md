@@ -70,9 +70,9 @@ falcon cloud-compliance controls create --name "Encryption at rest" --framework-
 |------|------|---------|-------------|
 | `--description` | string |  | Control description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--framework-id` | string |  | Framework UUID |
-| `--name` | string |  | Control name |
-| `--section-name` | string |  | Section name |
+| `--framework-id` | string |  | Framework UUID (required) |
+| `--name` | string |  | Control name (required) |
+| `--section-name` | string |  | Section name (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-compliance controls delete

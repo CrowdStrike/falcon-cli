@@ -52,7 +52,7 @@ Create, get, and delete rule overrides. Overrides allow you to change rule behav
 
 ## falcon cloud-policies overrides create
 
-Create a rule override
+Create an override that changes how a policy rule applies to one cloud resource or account (--crn) in a region. It prints the ID of the new override.
 
 ```
 falcon cloud-policies overrides create [flags]
@@ -205,7 +205,7 @@ falcon cloud-policies rules create --name "My Custom Rule" --description "Checks
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--logic` | string |  | Rule logic expression |
 | `--name` | string |  | Rule name (required) |
-| `--provider` | string |  | Cloud provider: aws, azure, gcp, oci, aspm, kubernetes or general |
+| `--provider` | string |  | Cloud provider: aws, azure, gcp, oci, aspm, kubernetes or general (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-policies rules delete

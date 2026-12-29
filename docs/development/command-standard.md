@@ -167,7 +167,9 @@ against the values on live records with a read call. Help, completion and checks
   Pass every column the command can print to `cmdutil.AddTableFormattingFlags` and `cmdutil.AddClientFilterFlags`,
   normally `<table>.Headers`; they do the rest. A command whose table depends on a flag, such as `alerts list
   --product`, passes the columns of every variant.
-- Dates are `YYYY-MM-DD` in the table (`cmdutil.FormatDate`) and the API value in JSON.
+- A date is `YYYY-MM-DD` in the table, in UTC, and the API value in JSON. Use `cmdutil.FormatDate` for a
+  `strfmt.DateTime` and `cmdutil.FormatDateString` for a time the API model carries as a string. Don't slice or print
+  the API's time string.
 - A table that has no records prints only the header row and exits `0`.
 
 ## Write commands
@@ -196,13 +198,13 @@ A command that changes tenant state follows [Write commands](../guides/write-com
 ## Help text
 
 - `Short` is a phrase in sentence case with no full stop. **(tested)** Start it with the verb in the imperative:
-  `List hosts`, `Get hosts by device ID`. Use "Get", not "Describe" or "Show", for a `get`.
+  `List hosts`, `Get hosts by device ID`. Use "Get", not "Describe", "Show" or "Reveal", for a `get`. **(tested)**
 - `Long` uses `templates.LongDesc`. Every runnable command has one. **(tested)** Say what the command returns, the
   limits that a user can hit (10,000 results, batch sizes), and what the exit status means when it isn't simple.
 - `Example` uses `templates.Examples`. Every runnable command has at least one. **(tested)** Each example has a
   `# comment` line that says what it does, and uses `<placeholders>` for values the reader must change.
 - A flag's help is a phrase in sentence case, with no full stop. Don't write "(required)": mark the flag with
-  `cmd.MarkFlagRequired`. **(tested)**
+  `cmd.MarkFlagRequired`, and help and the command reference add "(required)" for you. **(tested)**
 - Each command declares its API scopes with `cmdutil.Annotations`. **(tested)**
 
 ## Short flags

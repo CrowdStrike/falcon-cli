@@ -53,6 +53,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
             # Create a suppression rule
             falcon suppression create --name "My Rule" --description "Suppress false positives"
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create suppression rule " + strconv.Quote(opts.name), Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
