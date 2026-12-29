@@ -209,7 +209,7 @@ Query compliance posture by framework
 
 ## falcon cloud-compliance frameworks get
 
-Get the compliance posture summaries of one or more frameworks, by framework ID.
+Get the compliance posture summaries of one or more frameworks, by framework ID. An ID that matches nothing is reported after the records found, and the exit status is 1. When no ID matches, the error says to check the IDs and the tenant's compliance posture feature.
 
 Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no framework, the command prints the frameworks it found and exits 1.
 
@@ -294,7 +294,7 @@ Query compliance posture by rule
 
 ## falcon cloud-compliance rules get
 
-Get the compliance posture summaries of one or more policy rules, by rule ID.
+Get the compliance posture summaries of one or more policy rules, by rule ID. An ID that matches nothing is reported after the records found, and the exit status is 1. When no ID matches, the error says to check the IDs and the tenant's compliance posture feature.
 
 Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no rule, the command prints the rules it found and exits 1.
 

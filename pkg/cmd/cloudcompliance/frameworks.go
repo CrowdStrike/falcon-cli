@@ -125,7 +125,7 @@ func newCmdFrameworksGet(f *factory.Factory) *cobra.Command {
 		IDs:         "framework IDs",
 		Short:       "Get compliance posture summaries by framework ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudAssetsRead),
-		Long:        `Get the compliance posture summaries of one or more frameworks, by framework ID.`,
+		Long:        `Get the compliance posture summaries of one or more frameworks, by framework ID. An ID that matches nothing is reported after the records found, and the exit status is 1. When no ID matches, the error says to check the IDs and the tenant's compliance posture feature.`,
 		Example: templates.Examples(`
 			# Two frameworks
 			falcon cloud-compliance frameworks get <id> <id>

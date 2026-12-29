@@ -114,7 +114,7 @@ func newCmdRulesGet(f *factory.Factory) *cobra.Command {
 		IDs:         "rule IDs",
 		Short:       "Get compliance posture summaries by rule ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudAssetsRead),
-		Long:        `Get the compliance posture summaries of one or more policy rules, by rule ID.`,
+		Long:        `Get the compliance posture summaries of one or more policy rules, by rule ID. An ID that matches nothing is reported after the records found, and the exit status is 1. When no ID matches, the error says to check the IDs and the tenant's compliance posture feature.`,
 		Example: templates.Examples(`
 			# Two rules
 			falcon cloud-compliance rules get <id> <id>
