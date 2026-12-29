@@ -83,7 +83,7 @@ falcon cloud-compliance controls create --name "Encryption at rest" --framework-
 
 Delete one or more compliance controls by ID.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
 falcon cloud-compliance controls delete <id>... | - [flags]
@@ -111,7 +111,12 @@ falcon cloud-compliance controls delete <id> <id> --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-compliance controls get

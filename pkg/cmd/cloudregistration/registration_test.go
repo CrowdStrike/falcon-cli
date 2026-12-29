@@ -72,10 +72,10 @@ func TestCommands(t *testing.T) {
 		want   string
 	}{
 		{"aws get", NewCmdAWSGet, []string{accountID, "--columns", "account_id,account_name", "--no-headers"}, accountID + "  prod\n"},
-		{"aws delete", NewCmdAWSDelete, []string{accountID, "-y"}, "Deleted 1 AWS account registration\n"},
-		{"azure delete", newCmdAzureDelete, []string{"t1", "t2", "-y"}, "Deleted 2 Azure registrations\n"},
-		{"gcp delete", newCmdGCPDelete, []string{"g1", "-y"}, "Deleted 1 GCP registration\n"},
-		{"oci delete", newCmdOCIDelete, []string{"o1", "-y"}, "Deleted 1 OCI registration\n"},
+		{"aws delete", NewCmdAWSDelete, []string{accountID, "-y", "-o", "csv"}, "RESULT,ERROR,ACCOUNT_ID\ndeleted,," + accountID + "\n"},
+		{"azure delete", newCmdAzureDelete, []string{"t1", "t2", "-y", "-o", "csv"}, "RESULT,ERROR,TENANT_ID\ndeleted,,t1\ndeleted,,t2\n"},
+		{"gcp delete", newCmdGCPDelete, []string{"g1", "-y", "-o", "csv"}, "RESULT,ERROR,REGISTRATION_ID\ndeleted,,g1\n"},
+		{"oci delete", newCmdOCIDelete, []string{"o1", "-y", "-o", "csv"}, "RESULT,ERROR,REGISTRATION_ID\ndeleted,,o1\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -236,12 +236,12 @@ func TestDelete_StdinWithYes(t *testing.T) {
 			env := cmdtest.NewEnv(t, rec)
 			env.Factory.IOStreams.In = io.NopCloser(strings.NewReader("id1\nid2\n"))
 
-			out, _, err := env.Run(c.newCmd(env.Factory), "-", "--yes")
+			out, _, err := env.Run(c.newCmd(env.Factory), "-", "--yes", "-o", "csv")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.HasPrefix(out, "Deleted 2 ") {
-				t.Errorf("stdout = %q, want Deleted 2", out)
+			if !strings.HasSuffix(out, "\ndeleted,,id1\ndeleted,,id2\n") {
+				t.Errorf("stdout = %q, want id1 and id2 deleted", out)
 			}
 			if n := len(rec.Requests(c.path)); n != 1 {
 				t.Errorf("sent %d requests, want 1", n)

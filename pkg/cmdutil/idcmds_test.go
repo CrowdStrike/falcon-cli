@@ -23,6 +23,7 @@ package cmdutil_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/client"
 )
@@ -126,12 +128,12 @@ func TestNewDeleteCmd(t *testing.T) {
 		wantErr string
 		called  bool
 	}{
-		{name: "with --yes", args: []string{"a", "b", "--yes"}, wantOut: "Deleted 2 widgets\n", called: true},
-		{name: "one, with --yes", args: []string{"a", "--yes"}, wantOut: "Deleted 1 widget\n", called: true},
+		{name: "with --yes", args: []string{"a", "b", "--yes", "-o", "csv"}, wantOut: "RESULT,ERROR,ID\ndeleted,,a\ndeleted,,b\n", called: true},
+		{name: "one, with --yes", args: []string{"a", "--yes"}, wantOut: "RESULT   ERROR  ID\ndeleted         a\n", called: true},
 		{name: "dry run", args: []string{"a", "--dry-run"}, wantOut: "Would delete 1 widget:\n  ids: a\n"},
 		{name: "no --yes in a script", args: []string{"a"}, wantErr: "re-run with --yes"},
 		{name: "stdin needs --yes", args: []string{"-"}, stdin: "a\n", wantErr: "re-run with --yes"},
-		{name: "stdin with --yes", args: []string{"-", "--yes"}, stdin: "a\nb\n", wantOut: "Deleted 2 widgets\n", called: true},
+		{name: "stdin with --yes", args: []string{"-", "--yes", "-o", "csv"}, stdin: "a\nb\n", wantOut: "RESULT,ERROR,ID\ndeleted,,a\ndeleted,,b\n", called: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,5 +153,59 @@ func TestNewDeleteCmd(t *testing.T) {
 				t.Errorf("Delete called = %v, want %v", called, tt.called)
 			}
 		})
+	}
+}
+
+// TestNewDeleteCmd_Batches checks that delete sends the IDs in batches of
+// BatchSize, goes on after a batch fails, prints a row for every ID, and
+// exits 1 when any failed.
+func TestNewDeleteCmd_Batches(t *testing.T) {
+	t.Parallel()
+	var got [][]string
+	del := func(_ context.Context, _ *client.CrowdStrikeAPISpecification, ids []string) error {
+		got = append(got, ids)
+		if slices.Contains(ids, "c") {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	env := cmdtest.NewEnv(t, cmdtest.Routes{}.Handler(t))
+	cmd := cmdutil.NewDeleteCmd(env.Factory, cmdutil.DeleteCmd{Arg: "uuid", Noun: "widget", BatchSize: 2, Delete: del})
+	out, _, err := env.Run(cmd, "a", "b", "c", "d", "e", "--yes", "-o", "csv")
+
+	if want := [][]string{{"a", "b"}, {"c", "d"}, {"e"}}; !slices.EqualFunc(got, want, slices.Equal[[]string]) {
+		t.Errorf("batches = %q, want %q", got, want)
+	}
+	if want := "RESULT,ERROR,UUID\ndeleted,,a\ndeleted,,b\nfailed,boom,c\nfailed,boom,d\ndeleted,,e\n"; out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+	if err == nil || err.Error() != "2 of 5 widgets not deleted (see the ERROR column)" {
+		t.Errorf("error = %v, want 2 of 5 not deleted", err)
+	}
+	if !strings.Contains(cmd.Long, "batches of 2") {
+		t.Errorf("Long = %q, want the batch size", cmd.Long)
+	}
+}
+
+// TestNewDeleteCmd_DefaultBatch checks that a delete with no BatchSize sends
+// falcon.MaxIDsPerRequest IDs a call.
+func TestNewDeleteCmd_DefaultBatch(t *testing.T) {
+	t.Parallel()
+	var sizes []int
+	del := func(_ context.Context, _ *client.CrowdStrikeAPISpecification, ids []string) error {
+		sizes = append(sizes, len(ids))
+		return nil
+	}
+	ids := make([]string, falcon.MaxIDsPerRequest+1)
+	for i := range ids {
+		ids[i] = fmt.Sprint("id", i)
+	}
+	env := cmdtest.NewEnv(t, cmdtest.Routes{}.Handler(t))
+	env.Factory.IOStreams.In = io.NopCloser(strings.NewReader(strings.Join(ids, "\n")))
+	if _, _, err := env.Run(cmdutil.NewDeleteCmd(env.Factory, cmdutil.DeleteCmd{Arg: "id", Noun: "widget", Delete: del}), "-", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{falcon.MaxIDsPerRequest, 1}; !slices.Equal(sizes, want) {
+		t.Errorf("batch sizes = %v, want %v", sizes, want)
 	}
 }

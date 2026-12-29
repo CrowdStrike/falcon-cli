@@ -59,9 +59,9 @@ func TestCommands(t *testing.T) {
 	}{
 		{name: "rules get", args: []string{"rules", "get", ruleUUID, "--columns", "uuid,name", "--output", "csv"}, want: "UUID,NAME\n" + ruleUUID + ",Public bucket\n"},
 		{name: "rules update", args: []string{"rules", "update", ruleUUID, "--severity", "1", "--yes"}, want: "Updated rule: Public bucket (" + ruleUUID + ")\n"},
-		{name: "rules delete", args: []string{"rules", "delete", ruleUUID, "-y"}, want: "Deleted 1 policy rule\n"},
+		{name: "rules delete", args: []string{"rules", "delete", ruleUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + ruleUUID + "\n"},
 		{name: "overrides get", args: []string{"overrides", "get", overrideUUID, "--columns", "uuid,rule_id", "--output", "csv"}, want: "UUID,RULE_ID\n" + overrideUUID + "," + ruleUUID + "\n"},
-		{name: "overrides delete", args: []string{"overrides", "delete", overrideUUID, "-y"}, want: "Deleted 1 rule override\n"},
+		{name: "overrides delete", args: []string{"overrides", "delete", overrideUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + overrideUUID + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -227,5 +227,30 @@ func TestRulesCreate_ChoiceFlags(t *testing.T) {
 	body := rec.Requests(rulesPath)[0].JSON(t)
 	if body["provider"] != "Azure" || body["domain"] != "Runtime" {
 		t.Errorf("body = %v, want provider Azure and domain Runtime", body)
+	}
+}
+
+// TestOverridesDelete_SomeNotFound checks a delete where the API deletes
+// some IDs and names the others in a 404, as it does live: a row for each
+// ID, and exit 1.
+func TestOverridesDelete_SomeNotFound(t *testing.T) {
+	t.Parallel()
+	const missing = "99999999-9999-4999-8999-999999999999"
+	env := cmdtest.NewEnv(t, cmdtest.Routes{
+		http.MethodDelete + " " + overridesPath: {Status: http.StatusNotFound, Body: map[string]any{
+			"errors":    []any{map[string]any{"code": 404, "message": "rule override ID was not found", "id": missing}},
+			"resources": []any{map[string]any{"uuid": overrideUUID}},
+		}},
+	}.Handler(t))
+
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "overrides", "delete", overrideUUID, missing, "--yes", "-o", "csv")
+	if err == nil || !strings.Contains(err.Error(), "1 of 2 rule overrides not deleted") {
+		t.Errorf("error = %v, want 1 of 2 not deleted", err)
+	}
+	want := "RESULT,ERROR,UUID\n" +
+		"deleted,," + overrideUUID + "\n" +
+		"failed,DeleteRuleOverride: rule override ID was not found (HTTP 404)," + missing + "\n"
+	if out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
 	}
 }

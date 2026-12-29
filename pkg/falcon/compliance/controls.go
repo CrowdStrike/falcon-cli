@@ -144,8 +144,6 @@ func CreateControl(ctx context.Context, c *client.CrowdStrikeAPISpecification, p
 func DeleteControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	params := cloud_policies.NewDeleteComplianceControlParams().WithContext(ctx)
 	params.Ids = ids
-	if _, err := c.CloudPolicies.DeleteComplianceControl(params); err != nil {
-		return falcon.HandleAPIError(err, "DeleteComplianceControl")
-	}
-	return nil
+	resp, err := c.CloudPolicies.DeleteComplianceControl(params)
+	return falcon.ItemsResult("DeleteComplianceControl", ids, resp, err)
 }

@@ -217,8 +217,6 @@ func UpdateRule(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Up
 func DeleteRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	params := cloud_policies.NewDeleteRuleMixin0Params().WithContext(ctx)
 	params.Ids = ids
-	if _, err := c.CloudPolicies.DeleteRuleMixin0(params); err != nil {
-		return falcon.HandleAPIError(err, "DeleteRuleMixin0")
-	}
-	return nil
+	resp, err := c.CloudPolicies.DeleteRuleMixin0(params)
+	return falcon.ItemsResult("DeleteRuleMixin0", ids, resp, err)
 }

@@ -107,8 +107,6 @@ func DeleteGCPRegistrations(ctx context.Context, c *client.CrowdStrikeAPISpecifi
 	// The GCP delete API takes a single comma-separated string of IDs.
 	params := cloud_google_cloud_registration.NewCloudRegistrationGcpDeleteRegistrationParams().WithContext(ctx)
 	params.Ids = strings.Join(ids, ",")
-	if _, err := c.CloudGoogleCloudRegistration.CloudRegistrationGcpDeleteRegistration(params); err != nil {
-		return falcon.HandleAPIError(err, "CloudRegistrationGcpDeleteRegistration")
-	}
-	return nil
+	resp, err := c.CloudGoogleCloudRegistration.CloudRegistrationGcpDeleteRegistration(params)
+	return falcon.ItemsResult("CloudRegistrationGcpDeleteRegistration", ids, resp, err)
 }

@@ -47,12 +47,12 @@ func TestDelete(t *testing.T) {
 		t.Parallel()
 		env, rec := newUsersEnv(t)
 
-		out, _, err := env.Run(NewUsersCmd(env.Factory), "delete", "alice@example.com", bobUUID, "--yes")
+		out, _, err := env.Run(NewUsersCmd(env.Factory), "delete", "alice@example.com", bobUUID, "--yes", "-o", "csv")
 		if err != nil {
 			t.Fatalf("delete error = %v", err)
 		}
-		if !strings.Contains(out, "Deleted 2 user(s)") {
-			t.Errorf("stdout = %q", out)
+		if want := "EMAIL,RESULT,ERROR,UUID\nalice@example.com,deleted,," + aliceUUID + "\nbob@example.com,deleted,," + bobUUID + "\n"; out != want {
+			t.Errorf("stdout = %q, want %q", out, want)
 		}
 		var deleted []string
 		for _, r := range rec.Requests(usersPath) {
@@ -62,6 +62,19 @@ func TestDelete(t *testing.T) {
 		}
 		if want := []string{aliceUUID, bobUUID}; !slices.Equal(deleted, want) {
 			t.Errorf("deleted = %q, want %q", deleted, want)
+		}
+	})
+
+	t.Run("goes on after a failure, and exits 1", func(t *testing.T) {
+		t.Parallel()
+		env, _ := newUsersEnvFailing(t, aliceUUID)
+
+		out, _, err := env.Run(NewUsersCmd(env.Factory), "delete", aliceUUID, bobUUID, "--yes", "-o", "csv")
+		if err == nil || err.Error() != "1 of 2 users not deleted (see the ERROR column)" {
+			t.Errorf("delete error = %v, want 1 of 2 not deleted", err)
+		}
+		if !strings.Contains(out, "\nalice@example.com,failed,") || !strings.HasSuffix(out, "\nbob@example.com,deleted,,"+bobUUID+"\n") {
+			t.Errorf("stdout = %q, want alice failed and bob deleted", out)
 		}
 	})
 

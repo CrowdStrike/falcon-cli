@@ -107,7 +107,7 @@ falcon cloud-registration aws create --account-id 123456789012 --account-type or
 
 Delete one or more AWS account registrations from Falcon Cloud Security, by account ID.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
 falcon cloud-registration aws delete <account-id>... | - [flags]
@@ -135,7 +135,12 @@ falcon cloud-registration aws delete 123456789012 210987654321 --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, account_id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration aws get
@@ -257,7 +262,7 @@ falcon cloud-registration azure create --tenant-id <uuid>
 
 Delete one or more Azure tenant registrations from Falcon Cloud Security, by tenant ID.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
 falcon cloud-registration azure delete <tenant-id>... | - [flags]
@@ -285,7 +290,12 @@ falcon cloud-registration azure delete <tenant-id> <tenant-id> --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, tenant_id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration azure list
@@ -371,7 +381,7 @@ falcon cloud-registration gcp create --entity-id <project-number> --infra-projec
 
 Delete one or more GCP registrations from Falcon Cloud Security, by registration ID. The registration ID comes from the newer GCP registration API (cloud-security-registration-google-cloud), not from gcp list, which reads the legacy accounts and has no registration ID. See https://github.com/CrowdStrike/falcon-cli/issues/94.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
 falcon cloud-registration gcp delete <registration-id>... | - [flags]
@@ -399,7 +409,12 @@ falcon cloud-registration gcp delete <registration-id> <registration-id> --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, registration_id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration gcp list
@@ -483,12 +498,12 @@ falcon cloud-registration oci create --tenancy-ocid <ocid> --home-region us-ashb
 
 ## falcon cloud-registration oci delete
 
-Delete one or more OCI tenancy registrations from Falcon Cloud Security, by ID.
+Delete one or more OCI tenancy registrations from Falcon Cloud Security, by registration ID, as oci list shows it.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
-falcon cloud-registration oci delete <id>... | - [flags]
+falcon cloud-registration oci delete <registration-id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -502,18 +517,23 @@ falcon cloud-registration oci delete <id>... | - [flags]
 
 ```bash
 # Delete an OCI tenancy registration
-falcon cloud-registration oci delete <id>
+falcon cloud-registration oci delete <registration-id>
 
 # See what a delete would do, then do it without a prompt
-falcon cloud-registration oci delete <id> <id> --dry-run
-falcon cloud-registration oci delete <id> <id> --yes
+falcon cloud-registration oci delete <registration-id> <registration-id> --dry-run
+falcon cloud-registration oci delete <registration-id> <registration-id> --yes
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, registration_id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration oci list

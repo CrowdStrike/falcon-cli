@@ -84,8 +84,6 @@ func CreateAzureRegistration(ctx context.Context, c *client.CrowdStrikeAPISpecif
 func DeleteAzureRegistrations(ctx context.Context, c *client.CrowdStrikeAPISpecification, tenantIDs []string) error {
 	params := cloud_azure_registration.NewCloudRegistrationAzureDeleteRegistrationParams().WithContext(ctx)
 	params.TenantIds = tenantIDs
-	if _, err := c.CloudAzureRegistration.CloudRegistrationAzureDeleteRegistration(params); err != nil {
-		return falcon.HandleAPIError(err, "CloudRegistrationAzureDeleteRegistration")
-	}
-	return nil
+	resp, err := c.CloudAzureRegistration.CloudRegistrationAzureDeleteRegistration(params)
+	return falcon.ItemsResult("CloudRegistrationAzureDeleteRegistration", tenantIDs, resp, err)
 }

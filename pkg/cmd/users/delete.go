@@ -30,6 +30,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/users"
+	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
@@ -45,8 +46,30 @@ var errAborted = cmdutil.CancelErrorf("aborted: no users were deleted")
 type deleteOptions struct {
 	Factory *factory.Factory
 
-	Users []string
-	Write cmdutil.WriteOptions
+	Users  []string
+	Write  cmdutil.WriteOptions
+	Output string
+	Table  cmdutil.TableFormattingOptions
+}
+
+// deleteResult is one row of the users delete table.
+type deleteResult struct {
+	Email  string `json:"uid"`
+	UUID   string `json:"uuid"`
+	Result string `json:"result"`
+	Error  string `json:"error,omitempty"`
+}
+
+var deleteResultTable = &output.TableDefinition{
+	Headers: []string{"EMAIL", "RESULT", "ERROR", "UUID"},
+	ID:      "UUID",
+	RowFunc: func(item any) []string {
+		r, ok := item.(deleteResult)
+		if !ok {
+			return []string{"", "", "", ""}
+		}
+		return []string{r.Email, r.Result, r.Error, r.UUID}
+	},
 }
 
 // NewCmdDelete represents the users delete command.
@@ -66,6 +89,8 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 			line; users from stdin need --yes.
 
 			Every user is looked up first; nothing is deleted if any of them does not exist.
+			The command prints a row for each user: deleted, or failed with the
+			error. When any failed, it exits 1.
 			The command asks for confirmation in an interactive terminal. In scripts, or when
 			FALCON_DISABLE_PROMPT=true, pass --yes to confirm. --dry-run looks the users
 			up, prints them, and deletes nothing.`),
@@ -91,6 +116,8 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &opts.Write)
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
+	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, deleteResultTable)
 	return cmd
 }
 
@@ -130,21 +157,22 @@ func runDelete(ctx context.Context, opts *deleteOptions) error {
 
 	// Each user is deleted individually; keep going after a failure so one bad
 	// record does not leave the rest of the batch untouched.
-	var errs []error
-	deleted := 0
+	results := make([]deleteResult, 0, len(targets))
+	failed := 0
 	for _, u := range targets {
+		r := deleteResult{Email: u.UID, UUID: u.UUID, Result: cmdutil.ResultDeleted}
 		if err := users.Delete(ctx, client, u.UUID); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", describeUser(u), err))
-			continue
+			r.Result, r.Error = cmdutil.ResultFailed, err.Error()
+			failed++
 		}
-		deleted++
-		fmt.Fprintf(ios.Out, "Deleted user %s\n", describeUser(u))
+		results = append(results, r)
 	}
-
-	if len(errs) > 0 {
-		return fmt.Errorf("deleted %d of %d user(s): %w", deleted, len(targets), errors.Join(errs...))
+	if err := output.NewPrinter(output.Format(opts.Output), deleteResultTable, opts.Table.ToOutputTableOptions()).Print(ios.Out, results); err != nil {
+		return err
 	}
-	fmt.Fprintf(ios.Out, "Deleted %d user(s)\n", deleted)
+	if failed > 0 {
+		return fmt.Errorf("%d of %s not deleted (see the ERROR column)", failed, cmdutil.Count(len(results), "user", "users"))
+	}
 	return nil
 }
 

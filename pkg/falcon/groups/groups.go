@@ -227,10 +227,8 @@ func Delete(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []st
 	q := cloud_security.NewDeleteCloudGroupsExternalParams().WithContext(ctx)
 	q.Ids = ids
 
-	if _, err := c.CloudSecurity.DeleteCloudGroupsExternal(q); err != nil {
-		return falcon.HandleAPIError(err, "DeleteCloudGroupsExternal")
-	}
-	return nil
+	_, err := c.CloudSecurity.DeleteCloudGroupsExternal(q)
+	return falcon.ItemsResult("DeleteCloudGroupsExternal", ids, nil, err)
 }
 
 // Bucket is one value of a field and the number of cloud groups that have

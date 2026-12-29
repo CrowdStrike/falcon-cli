@@ -205,8 +205,6 @@ func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Update
 func Delete(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	p := cloud_policies.NewDeleteSuppressionRulesParams().WithContext(ctx)
 	p.Ids = ids
-	if _, err := c.CloudPolicies.DeleteSuppressionRules(p); err != nil {
-		return falcon.HandleAPIError(err, "DeleteSuppressionRules")
-	}
-	return nil
+	resp, err := c.CloudPolicies.DeleteSuppressionRules(p)
+	return falcon.ItemsResult("DeleteSuppressionRules", ids, resp, err)
 }

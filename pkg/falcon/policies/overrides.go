@@ -96,8 +96,9 @@ func CreateOverride(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 func DeleteOverrides(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	params := cloud_policies.NewDeleteRuleOverrideParams().WithContext(ctx)
 	params.Ids = ids
-	if _, _, err := c.CloudPolicies.DeleteRuleOverride(params); err != nil {
-		return falcon.HandleAPIError(err, "DeleteRuleOverride")
+	ok, noContent, err := c.CloudPolicies.DeleteRuleOverride(params)
+	if noContent != nil {
+		return falcon.ItemsResult("DeleteRuleOverride", ids, noContent, err)
 	}
-	return nil
+	return falcon.ItemsResult("DeleteRuleOverride", ids, ok, err)
 }

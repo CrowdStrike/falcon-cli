@@ -219,18 +219,19 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 
 func newCmdOCIDelete(f *factory.Factory) *cobra.Command {
 	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
-		Arg:         "id",
+		Arg:         "registration-id",
+		IDs:         "OCI registration IDs",
 		Noun:        "OCI registration",
 		Short:       "Delete OCI registrations",
 		Annotations: cmdutil.Annotations(falcon.ScopeOCIRegistrationWrite),
-		Long:        `Delete one or more OCI tenancy registrations from Falcon Cloud Security, by ID.`,
+		Long:        `Delete one or more OCI tenancy registrations from Falcon Cloud Security, by registration ID, as oci list shows it.`,
 		Example: templates.Examples(`
 			# Delete an OCI tenancy registration
-			falcon cloud-registration oci delete <id>
+			falcon cloud-registration oci delete <registration-id>
 
 			# See what a delete would do, then do it without a prompt
-			falcon cloud-registration oci delete <id> <id> --dry-run
-			falcon cloud-registration oci delete <id> <id> --yes
+			falcon cloud-registration oci delete <registration-id> <registration-id> --dry-run
+			falcon cloud-registration oci delete <registration-id> <registration-id> --yes
 		`),
 		Delete: registration.DeleteOCITenancies,
 	})

@@ -46,7 +46,7 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{name: "update", args: []string{"update", policyID, "--name", "prod", "-y"}, want: "Updated image assessment policy: prod (" + policyID + ")\n"},
-		{name: "delete", args: []string{"delete", policyID, "-y"}, want: "Deleted image assessment policy: " + policyID + "\n"},
+		{name: "delete", args: []string{"delete", policyID, "-y", "-o", "csv"}, want: "RESULT,ERROR,POLICY_ID\ndeleted,," + policyID + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

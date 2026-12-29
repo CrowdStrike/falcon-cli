@@ -246,7 +246,12 @@ func newCmdPoliciesUpdate(f *factory.Factory) *cobra.Command {
 }
 
 func newCmdPoliciesDelete(f *factory.Factory) *cobra.Command {
-	var write cmdutil.WriteOptions
+	var (
+		write cmdutil.WriteOptions
+		out   string
+		tbl   cmdutil.TableFormattingOptions
+	)
+	table := cmdutil.ItemResultTable("POLICY_ID")
 
 	cmd := &cobra.Command{
 		Use:         "delete <id>",
@@ -254,7 +259,8 @@ func newCmdPoliciesDelete(f *factory.Factory) *cobra.Command {
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageWrite),
 		Long: templates.LongDesc(`
 			Delete a container image assessment policy by ID. The API deletes
-			one policy per call, so the command takes exactly one ID.`),
+			one policy per call, so the command takes exactly one ID. It
+			prints a row with the result, as every delete does.`),
 		Example: templates.Examples(`
 			# Delete a policy
 			falcon image-assessment delete <id>
@@ -279,13 +285,13 @@ func newCmdPoliciesDelete(f *factory.Factory) *cobra.Command {
 			if err := imageassessment.Delete(cmd.Context(), client, id); err != nil {
 				return err
 			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted image assessment policy: %s\n", id)
-			return nil
+			return cmdutil.PrintItems(f.IOStreams.Out, out, table, &tbl, []cmdutil.ItemResult{{ID: id, Result: cmdutil.ResultDeleted}})
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &out)
+	cmdutil.AddTableFormattingFlags(cmd, &tbl, table)
 	return cmd
 }
 

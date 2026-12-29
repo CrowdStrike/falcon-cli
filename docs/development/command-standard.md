@@ -188,10 +188,16 @@ A command that changes tenant state follows [Write commands](../guides/write-com
   change before the refusal.
 - Read-only mode refuses it unless `--dry-run` is set, or a `cmdutil.ReadOnlyIf` flag value says it only reads.
   **(tested)**
-- A write command that acts on more than one record prints one row per record: the result
-  (`deleted`, `contained`, `failed`, `not found`), the error, and the ID last. When some records fail, it prints the
-  table and then returns an error, so the exit status is `1`. It takes `-o`, so a script can read the result as JSON.
-  `hosts contain` and `alerts update` do this today.
+- A write command that acts on records by ID prints one row per record: the result (`deleted`, `contained`,
+  `failed`, `not found`), the error, and the ID last. When some records fail, it prints the table and then returns an
+  error, so the exit status is `1`. It takes `-o`, so a script can read the result as JSON. A dry run prints the plan,
+  not the table. `cmdutil.NewDeleteCmd` does this for a delete, with `cmdutil.ItemResult`; `hosts contain` and
+  `alerts update` have their own tables, with more columns.
+- A delete sends the IDs in batches of the API's limit (`DeleteCmd.BatchSize`, 100 by default) and goes on after a
+  batch fails, so one bad batch doesn't stop the rest. Many delete APIs report the IDs that failed in the `errors` of
+  the body, with the ID, and give 200, 207 or 404 for the whole batch. Return `falcon.ItemsResult` from the API
+  function, so only those IDs fail, each with its own error. When the API names no ID, every ID in the batch shows
+  the batch's error.
 - `create` prints the new record's ID on stdout, alone on one line, so `id=$(falcon cloud-groups create ...)` works.
   With `-o json` it prints the record.
 

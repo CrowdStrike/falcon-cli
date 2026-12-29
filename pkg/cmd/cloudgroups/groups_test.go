@@ -59,7 +59,7 @@ func TestCommands(t *testing.T) {
 		{name: "list", args: []string{"list", "--output", "csv"}, want: row},
 		{name: "get", args: []string{"get", groupID, "--output", "csv"}, want: row},
 		{name: "create", args: []string{"create", "--name", "prod", "--yes"}, want: "Created cloud group: " + groupID + "\n"},
-		{name: "delete", args: []string{"delete", groupID, "-y"}, want: "Deleted 1 cloud group\n"},
+		{name: "delete", args: []string{"delete", groupID, "-y", "-o", "csv"}, want: "RESULT,ERROR,ID\ndeleted,," + groupID + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

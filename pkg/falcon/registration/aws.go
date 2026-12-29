@@ -144,8 +144,9 @@ func CreateAWSAccount(ctx context.Context, c *client.CrowdStrikeAPISpecification
 func DeleteAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	params := cloud_aws_registration.NewCloudRegistrationAwsDeleteAccountParams().WithContext(ctx)
 	params.Ids = ids
-	if _, _, err := c.CloudAwsRegistration.CloudRegistrationAwsDeleteAccount(params); err != nil {
-		return falcon.HandleAPIError(err, "CloudRegistrationAwsDeleteAccount")
+	ok, multi, err := c.CloudAwsRegistration.CloudRegistrationAwsDeleteAccount(params)
+	if multi != nil {
+		return falcon.ItemsResult("CloudRegistrationAwsDeleteAccount", ids, multi, err)
 	}
-	return nil
+	return falcon.ItemsResult("CloudRegistrationAwsDeleteAccount", ids, ok, err)
 }

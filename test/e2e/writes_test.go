@@ -80,8 +80,8 @@ var _ = Describe("writes", Label("write"), func() {
 		}).WithContext(ctx).WithTimeout(time.Minute).WithPolling(5 * time.Second).Should(ContainElement(id))
 
 		By("deleting it")
-		res = falcon("cloud-groups", "delete", id, "--yes").ok(ctx)
-		Expect(string(res.Stdout)).To(ContainSubstring("Deleted 1 cloud group"))
+		rows := falcon("cloud-groups", "delete", id, "--yes").records(ctx)
+		Expect(rows).To(ConsistOf(map[string]any{"id": id, "result": "deleted"}))
 		deleted = true
 
 		Eventually(func(ctx SpecContext) []map[string]any {
