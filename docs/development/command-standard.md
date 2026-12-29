@@ -87,6 +87,13 @@ reads stdin. Use `cmdutil.ReadIDs`:
 
 IDs on stdin mean the terminal can't answer a prompt, so a write command needs `--yes` (see below).
 
+Build a plain `get` or `delete` with `cmdutil.NewGetCmd` or `cmdutil.NewDeleteCmd`. They follow every rule on this
+page: the usage line, `Args`, stdin, the table flags, `NotFound`, the prompt and `--dry-run`. Write the command by hand
+only when it needs more, such as `hosts contain`, which also takes `--filter`.
+
+A command that can select records by ID or by `--filter` writes its usage as `[<device-id>... | -]`, takes
+`cobra.ArbitraryArgs`, and checks in `RunE` that it got IDs or `--filter`, not both.
+
 To print only IDs, name the ID column with `--columns` and add `--no-headers`. There is no `-q`, `--quiet` or other
 IDs-only flag.
 

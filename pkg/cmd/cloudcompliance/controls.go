@@ -156,32 +156,24 @@ func runControlsList(cmd *cobra.Command, f *factory.Factory, opts *controlsListO
 }
 
 func newCmdControlsGet(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var out string
-
-	cmd := &cobra.Command{
-		Use:         "get",
+	return cmdutil.NewGetCmd(f, cmdutil.GetCmd[*models.ApimodelsControl]{
+		Arg:         "id",
+		Noun:        "compliance control",
 		Short:       "Get compliance controls by ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesRead),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
+		Long:        `Get one or more compliance controls by ID.`,
+		Example: templates.Examples(`
+			# Get a compliance control
+			falcon cloud-compliance controls get <id>
 
-			resources, err := compliance.GetControls(cmd.Context(), client, ids)
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(out), controlTableDef)
-			return printer.Print(f.IOStreams.Out, resources)
-		},
-	}
-
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	cmdutil.AddOutputFlag(cmd, &out)
-	return cmd
+			# Get the controls that match a filter, as JSON
+			falcon cloud-compliance controls list --filter "compliance_control_authority:'CIS'" --columns code --no-headers |
+			  falcon cloud-compliance controls get - --output json
+		`),
+		Table: controlTableDef,
+		Get:   compliance.GetControls,
+		ID:    func(c *models.ApimodelsControl) string { return str(c.UUID) },
+	})
 }
 
 func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
@@ -198,10 +190,14 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 		Use:         "create",
 		Short:       "Create a compliance control",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
+		Long: templates.LongDesc(`
+			Create a compliance control in a section of a framework. The
+			name, the framework ID and the section name are required.`),
 		Example: templates.Examples(`
-            # Create a control in a framework
-            falcon cloud-compliance controls create --name "Encryption at rest" --framework-id <uuid> --section-name "Data Protection"
-        `),
+			# Create a control in a framework
+			falcon cloud-compliance controls create --name "Encryption at rest" --framework-id <framework-id> --section-name "Data Protection"
+		`),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create compliance control " + strconv.Quote(opts.name), Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -231,10 +227,10 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.name, "name", "", "Control name (required)")
+	cmd.Flags().StringVar(&opts.name, "name", "", "Control name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Control description")
-	cmd.Flags().StringVar(&opts.frameworkID, "framework-id", "", "Framework UUID (required)")
-	cmd.Flags().StringVar(&opts.sectionName, "section-name", "", "Section name (required)")
+	cmd.Flags().StringVar(&opts.frameworkID, "framework-id", "", "Framework UUID")
+	cmd.Flags().StringVar(&opts.sectionName, "section-name", "", "Section name")
 	_ = cmd.MarkFlagRequired("name")
 	_ = cmd.MarkFlagRequired("framework-id")
 	_ = cmd.MarkFlagRequired("section-name")
@@ -242,35 +238,20 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 }
 
 func newCmdControlsDelete(f *factory.Factory) *cobra.Command {
-	var ids []string
-
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "id",
+		Noun:        "compliance control",
 		Short:       "Delete compliance controls",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "compliance control", "compliance controls"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
-			if err != nil || !proceed {
-				return err
-			}
+		Long:        `Delete one or more compliance controls by ID.`,
+		Example: templates.Examples(`
+			# Delete a compliance control
+			falcon cloud-compliance controls delete <id>
 
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := compliance.DeleteControls(cmd.Context(), client, ids); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d compliance control(s)\n", len(ids))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-compliance controls delete <id> <id> --dry-run
+			falcon cloud-compliance controls delete <id> <id> --yes
+		`),
+		Delete: compliance.DeleteControls,
+	})
 }

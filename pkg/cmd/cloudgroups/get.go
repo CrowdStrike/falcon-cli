@@ -25,41 +25,28 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/groups"
-	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
 func NewCmdGet(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var out string
-
-	cmd := &cobra.Command{
-		Use:         "get",
+	return cmdutil.NewGetCmd(f, cmdutil.GetCmd[*models.AssetgroupmanagerV1CloudGroup]{
+		Arg:         "id",
+		Noun:        "cloud group",
 		Short:       "Get cloud groups by ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsRead),
-		Long:        templates.LongDesc(`Get one or more Falcon Cloud Security asset groups by ID.`),
+		Long:        `Get one or more Falcon Cloud Security asset groups by ID.`,
 		Example: templates.Examples(`
-            # Get a specific cloud group
-            falcon cloud-groups get --ids <id>
-        `),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			falconClient, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
+			# Get a cloud group
+			falcon cloud-groups get <id>
 
-			resources, err := groups.Get(cmd.Context(), falconClient, ids)
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(out), groupTableDef)
-			return printer.Print(f.IOStreams.Out, resources)
-		},
-	}
-
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	cmdutil.AddOutputFlag(cmd, &out)
-	return cmd
+			# Get every production group, as JSON
+			falcon cloud-groups list --filter "environment:'production'" --columns id --no-headers |
+			  falcon cloud-groups get - --output json
+		`),
+		Table: groupTableDef,
+		Get:   groups.Get,
+		ID:    func(g *models.AssetgroupmanagerV1CloudGroup) string { return g.ID },
+	})
 }

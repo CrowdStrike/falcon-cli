@@ -30,7 +30,7 @@ falcon hosts uncontain <device-id>
 | Command | Description |
 |---------|-------------|
 | [`falcon hosts contain`](#falcon-hosts-contain) | Network contain hosts |
-| [`falcon hosts get`](#falcon-hosts-get) | Describe hosts by device ID |
+| [`falcon hosts get`](#falcon-hosts-get) | Get hosts by device ID |
 | [`falcon hosts list`](#falcon-hosts-list) | List hosts |
 | [`falcon hosts uncontain`](#falcon-hosts-uncontain) | Lift network containment from hosts |
 
@@ -38,14 +38,14 @@ All commands also take the [global flags](README.md#global-flags).
 
 ## falcon hosts contain
 
-Network contain one or more hosts, selected by device ID or by an FQL filter.
+Network contain one or more hosts, selected by device ID or by an FQL filter. Give the device IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 A contained host can only talk to the CrowdStrike cloud and the IPs allowed by its containment policy. Because this cuts hosts off the network, the command shows how many hosts match and asks for confirmation. Pass --yes to skip the prompt; without it the command refuses to run when it cannot prompt (no terminal, or FALCON_DISABLE_PROMPT=true). Use --dry-run to list the hosts without changing anything.
 
 Requests are sent in batches of 100 hosts. The API accepts the request and the sensor applies it when it next checks in; the host status moves to "containment_pending" and then "contained". If any host is not accepted, the command exits non-zero and reports how many succeeded.
 
 ```
-falcon hosts contain [<device-id>...] [--filter <fql>] [flags]
+falcon hosts contain [<device-id>... | -] [flags]
 ```
 
 > [!IMPORTANT]
@@ -67,6 +67,9 @@ falcon hosts contain --filter "platform_name:'Windows'+tags:'FalconGroupingTags/
 
 # Contain every matching host without prompting (for scripts)
 falcon hosts contain --filter "tags:'FalconGroupingTags/compromised'" --yes
+
+# Contain the hosts in a file of device IDs, one per line
+falcon hosts contain - --yes < device-ids.txt
 ```
 
 **Flags**
@@ -84,12 +87,12 @@ falcon hosts contain --filter "tags:'FalconGroupingTags/compromised'" --yes
 
 ## falcon hosts get
 
-Get details for one or more hosts by device ID.
+Get details for one or more hosts by device ID. Give the IDs as arguments, or give "-" to read them from stdin, one per line.
 
 The command prints the hosts it found. If any device ID matched no host, it then fails and names those IDs.
 
 ```
-falcon hosts get <device-id>... [flags]
+falcon hosts get <device-id>... | - [flags]
 ```
 
 **Required API scopes**
@@ -99,11 +102,15 @@ falcon hosts get <device-id>... [flags]
 **Examples**
 
 ```bash
-# Describe a host
+# Get a host
 falcon hosts get 4f1a7c2e9b3d4e5f8a6b0c1d2e3f4a5b
 
-# Describe several hosts and emit full records as JSON
+# Get several hosts, as full records in JSON
 falcon hosts get <device-id> <device-id> --output json
+
+# Get every Linux host from a list
+falcon hosts list --filter "platform_name:'Linux'" --columns device_id --no-headers |
+falcon hosts get - --output json
 ```
 
 **Flags**
@@ -163,14 +170,14 @@ falcon hosts list --all --output jsonl
 
 ## falcon hosts uncontain
 
-Lift network containment from one or more hosts, selected by device ID or by an FQL filter.
+Lift network containment from one or more hosts, selected by device ID or by an FQL filter. Give the device IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 The command shows how many hosts match and asks for confirmation. Pass --yes to skip the prompt; without it the command refuses to run when it cannot prompt. Use --dry-run to list the hosts without changing anything.
 
 Requests are sent in batches of 100 hosts. If any host is not accepted, the command exits non-zero and reports how many succeeded.
 
 ```
-falcon hosts uncontain [<device-id>...] [--filter <fql>] [flags]
+falcon hosts uncontain [<device-id>... | -] [flags]
 ```
 
 > [!IMPORTANT]

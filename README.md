@@ -39,7 +39,7 @@ falcon hosts list --filter "platform_name:'Linux'"
 falcon users list
 
 # Reveal a sensor maintenance token (the audit message is required)
-falcon maintenance-token get --device-id <aid> --audit-message "INC-1234 reinstall"
+falcon maintenance-token get <aid> --audit-message "INC-1234 reinstall"
 ```
 
 ## Installation

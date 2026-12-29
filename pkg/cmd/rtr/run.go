@@ -80,7 +80,7 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 	opts := &runOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "run",
+		Use:   "run [<device-id>... | -]",
 		Short: "Run a Real Time Response command on one or more hosts",
 		Annotations: cmdutil.Annotations(
 			falcon.ScopeRTRRead,
@@ -92,7 +92,8 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 			Run a Real Time Response (RTR) command on one or more hosts through a
 			batch session, then print the result for each host.
 
-			Select hosts by ID with --host, or with an FQL host filter with --filter.
+			Select hosts by device ID, given as arguments or as "-" to read them
+			from stdin one per line, or with an FQL host filter with --filter.
 			The first word of --command is the RTR base command. --level selects the
 			RTR permission level and its batch endpoint; the command must be allowed
 			at that level.
@@ -119,7 +120,7 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 			"\n\n" + commandsHelp(),
 		Example: templates.Examples(`
 			# List a directory on one host, with a confirmation prompt
-			falcon rtr run --host <device-id> --command "ls C:\Windows\Temp"
+			falcon rtr run <device-id> --command "ls C:\Windows\Temp"
 
 			# See which hosts a filter selects, and run nothing
 			falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "netstat" --dry-run
@@ -128,21 +129,27 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 			falcon rtr run --filter "platform_name:'Windows'+hostname:'web*'" --command "netstat" --yes
 
 			# Kill a process as an Active Responder
-			falcon rtr run --host <id1>,<id2> --level active-responder --command "kill 1234"
+			falcon rtr run <device-id> <device-id> --level active-responder --command "kill 1234"
 
 			# Run an inline PowerShell script as an RTR Administrator, full JSON output
-			falcon rtr run --host <device-id> --level admin --command 'runscript -Raw=` + "```Get-Process```" + `' --output json
+			falcon rtr run <device-id> --level admin --command 'runscript -Raw=` + "```Get-Process```" + `' --output json
 
 			# Queue the command for hosts that are offline
-			falcon rtr run --host <device-id> --command "ps" --queue-offline
+			falcon rtr run <device-id> --command "ps" --queue-offline
 		`),
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		Args: cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 0 {
+				ids, err := cmdutil.ReadIDs(args, f.IOStreams.In, "device IDs")
+				if err != nil {
+					return err
+				}
+				opts.Hosts = ids
+			}
 			return runRun(cmd.Context(), opts)
 		},
 	}
 
-	cmd.Flags().StringSliceVar(&opts.Hosts, "host", nil, "Host (device) ID to run the command on (repeat flag or comma-separated)")
 	cmd.Flags().StringVar(&opts.Filter, "filter", "", "FQL host filter that selects the hosts (e.g. \"platform_name:'Windows'\")")
 	cmd.Flags().StringVar(&opts.Command, "command", "", "RTR command line to run, e.g. \"ls C:\\Windows\"")
 	cmd.Flags().StringVar(&opts.Level, "level", levelReadOnly.String(), "RTR permission level: read-only, active-responder, or admin")
@@ -154,8 +161,6 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 	// and --queue-offline queues the command to run later.
 	cmdutil.ReadOnlyIf(cmd, "level", levelReadOnly.String())
 	_ = cmd.MarkFlagRequired("command")
-	cmd.MarkFlagsOneRequired("host", "filter")
-	cmd.MarkFlagsMutuallyExclusive("host", "filter")
 
 	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	cmdutil.AddTableFormattingFlags(cmd, &opts.Table, runTableDef.Headers)
@@ -218,6 +223,12 @@ func runRun(ctx context.Context, opts *runOptions) error {
 	}
 	if err := cmdutil.ValidateFQLFilter(opts.Filter); err != nil {
 		return err
+	}
+	switch {
+	case len(opts.Hosts) > 0 && opts.Filter != "":
+		return cmdutil.FlagErrorf("specify device IDs or --filter, not both")
+	case len(opts.Hosts) == 0 && opts.Filter == "":
+		return cmdutil.FlagErrorf("specify at least one device ID, \"-\" to read them from stdin, or --filter")
 	}
 
 	// Every run needs a prompt or --yes. Refuse before any request, the host

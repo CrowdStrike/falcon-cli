@@ -44,7 +44,7 @@ List, get, create, update, and delete compliance controls within frameworks.
 
 ## falcon cloud-compliance controls create
 
-Create a compliance control
+Create a compliance control in a section of a framework. The name, the framework ID and the section name are required.
 
 ```
 falcon cloud-compliance controls create [flags]
@@ -61,7 +61,7 @@ falcon cloud-compliance controls create [flags]
 
 ```bash
 # Create a control in a framework
-falcon cloud-compliance controls create --name "Encryption at rest" --framework-id <uuid> --section-name "Data Protection"
+falcon cloud-compliance controls create --name "Encryption at rest" --framework-id <framework-id> --section-name "Data Protection"
 ```
 
 **Flags**
@@ -70,17 +70,19 @@ falcon cloud-compliance controls create --name "Encryption at rest" --framework-
 |------|------|---------|-------------|
 | `--description` | string |  | Control description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--framework-id` | string |  | Framework UUID (required) |
-| `--name` | string |  | Control name (required) |
-| `--section-name` | string |  | Section name (required) |
+| `--framework-id` | string |  | Framework UUID |
+| `--name` | string |  | Control name |
+| `--section-name` | string |  | Section name |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-compliance controls delete
 
-Delete compliance controls
+Delete one or more compliance controls by ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 ```
-falcon cloud-compliance controls delete [flags]
+falcon cloud-compliance controls delete <id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -90,31 +92,57 @@ falcon cloud-compliance controls delete [flags]
 
 - Cloud Security Policies: Write
 
+**Examples**
+
+```bash
+# Delete a compliance control
+falcon cloud-compliance controls delete <id>
+
+# See what a delete would do, then do it without a prompt
+falcon cloud-compliance controls delete <id> <id> --dry-run
+falcon cloud-compliance controls delete <id> <id> --yes
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-compliance controls get
 
-Get compliance controls by ID
+Get one or more compliance controls by ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no compliance control, the command prints the compliance controls it found and exits 1.
 
 ```
-falcon cloud-compliance controls get [flags]
+falcon cloud-compliance controls get <id>... | - [flags]
 ```
 
 **Required API scopes**
 
 - Cloud Security Policies: Read
 
+**Examples**
+
+```bash
+# Get a compliance control
+falcon cloud-compliance controls get <id>
+
+# Get the controls that match a filter, as JSON
+falcon cloud-compliance controls list --filter "compliance_control_authority:'CIS'" --columns code --no-headers |
+falcon cloud-compliance controls get - --output json
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `--columns` | string |  | Columns to show, comma separated: code, name, authority, section, requirement, origin |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-compliance controls list

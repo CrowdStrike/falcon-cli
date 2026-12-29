@@ -39,16 +39,19 @@ func NewCmdAWSUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:         "update",
+		Use:         "update <account-id>",
 		Short:       "Update an AWS account registration",
 		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationWrite),
 		Long:        templates.LongDesc(`Update an existing AWS account registration with Falcon Cloud Security.`),
 		Example: templates.Examples(`
-            # Update an AWS account
-            falcon cloud-registration aws update --account-id 123456789012
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update AWS account registration " + opts.accountID, Fields: cmdutil.FlagFields(cmd, false)})
+			# Update an AWS account registration
+			falcon cloud-registration aws update 123456789012
+		`),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.accountID = args[0]
+			fields := append([]cmdutil.PlanField{{Name: "account-id", Value: opts.accountID}}, cmdutil.FlagFields(cmd, false)...)
+			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update AWS account registration " + opts.accountID, Fields: fields})
 			if err != nil || !proceed {
 				return err
 			}
@@ -74,7 +77,5 @@ func NewCmdAWSUpdate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.accountID, "account-id", "", "AWS account ID (required)")
-	_ = cmd.MarkFlagRequired("account-id")
 	return cmd
 }

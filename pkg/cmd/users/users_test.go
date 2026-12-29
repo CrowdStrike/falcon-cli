@@ -22,6 +22,7 @@ package users
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -138,12 +139,15 @@ func TestValidationSkipsAPI(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    []string
+		stdin   string
 		wantErr string
 	}{
 		{name: "get without a user", args: []string{"get"}, wantErr: "requires at least 1 arg"},
 		{name: "create without names", args: []string{"create", "--email", "c@example.com"}, wantErr: "required flag(s)"},
 		{name: "create with a bad email", args: []string{"create", "--email", "carol", "--first-name", "C", "--last-name", "C"}, wantErr: "not an email address"},
 		{name: "delete without --yes in a script", args: []string{"delete", "alice@example.com"}, wantErr: ErrConfirmationRequired.Error()},
+		{name: "delete from stdin without --yes", args: []string{"delete", "-"}, stdin: "alice@example.com\n", wantErr: ErrConfirmationRequired.Error()},
+		{name: "get with dash and a user", args: []string{"get", "alice@example.com", "-"}, wantErr: `"-" reads user UUIDs or emails from stdin`},
 		{name: "grant without a role", args: []string{"roles", "grant", "alice@example.com"}, wantErr: "requires at least 2 arg"},
 	}
 
@@ -151,6 +155,7 @@ func TestValidationSkipsAPI(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			env, rec := newUsersEnv(t)
+			env.Factory.IOStreams.In = io.NopCloser(strings.NewReader(tt.stdin))
 
 			_, _, err := env.Run(NewUsersCmd(env.Factory), tt.args...)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {

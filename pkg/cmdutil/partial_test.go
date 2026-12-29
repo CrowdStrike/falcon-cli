@@ -40,3 +40,16 @@ func TestNotFound(t *testing.T) {
 		t.Errorf("NotFound() = %q, want it to contain %q", err, want)
 	}
 }
+
+func TestMissing(t *testing.T) {
+	t.Parallel()
+	type rec struct{ id string }
+	found := []rec{{"A"}, {"c"}}
+	got := Missing([]string{"a", "b", "C", "d"}, found, func(r rec) string { return r.id })
+	if strings.Join(got, ",") != "b,d" {
+		t.Errorf("Missing() = %q, want b,d", got)
+	}
+	if got := Missing([]string{"a"}, found, func(r rec) string { return r.id }); got != nil {
+		t.Errorf("Missing() = %q, want nil", got)
+	}
+}

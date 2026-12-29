@@ -39,7 +39,7 @@ type listCommand struct {
 	// id is the field that list and get share. "" means there is no get
 	// command to check.
 	id string
-	// get is the get command, given IDs as --ids. nil means none.
+	// get is the get command, given IDs as arguments. nil means none.
 	get []string
 }
 
@@ -102,7 +102,7 @@ var _ = Describe("read-only commands", func() {
 
 			needData(len(list), 1, name+"results")
 			ids := field(list, lc.id)
-			got := falcon(append(append([]string{}, lc.get...), "--ids", strings.Join(ids, ","))...).records(ctx)
+			got := falcon(append(append([]string{}, lc.get...), ids...)...).records(ctx)
 			Expect(field(got, lc.id)).To(ConsistOf(ids))
 		})
 	}

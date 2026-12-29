@@ -203,41 +203,21 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 }
 
 func newCmdAzureDelete(f *factory.Factory) *cobra.Command {
-	var tenantIDs []string
-
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "tenant-id",
+		Noun:        "Azure registration",
+		IDs:         "Azure tenant IDs",
 		Short:       "Delete Azure tenant registrations",
 		Annotations: cmdutil.Annotations(falcon.ScopeAzureRegistrationWrite),
-		Long:        templates.LongDesc(`Delete one or more Azure tenant registrations from Falcon Cloud Security.`),
+		Long:        `Delete one or more Azure tenant registrations from Falcon Cloud Security, by tenant ID.`,
 		Example: templates.Examples(`
-            # Delete an Azure registration
-            falcon cloud-registration azure delete --tenant-ids <uuid>
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(tenantIDs), "Azure registration", "Azure registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(tenantIDs)}})
-			if err != nil || !proceed {
-				return err
-			}
+			# Delete an Azure tenant registration
+			falcon cloud-registration azure delete <tenant-id>
 
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := registration.DeleteAzureRegistrations(cmd.Context(), client, tenantIDs); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d Azure registration(s)\n", len(tenantIDs))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringSliceVar(&tenantIDs, "tenant-ids", nil, "Azure tenant IDs to delete (required)")
-	_ = cmd.MarkFlagRequired("tenant-ids")
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-registration azure delete <tenant-id> <tenant-id> --dry-run
+			falcon cloud-registration azure delete <tenant-id> <tenant-id> --yes
+		`),
+		Delete: registration.DeleteAzureRegistrations,
+	})
 }

@@ -45,7 +45,7 @@ func NewAWSCmd(f *factory.Factory) *cobra.Command {
             falcon cloud-registration aws list
 
             # Get a specific AWS account
-            falcon cloud-registration aws get --ids <account-id>
+            falcon cloud-registration aws get <account-id>
         `),
 	}
 

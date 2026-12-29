@@ -55,12 +55,12 @@ var _ = Describe("writes", Label("write"), func() {
 			if deleted {
 				return
 			}
-			res := falcon("cloud-groups", "delete", "--ids", id, "--yes").run(ctx)
+			res := falcon("cloud-groups", "delete", id, "--yes").run(ctx)
 			Expect(res.Code).To(BeZero(), "cleanup failed; delete cloud group %s (%s) by hand, or run make e2e-sweep", id, name)
 		})
 
 		By("getting it back")
-		got := falcon("cloud-groups", "get", "--ids", id).records(ctx)
+		got := falcon("cloud-groups", "get", id).records(ctx)
 		Expect(got).To(HaveLen(1))
 		Expect(str(got[0], "name")).To(Equal(name))
 		selectors, ok := got[0]["selectors"].(map[string]any)
@@ -70,8 +70,8 @@ var _ = Describe("writes", Label("write"), func() {
 		}
 
 		By("updating its description")
-		falcon("cloud-groups", "update", "--id", id, "--description", "falcon-cli e2e test, updated", "--yes").ok(ctx)
-		got = falcon("cloud-groups", "get", "--ids", id).records(ctx)
+		falcon("cloud-groups", "update", id, "--description", "falcon-cli e2e test, updated", "--yes").ok(ctx)
+		got = falcon("cloud-groups", "get", id).records(ctx)
 		Expect(str(got[0], "description")).To(Equal("falcon-cli e2e test, updated"))
 
 		By("finding it with a filter")
@@ -80,7 +80,7 @@ var _ = Describe("writes", Label("write"), func() {
 		}).WithContext(ctx).WithTimeout(time.Minute).WithPolling(5 * time.Second).Should(ContainElement(id))
 
 		By("deleting it")
-		res = falcon("cloud-groups", "delete", "--ids", id, "--yes").ok(ctx)
+		res = falcon("cloud-groups", "delete", id, "--yes").ok(ctx)
 		Expect(string(res.Stdout)).To(ContainSubstring("Deleted 1 cloud group"))
 		deleted = true
 

@@ -42,18 +42,20 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:         "update",
+		Use:         "update <uuid>",
 		Short:       "Update a policy rule",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		Long:        templates.LongDesc(`Update an existing Falcon Cloud Security policy rule.`),
 		Example: templates.Examples(`
-            # Update a rule's severity
-            falcon cloud-policies rules update --id <uuid> --severity 4
+			# Update a rule's severity
+			falcon cloud-policies rules update <uuid> --severity 4
 
-            # Update a rule's name and description
-            falcon cloud-policies rules update --id <uuid> --name "Updated Name" --description "New desc"
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
+			# Update a rule's name and description
+			falcon cloud-policies rules update <uuid> --name "Updated Name" --description "New desc"
+		`),
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.id = args[0]
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update policy rule " + opts.id, Fields: cmdutil.FlagFields(cmd, true)})
 			if err != nil || !proceed {
 				return err
@@ -89,10 +91,8 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.id, "id", "", "Rule UUID to update (required)")
 	cmd.Flags().StringVar(&opts.name, "name", "", "New rule name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New rule description")
 	cmd.Flags().Int64Var(&opts.severity, "severity", 0, "New severity level (1=Informational, 2=Medium, 3=High, 4=Critical)")
-	_ = cmd.MarkFlagRequired("id")
 	return cmd
 }

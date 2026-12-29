@@ -21,8 +21,6 @@
 package cloudregistration
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -33,39 +31,21 @@ import (
 
 // NewCmdAWSDelete represents the cloud-registration aws delete command.
 func NewCmdAWSDelete(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "account-id",
+		Noun:        "AWS account registration",
+		IDs:         "AWS account IDs",
 		Short:       "Delete AWS account registrations",
 		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationWrite),
-		Long:        templates.LongDesc(`Delete one or more AWS account registrations from Falcon Cloud Security.`),
+		Long:        `Delete one or more AWS account registrations from Falcon Cloud Security, by account ID.`,
 		Example: templates.Examples(`
-            # Delete an AWS account registration
-            falcon cloud-registration aws delete --ids 123456789012
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "AWS account registration", "AWS account registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
-			if err != nil || !proceed {
-				return err
-			}
+			# Delete an AWS account registration
+			falcon cloud-registration aws delete 123456789012
 
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := registration.DeleteAWSAccounts(cmd.Context(), client, ids); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d AWS account registration(s)\n", len(ids))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-registration aws delete 123456789012 210987654321 --dry-run
+			falcon cloud-registration aws delete 123456789012 210987654321 --yes
+		`),
+		Delete: registration.DeleteAWSAccounts,
+	})
 }

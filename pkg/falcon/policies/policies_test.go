@@ -21,13 +21,18 @@
 package policies_test
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
+	"github.com/crowdstrike/gofalcon/falcon/client"
 )
 
 const (
@@ -329,4 +334,54 @@ func TestDeleteOverrides(t *testing.T) {
 func TestDeleteOverrides_APIError(t *testing.T) {
 	t.Parallel()
 	assertForbidden(t, policies.DeleteOverrides(t.Context(), falcontest.NewClient(t, forbidden(t)), []string{"o1"}))
+}
+
+// TestGet_Batches checks that GetRules and GetOverrides send 250 IDs in
+// requests of at most falcon.MaxIDsPerRequest.
+func TestGet_Batches(t *testing.T) {
+	t.Parallel()
+	gets := map[string]func(context.Context, *client.CrowdStrikeAPISpecification, []string) (int, error){
+		"GetRules": func(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) (int, error) {
+			got, err := policies.GetRules(ctx, c, ids)
+			return len(got), err
+		},
+		"GetOverrides": func(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) (int, error) {
+			got, err := policies.GetOverrides(ctx, c, ids)
+			return len(got), err
+		},
+	}
+	for name, get := range gets {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			var sizes []int
+			c := falcontest.NewClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ids := r.URL.Query()["ids"]
+				mu.Lock()
+				sizes = append(sizes, len(ids))
+				mu.Unlock()
+				res := []map[string]any{}
+				for _, id := range ids {
+					res = append(res, map[string]any{"uuid": id})
+				}
+				falcontest.WriteJSON(t, w, http.StatusOK, map[string]any{"resources": res})
+			}))
+			ids := make([]string, 250)
+			for i := range ids {
+				ids[i] = fmt.Sprintf("id%d", i)
+			}
+
+			n, err := get(t.Context(), c, ids)
+			if err != nil {
+				t.Fatalf("%s() error = %v", name, err)
+			}
+			if n != len(ids) {
+				t.Errorf("%s() returned %d items, want %d", name, n, len(ids))
+			}
+			slices.Sort(sizes)
+			if !slices.Equal(sizes, []int{50, 100, 100}) {
+				t.Errorf("request sizes = %v, want 50, 100, 100", sizes)
+			}
+		})
+	}
 }

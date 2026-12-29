@@ -214,36 +214,20 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 }
 
 func newCmdOCIDelete(f *factory.Factory) *cobra.Command {
-	var ids []string
-
-	var write cmdutil.WriteOptions
-
-	cmd := &cobra.Command{
-		Use:         "delete",
+	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
+		Arg:         "id",
+		Noun:        "OCI registration",
 		Short:       "Delete OCI registrations",
 		Annotations: cmdutil.Annotations(falcon.ScopeOCIRegistrationWrite),
-		Long:        templates.LongDesc(`Delete one or more OCI tenancy registrations from Falcon Cloud Security.`),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "delete " + cmdutil.Count(len(ids), "OCI registration", "OCI registrations"), Fields: []cmdutil.PlanField{cmdutil.IDsField(ids)}})
-			if err != nil || !proceed {
-				return err
-			}
+		Long:        `Delete one or more OCI tenancy registrations from Falcon Cloud Security, by ID.`,
+		Example: templates.Examples(`
+			# Delete an OCI tenancy registration
+			falcon cloud-registration oci delete <id>
 
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
-
-			if err := registration.DeleteOCITenancies(cmd.Context(), client, ids); err != nil {
-				return err
-			}
-
-			fmt.Fprintf(f.IOStreams.Out, "Deleted %d OCI registration(s)\n", len(ids))
-			return nil
-		},
-	}
-
-	cmdutil.AddWriteFlags(cmd, &write)
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	return cmd
+			# See what a delete would do, then do it without a prompt
+			falcon cloud-registration oci delete <id> <id> --dry-run
+			falcon cloud-registration oci delete <id> <id> --yes
+		`),
+		Delete: registration.DeleteOCITenancies,
+	})
 }

@@ -82,12 +82,12 @@ falcon users create --email jdoe@example.com --first-name Jane --last-name Doe \
 
 ## falcon users delete
 
-Permanently delete one or more users by UUID or login email address.
+Permanently delete one or more users by UUID or login email address. Give them as arguments, or give "-" to read them from stdin, one per line; users from stdin need --yes.
 
 Every user is looked up first; nothing is deleted if any of them does not exist. The command asks for confirmation in an interactive terminal. In scripts, or when FALCON_DISABLE_PROMPT=true, pass --yes to confirm. --dry-run looks the users up, prints them, and deletes nothing.
 
 ```
-falcon users delete <uuid|email>... [flags]
+falcon users delete <uuid|email>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -120,10 +120,10 @@ falcon users delete jdoe@example.com 0d3e5f3a-1b2c-4d5e-8f90-a1b2c3d4e5f6 --yes
 
 ## falcon users get
 
-Get one or more users by UUID or login email address.
+Get one or more users by UUID or login email address. Give them as arguments, or give "-" to read them from stdin, one per line. If any of them matches no user, the command prints nothing and fails.
 
 ```
-falcon users get <uuid|email>... [flags]
+falcon users get <uuid|email>... | - [flags]
 ```
 
 **Required API scopes**

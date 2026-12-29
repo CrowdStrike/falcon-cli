@@ -90,19 +90,21 @@ func ListControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, p 
 	return resources, total, nil
 }
 
-// GetControls returns the compliance controls with the given IDs in a single
-// request. It returns nil when the API returns no payload.
+// GetControls returns the compliance controls with the given IDs, in batches
+// of falcon.MaxIDsPerRequest. An ID that matches no control is left out.
 func GetControls(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsControl, error) {
-	params := cloud_policies.NewGetComplianceControlsParams().WithContext(ctx)
-	params.Ids = ids
-	resp, err := c.CloudPolicies.GetComplianceControls(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "GetComplianceControls")
-	}
-	if resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+	return falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsControl, error) {
+		params := cloud_policies.NewGetComplianceControlsParams().WithContext(ctx)
+		params.Ids = batch
+		resp, err := c.CloudPolicies.GetComplianceControls(params)
+		if err != nil {
+			return nil, falcon.HandleAPIError(err, "GetComplianceControls")
+		}
+		if resp.Payload == nil {
+			return nil, nil
+		}
+		return resp.Payload.Resources, nil
+	})
 }
 
 // CreateControlParams describes the compliance control CreateControl creates.

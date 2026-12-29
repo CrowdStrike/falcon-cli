@@ -91,18 +91,21 @@ func ListRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Lis
 	return rules, total, nil
 }
 
-// GetRules returns the policy rules with the given UUIDs in a single request.
+// GetRules returns the policy rules with the given UUIDs, in batches of
+// falcon.MaxIDsPerRequest. A UUID that matches no rule is left out.
 func GetRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsRule, error) {
-	params := cloud_policies.NewGetRuleParams().WithContext(ctx)
-	params.Ids = ids
-	resp, err := c.CloudPolicies.GetRule(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "GetRule")
-	}
-	if resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+	return falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsRule, error) {
+		params := cloud_policies.NewGetRuleParams().WithContext(ctx)
+		params.Ids = batch
+		resp, err := c.CloudPolicies.GetRule(params)
+		if err != nil {
+			return nil, falcon.HandleAPIError(err, "GetRule")
+		}
+		if resp.Payload == nil {
+			return nil, nil
+		}
+		return resp.Payload.Resources, nil
+	})
 }
 
 // CreateRuleParams describes the policy rule CreateRule creates.

@@ -23,7 +23,7 @@ falcon cloud-registration aws list
 falcon cloud-registration aws create --account-id 123456789012
 
 # Delete an AWS account registration
-falcon cloud-registration aws delete --ids <id>
+falcon cloud-registration aws delete <account-id>
 ```
 
 ## Commands
@@ -67,7 +67,7 @@ List, register, update, and delete AWS cloud account registrations.
 falcon cloud-registration aws list
 
 # Get a specific AWS account
-falcon cloud-registration aws get --ids <account-id>
+falcon cloud-registration aws get <account-id>
 ```
 
 ## falcon cloud-registration aws create
@@ -106,10 +106,12 @@ falcon cloud-registration aws create --account-id 123456789012 --account-type or
 
 ## falcon cloud-registration aws delete
 
-Delete one or more AWS account registrations from Falcon Cloud Security.
+Delete one or more AWS account registrations from Falcon Cloud Security, by account ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 ```
-falcon cloud-registration aws delete [flags]
+falcon cloud-registration aws delete <account-id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -123,7 +125,11 @@ falcon cloud-registration aws delete [flags]
 
 ```bash
 # Delete an AWS account registration
-falcon cloud-registration aws delete --ids 123456789012
+falcon cloud-registration aws delete 123456789012
+
+# See what a delete would do, then do it without a prompt
+falcon cloud-registration aws delete 123456789012 210987654321 --dry-run
+falcon cloud-registration aws delete 123456789012 210987654321 --yes
 ```
 
 **Flags**
@@ -131,15 +137,16 @@ falcon cloud-registration aws delete --ids 123456789012
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration aws get
 
 Get one or more registered AWS accounts by their account IDs.
 
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no AWS account, the command prints the AWS accounts it found and exits 1.
+
 ```
-falcon cloud-registration aws get [flags]
+falcon cloud-registration aws get <account-id>... | - [flags]
 ```
 
 **Required API scopes**
@@ -149,15 +156,22 @@ falcon cloud-registration aws get [flags]
 **Examples**
 
 ```bash
-# Get a specific AWS account
-falcon cloud-registration aws get --ids 123456789012
+# Get an AWS account
+falcon cloud-registration aws get 123456789012
+
+# Get every registered AWS account, as JSON
+falcon cloud-registration aws list --all --columns account_id --no-headers |
+falcon cloud-registration aws get - --output json
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `--columns` | string |  | Columns to show, comma separated: account_id, account_name, type, environment, status, cspm |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-registration aws list
@@ -204,7 +218,7 @@ falcon cloud-registration aws list --all
 Update an existing AWS account registration with Falcon Cloud Security.
 
 ```
-falcon cloud-registration aws update [flags]
+falcon cloud-registration aws update <account-id> [flags]
 ```
 
 > [!IMPORTANT]
@@ -217,15 +231,14 @@ falcon cloud-registration aws update [flags]
 **Examples**
 
 ```bash
-# Update an AWS account
-falcon cloud-registration aws update --account-id 123456789012
+# Update an AWS account registration
+falcon cloud-registration aws update 123456789012
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--account-id` | string |  | AWS account ID (required) |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -270,10 +283,12 @@ falcon cloud-registration azure create --tenant-id <uuid>
 
 ## falcon cloud-registration azure delete
 
-Delete one or more Azure tenant registrations from Falcon Cloud Security.
+Delete one or more Azure tenant registrations from Falcon Cloud Security, by tenant ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 ```
-falcon cloud-registration azure delete [flags]
+falcon cloud-registration azure delete <tenant-id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -286,8 +301,12 @@ falcon cloud-registration azure delete [flags]
 **Examples**
 
 ```bash
-# Delete an Azure registration
-falcon cloud-registration azure delete --tenant-ids <uuid>
+# Delete an Azure tenant registration
+falcon cloud-registration azure delete <tenant-id>
+
+# See what a delete would do, then do it without a prompt
+falcon cloud-registration azure delete <tenant-id> <tenant-id> --dry-run
+falcon cloud-registration azure delete <tenant-id> <tenant-id> --yes
 ```
 
 **Flags**
@@ -295,7 +314,6 @@ falcon cloud-registration azure delete --tenant-ids <uuid>
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--tenant-ids` | stringSlice |  | Azure tenant IDs to delete (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration azure list
@@ -377,10 +395,12 @@ falcon cloud-registration gcp create --entity-id <project-number> --infra-projec
 
 ## falcon cloud-registration gcp delete
 
-Delete one or more GCP registrations from Falcon Cloud Security.
+Delete one or more GCP registrations from Falcon Cloud Security, by registration ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 ```
-falcon cloud-registration gcp delete [flags]
+falcon cloud-registration gcp delete <registration-id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -390,12 +410,22 @@ falcon cloud-registration gcp delete [flags]
 
 - Cloud Security Google Cloud Registration: Write
 
+**Examples**
+
+```bash
+# Delete a GCP registration
+falcon cloud-registration gcp delete <registration-id>
+
+# See what a delete would do, then do it without a prompt
+falcon cloud-registration gcp delete <registration-id> <registration-id> --dry-run
+falcon cloud-registration gcp delete <registration-id> <registration-id> --yes
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration gcp list
@@ -477,10 +507,12 @@ falcon cloud-registration oci create --tenancy-ocid <ocid> --home-region us-ashb
 
 ## falcon cloud-registration oci delete
 
-Delete one or more OCI tenancy registrations from Falcon Cloud Security.
+Delete one or more OCI tenancy registrations from Falcon Cloud Security, by ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 ```
-falcon cloud-registration oci delete [flags]
+falcon cloud-registration oci delete <id>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -490,12 +522,22 @@ falcon cloud-registration oci delete [flags]
 
 - Cloud Security OCI Registration: Write
 
+**Examples**
+
+```bash
+# Delete an OCI tenancy registration
+falcon cloud-registration oci delete <id>
+
+# See what a delete would do, then do it without a prompt
+falcon cloud-registration oci delete <id> <id> --dry-run
+falcon cloud-registration oci delete <id> <id> --yes
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration oci list

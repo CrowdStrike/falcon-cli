@@ -15,13 +15,13 @@ Manage Falcon Cloud Security policies, rules, and related resources. Provides fu
 falcon cloud-policies rules list
 
 # Get a specific rule by ID
-falcon cloud-policies rules get --ids <uuid>
+falcon cloud-policies rules get <uuid>
 
 # Create a custom rule
 falcon cloud-policies rules create --name "My Rule" --severity 3 --provider AWS
 
 # Delete a rule
-falcon cloud-policies rules delete --ids <uuid>
+falcon cloud-policies rules delete <uuid>
 ```
 
 ## Commands
@@ -88,10 +88,12 @@ falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <cr
 
 ## falcon cloud-policies overrides delete
 
-Delete rule overrides
+Delete one or more rule overrides by UUID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
 
 ```
-falcon cloud-policies overrides delete [flags]
+falcon cloud-policies overrides delete <uuid>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -101,31 +103,56 @@ falcon cloud-policies overrides delete [flags]
 
 - Cloud Security Policies: Write
 
+**Examples**
+
+```bash
+# Delete a rule override
+falcon cloud-policies overrides delete <uuid>
+
+# See what a delete would do, then do it without a prompt
+falcon cloud-policies overrides delete <uuid> <uuid> --dry-run
+falcon cloud-policies overrides delete <uuid> <uuid> --yes
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-policies overrides get
 
-Get rule overrides by ID
+Get one or more rule overrides by their UUIDs.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no rule override, the command prints the rule overrides it found and exits 1.
 
 ```
-falcon cloud-policies overrides get [flags]
+falcon cloud-policies overrides get <uuid>... | - [flags]
 ```
 
 **Required API scopes**
 
 - Cloud Security Policies: Read
 
+**Examples**
+
+```bash
+# Get a rule override
+falcon cloud-policies overrides get <uuid>
+
+# Get several rule overrides, as JSON
+falcon cloud-policies overrides get <uuid> <uuid> --output json
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `--columns` | string |  | Columns to show, comma separated: uuid, rule_id, type, crn, region, reason |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-policies rules
@@ -185,8 +212,10 @@ falcon cloud-policies rules create --name "My Custom Rule" --description "Checks
 
 Delete one or more Falcon Cloud Security policy rules by UUID.
 
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+
 ```
-falcon cloud-policies rules delete [flags]
+falcon cloud-policies rules delete <uuid>... | - [flags]
 ```
 
 > [!IMPORTANT]
@@ -200,10 +229,11 @@ falcon cloud-policies rules delete [flags]
 
 ```bash
 # Delete a rule
-falcon cloud-policies rules delete --ids <uuid>
+falcon cloud-policies rules delete <uuid>
 
-# Delete multiple rules
-falcon cloud-policies rules delete --ids <uuid1>,<uuid2>
+# See what a delete would do, then do it without a prompt
+falcon cloud-policies rules delete <uuid> <uuid> --dry-run
+falcon cloud-policies rules delete <uuid> <uuid> --yes
 ```
 
 **Flags**
@@ -211,15 +241,16 @@ falcon cloud-policies rules delete --ids <uuid1>,<uuid2>
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-policies rules get
 
 Get one or more Falcon Cloud Security policy rules by their UUIDs.
 
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no policy rule, the command prints the policy rules it found and exits 1.
+
 ```
-falcon cloud-policies rules get [flags]
+falcon cloud-policies rules get <uuid>... | - [flags]
 ```
 
 **Required API scopes**
@@ -229,18 +260,25 @@ falcon cloud-policies rules get [flags]
 **Examples**
 
 ```bash
-# Get a specific rule
-falcon cloud-policies rules get --ids <uuid>
+# Get a rule
+falcon cloud-policies rules get <uuid>
 
-# Get multiple rules
-falcon cloud-policies rules get --ids <uuid1>,<uuid2>
+# Get several rules
+falcon cloud-policies rules get <uuid> <uuid>
+
+# Get every critical AWS rule, as JSON
+falcon cloud-policies rules list --all --filter "rule_provider:'AWS'+rule_severity:'Critical'" --columns uuid --no-headers |
+falcon cloud-policies rules get - --output json
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
+| `--columns` | string |  | Columns to show, comma separated; see Columns in the command help |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 
 ## falcon cloud-policies rules list
@@ -303,7 +341,7 @@ falcon cloud-policies rules list --all --filter "rule_provider:'AWS'"
 Update an existing Falcon Cloud Security policy rule.
 
 ```
-falcon cloud-policies rules update [flags]
+falcon cloud-policies rules update <uuid> [flags]
 ```
 
 > [!IMPORTANT]
@@ -317,10 +355,10 @@ falcon cloud-policies rules update [flags]
 
 ```bash
 # Update a rule's severity
-falcon cloud-policies rules update --id <uuid> --severity 4
+falcon cloud-policies rules update <uuid> --severity 4
 
 # Update a rule's name and description
-falcon cloud-policies rules update --id <uuid> --name "Updated Name" --description "New desc"
+falcon cloud-policies rules update <uuid> --name "Updated Name" --description "New desc"
 ```
 
 **Flags**
@@ -329,7 +367,6 @@ falcon cloud-policies rules update --id <uuid> --name "Updated Name" --descripti
 |------|------|---------|-------------|
 | `--description` | string |  | New rule description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--id` | string |  | Rule UUID to update (required) |
 | `--name` | string |  | New rule name |
 | `--severity` | int64 |  | New severity level (1=Informational, 2=Medium, 3=High, 4=Critical) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |

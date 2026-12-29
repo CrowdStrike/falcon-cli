@@ -34,18 +34,18 @@ Reveal sensor maintenance (uninstall) tokens.
 
 Choose exactly one target:
 
-- --device-id reveals the token for one or more hosts (AIDs).
+- Device IDs (AIDs), as arguments or "-" to read them from stdin one per line, reveal the token for each of those hosts.
 - --bulk reveals the CID-wide bulk maintenance token, which works on every host in the CID. Store it with care.
 - --filter resolves hosts with a Hosts FQL filter, then reveals a token for each. The command refuses to run if the filter matches more than --max-devices hosts.
 
 --audit-message is required. Falcon records it in the audit log with each reveal, so say why you need the token (for example a ticket number).
 
-With table output and a single target (one --device-id, or --bulk), the command prints only the token so you can capture it in a script. Otherwise it prints a DEVICE_ID / TOKEN table (or CSV with --output csv), or the full records with --output json, jsonl, or toon.
+With table output and a single target (one device ID, or --bulk), the command prints only the token so you can capture it in a script. Otherwise it prints a DEVICE_ID / TOKEN table (or CSV with --output csv), or the full records with --output json, jsonl, or toon.
 
 The token itself is never logged, but --verbose prints raw HTTP traffic, which includes the token.
 
 ```
-falcon maintenance-token get [flags]
+falcon maintenance-token get [<device-id>... | -] [flags]
 ```
 
 **Required API scopes**
@@ -57,10 +57,10 @@ falcon maintenance-token get [flags]
 
 ```bash
 # Reveal one host's token and capture it in a variable
-TOKEN=$(falcon maintenance-token get --device-id <aid> --audit-message "INC-1234 reinstall")
+TOKEN=$(falcon maintenance-token get <aid> --audit-message "INC-1234 reinstall")
 
 # Reveal tokens for several hosts
-falcon maintenance-token get --device-id <aid1>,<aid2> --audit-message "CHG-42 upgrade"
+falcon maintenance-token get <aid1> <aid2> --audit-message "CHG-42 upgrade"
 
 # Reveal the bulk maintenance token
 falcon maintenance-token get --bulk --audit-message "CHG-42 fleet upgrade"
@@ -74,10 +74,9 @@ falcon maintenance-token get --filter "platform_name:'Windows'+groups:'<group-id
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--audit-message` | string |  | Reason for the reveal, recorded in the Falcon audit log (required) |
+| `--audit-message` | string |  | Reason for the reveal, recorded in the Falcon audit log |
 | `--bulk` | bool |  | Reveal the CID-wide bulk maintenance token |
 | `--columns` | string |  | Columns to show, comma separated: device_id, token |
-| `--device-id` | stringSlice |  | One or more host IDs (AIDs) (repeat flag or comma-separated) |
 | `--filter` | string |  | Hosts FQL filter that selects the hosts (e.g. "hostname:'web-01'") |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--max-devices` | int64 | `100` | With --filter, the most hosts to reveal tokens for (1-5000) |

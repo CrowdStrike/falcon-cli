@@ -29,18 +29,21 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
-// GetOverrides returns the rule overrides with the given UUIDs.
+// GetOverrides returns the rule overrides with the given UUIDs, in batches of
+// falcon.MaxIDsPerRequest. A UUID that matches no override is left out.
 func GetOverrides(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsRuleOverride, error) {
-	params := cloud_policies.NewGetRuleOverrideParams().WithContext(ctx)
-	params.Ids = ids
-	resp, err := c.CloudPolicies.GetRuleOverride(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "GetRuleOverride")
-	}
-	if resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+	return falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsRuleOverride, error) {
+		params := cloud_policies.NewGetRuleOverrideParams().WithContext(ctx)
+		params.Ids = batch
+		resp, err := c.CloudPolicies.GetRuleOverride(params)
+		if err != nil {
+			return nil, falcon.HandleAPIError(err, "GetRuleOverride")
+		}
+		if resp.Payload == nil {
+			return nil, nil
+		}
+		return resp.Payload.Resources, nil
+	})
 }
 
 // CreateOverrideParams describes the rule override CreateOverride creates.

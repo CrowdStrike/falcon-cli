@@ -84,10 +84,12 @@ func List(ctx context.Context, c *client.CrowdStrikeAPISpecification, p ListPara
 	return rules, total, nil
 }
 
-// Get returns the suppression rules with the given IDs in a single request.
-// The result is nil when the API returns no rules.
+// Get returns the suppression rules with the given IDs, in batches of
+// falcon.MaxIDsPerRequest. An ID that matches no rule is left out.
 func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsSuppressionRule, error) {
-	rules, err := getRules(ctx, c, ids)
+	rules, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.ApimodelsSuppressionRule, error) {
+		return getRules(ctx, c, batch)
+	})
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "GetSuppressionRules")
 	}

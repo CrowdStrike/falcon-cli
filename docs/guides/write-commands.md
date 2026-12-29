@@ -16,8 +16,8 @@ each one, and they include `create`, `update` and `delete` in every command grou
 
 ```bash
 # See what a delete would do, then do it without a prompt
-falcon cloud-groups delete --ids <id> --dry-run
-falcon cloud-groups delete --ids <id> --yes
+falcon cloud-groups delete <id> --dry-run
+falcon cloud-groups delete <id> --yes
 ```
 
 ## Read-only mode

@@ -21,11 +21,14 @@
 package cloudgroups
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/crowdstrike/falcon-cli/internal/cmdtest"
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 )
 
 const (
@@ -52,9 +55,9 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{name: "list", args: []string{"list", "--output", "csv"}, want: row},
-		{name: "get", args: []string{"get", "--ids", groupID, "--output", "csv"}, want: row},
+		{name: "get", args: []string{"get", groupID, "--output", "csv"}, want: row},
 		{name: "create", args: []string{"create", "--name", "prod", "--yes"}, want: "Created cloud group: " + groupID + "\n"},
-		{name: "delete", args: []string{"delete", "--ids", groupID, "-y"}, want: "Deleted 1 cloud group(s)\n"},
+		{name: "delete", args: []string{"delete", groupID, "-y"}, want: "Deleted 1 cloud group\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -72,18 +75,30 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-func TestRequiredFlagsSkipAPI(t *testing.T) {
+func TestRequiredInputSkipsAPI(t *testing.T) {
 	t.Parallel()
 
-	for _, args := range [][]string{{"create"}, {"get"}, {"delete"}} {
-		t.Run(args[0], func(t *testing.T) {
+	tests := []struct {
+		args    []string
+		wantErr string
+	}{
+		{[]string{"create"}, "required flag(s)"},
+		{[]string{"get"}, "requires at least 1 arg(s)"},
+		{[]string{"delete"}, "requires at least 1 arg(s)"},
+		{[]string{"update", "--name", "x"}, "accepts 1 arg(s)"},
+		{[]string{"get", "--ids", groupID}, "unknown flag: --ids"},
+		{[]string{"update", "--id", groupID}, "unknown flag: --id"},
+		{[]string{"get", groupID, "-"}, `"-" reads cloud group IDs from stdin`},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
 			t.Parallel()
 			rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
 			env := cmdtest.NewEnv(t, rec)
 
-			_, _, err := env.Run(NewGroupsCmd(env.Factory), args...)
-			if err == nil || !strings.Contains(err.Error(), "required flag(s)") {
-				t.Fatalf("error = %v, want a required flag error", err)
+			_, _, err := env.Run(NewGroupsCmd(env.Factory), tt.args...)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
 			}
 			if n := len(rec.Requests("")); n != 0 {
 				t.Errorf("sent %d requests, want none", n)
@@ -99,8 +114,8 @@ func TestWritesNeedConfirmation(t *testing.T) {
 	t.Parallel()
 	writes := map[string][]string{
 		"create": {"create", "--name", "prod", "--environment", "dev"},
-		"update": {"update", "--id", groupID, "--name", "renamed"},
-		"delete": {"delete", "--ids", groupID},
+		"update": {"update", groupID, "--name", "renamed"},
+		"delete": {"delete", groupID},
 	}
 	for name, args := range writes {
 		t.Run(name+" without --yes", func(t *testing.T) {
@@ -142,5 +157,44 @@ func TestWritesNeedConfirmation(t *testing.T) {
 	}
 	if want := "Would create a cloud group:\n  name: prod\n  environment: dev\n"; out != want {
 		t.Errorf("plan = %q, want %q", out, want)
+	}
+}
+
+// TestGet_StdinAndMissing checks that get reads IDs from stdin with "-",
+// and that an ID that matches no group fails after the groups it found.
+func TestGet_StdinAndMissing(t *testing.T) {
+	t.Parallel()
+	rec := cmdtest.NewRecorder(cmdtest.Routes{
+		http.MethodGet + " " + entitiesPath: cmdtest.OK(map[string]any{"resources": []any{group}}),
+	}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	env.Factory.IOStreams.In = io.NopCloser(strings.NewReader(groupID + "\n\nnope\n" + groupID + "\n"))
+
+	out, _, err := env.Run(NewGroupsCmd(env.Factory), "get", "-", "--columns", "id", "--no-headers")
+	if !errors.Is(err, cmdutil.ErrIncomplete) || !strings.Contains(err.Error(), "1 of 2 IDs did not match any cloud group: nope") {
+		t.Fatalf("error = %v, want ErrIncomplete naming nope", err)
+	}
+	if out != groupID+"\n" {
+		t.Errorf("stdout = %q, want the group found", out)
+	}
+	reqs := rec.Requests(entitiesPath)
+	if len(reqs) != 1 || strings.Join(reqs[0].Query["ids"], ",") != groupID+",nope" {
+		t.Errorf("requests = %+v, want one with ids %s,nope", reqs, groupID)
+	}
+}
+
+// TestDelete_StdinNeedsYes checks that IDs from stdin need --yes.
+func TestDelete_StdinNeedsYes(t *testing.T) {
+	t.Parallel()
+	rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	env.Factory.IOStreams.In = io.NopCloser(strings.NewReader(groupID + "\n"))
+
+	_, _, err := env.Run(NewGroupsCmd(env.Factory), "delete", "-")
+	if err == nil || !strings.Contains(err.Error(), "re-run with --yes") {
+		t.Fatalf("error = %v, want a refusal that names --yes", err)
+	}
+	if n := len(rec.Requests("")); n != 0 {
+		t.Errorf("sent %d requests, want none", n)
 	}
 }

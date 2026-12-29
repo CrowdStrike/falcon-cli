@@ -42,7 +42,7 @@ var (
         falcon suppression create --name "Ignore dev buckets" --reason accepted_risk
 
         # Delete suppression rules
-        falcon suppression delete --ids 1a2b3c4d
+        falcon suppression delete 1a2b3c4d
     `)
 )
 

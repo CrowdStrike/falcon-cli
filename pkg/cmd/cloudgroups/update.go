@@ -42,15 +42,17 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	var write cmdutil.WriteOptions
 
 	cmd := &cobra.Command{
-		Use:         "update",
+		Use:         "update <id>",
 		Short:       "Update a cloud group",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudGroupsWrite),
 		Long:        templates.LongDesc(`Update an existing Falcon Cloud Security asset group.`),
 		Example: templates.Examples(`
             # Update a cloud group name
-            falcon cloud-groups update --id <id> --name "New Name"
+            falcon cloud-groups update <id> --name "New Name"
         `),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			opts.id = args[0]
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update cloud group " + opts.id, Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
 				return err
@@ -82,11 +84,9 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.id, "id", "", "Group ID to update")
 	cmd.Flags().StringVar(&opts.name, "name", "", "New name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New description")
 	cmd.Flags().StringVar(&opts.environment, "environment", "", "New environment")
 	cmd.Flags().StringVar(&opts.businessUnit, "business-unit", "", "New business unit")
-	_ = cmd.MarkFlagRequired("id")
 	return cmd
 }

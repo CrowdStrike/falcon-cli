@@ -138,7 +138,7 @@ var _ = Describe("auth and config", Label("auth"), func() {
 	})
 
 	It("refuses a write without --yes when it can't prompt, before it calls the API", func(ctx SpecContext) {
-		res := falcon("cloud-groups", "delete", "--ids", "not-a-real-id").fails(ctx, "re-run with --yes")
+		res := falcon("cloud-groups", "delete", "not-a-real-id").fails(ctx, "re-run with --yes")
 		Expect(res.Stderr).NotTo(ContainSubstring("Deleted"))
 	})
 

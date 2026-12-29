@@ -21,7 +21,7 @@ All commands also take the [global flags](README.md#global-flags).
 
 ## falcon image-assessment create
 
-Create an image assessment policy
+Create a container image assessment policy. The name is required.
 
 ```
 falcon image-assessment create [flags]
@@ -47,15 +47,15 @@ falcon image-assessment create --name "Production Images" --description "Policy 
 |------|------|---------|-------------|
 | `--description` | string |  | Policy description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--name` | string |  | Policy name (required) |
+| `--name` | string |  | Policy name |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon image-assessment delete
 
-Delete an image assessment policy
+Delete a container image assessment policy by ID. The API deletes one policy per call, so the command takes exactly one ID.
 
 ```
-falcon image-assessment delete [flags]
+falcon image-assessment delete <id> [flags]
 ```
 
 > [!IMPORTANT]
@@ -65,12 +65,22 @@ falcon image-assessment delete [flags]
 
 - Falcon Container Image: Write
 
+**Examples**
+
+```bash
+# Delete a policy
+falcon image-assessment delete <id>
+
+# See what a delete would do, then do it without a prompt
+falcon image-assessment delete <id> --dry-run
+falcon image-assessment delete <id> --yes
+```
+
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--id` | string |  | Policy UUID to delete (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon image-assessment list
@@ -103,10 +113,10 @@ falcon image-assessment list --output json
 
 ## falcon image-assessment update
 
-Update an image assessment policy
+Update a container image assessment policy by ID. The command sends every field, set or not: --enabled is true unless you give --enabled=false, and --name and --description are empty unless you set them.
 
 ```
-falcon image-assessment update [flags]
+falcon image-assessment update <id> [flags]
 ```
 
 > [!IMPORTANT]
@@ -120,10 +130,13 @@ falcon image-assessment update [flags]
 
 ```bash
 # Enable a policy
-falcon image-assessment update --id <uuid> --enabled true
+falcon image-assessment update <id> --enabled
 
 # Rename a policy
-falcon image-assessment update --id <uuid> --name "New Name"
+falcon image-assessment update <id> --name "New Name"
+
+# See what an update would do
+falcon image-assessment update <id> --enabled=false --dry-run
 ```
 
 **Flags**
@@ -133,7 +146,6 @@ falcon image-assessment update --id <uuid> --name "New Name"
 | `--description` | string |  | Policy description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--enabled` | bool | `true` | Whether the policy is enabled |
-| `--id` | string |  | Policy UUID (required) |
 | `--name` | string |  | Policy name |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

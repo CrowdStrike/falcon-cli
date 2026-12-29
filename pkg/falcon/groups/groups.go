@@ -97,19 +97,21 @@ func listError(err error) error {
 	return falcon.HandleAPIError(err, "ListCloudGroupsExternal")
 }
 
-// Get returns the cloud groups with the given IDs.
+// Get returns the cloud groups with the given IDs, in batches of
+// falcon.MaxIDsPerRequest. An ID that matches no group is left out.
 func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.AssetgroupmanagerV1CloudGroup, error) {
-	q := cloud_security.NewListCloudGroupsByIDExternalParams().WithContext(ctx)
-	q.Ids = ids
-
-	resp, err := c.CloudSecurity.ListCloudGroupsByIDExternal(q)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "ListCloudGroupsByIDExternal")
-	}
-	if resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
+	return falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: falcon.MaxIDsPerRequest}, func(ctx context.Context, batch []string) ([]*models.AssetgroupmanagerV1CloudGroup, error) {
+		q := cloud_security.NewListCloudGroupsByIDExternalParams().WithContext(ctx)
+		q.Ids = batch
+		resp, err := c.CloudSecurity.ListCloudGroupsByIDExternal(q)
+		if err != nil {
+			return nil, falcon.HandleAPIError(err, "ListCloudGroupsByIDExternal")
+		}
+		if resp.Payload == nil {
+			return nil, nil
+		}
+		return resp.Payload.Resources, nil
+	})
 }
 
 // CreateParams describes the cloud group Create makes.

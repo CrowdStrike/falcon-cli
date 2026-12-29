@@ -92,7 +92,9 @@ func (v *formatValue) Set(s string) error {
 	return fmt.Errorf("use one of %s", strings.Join(v.allowed, ", "))
 }
 
-// AddIDsFlag adds an --ids flag for multi-ID commands.
+// AddIDsFlag adds an --ids flag for multi-ID commands. Only
+// cloud-compliance frameworks and rules use it; the command standard takes
+// IDs as arguments, so remove it when those become list and get.
 func AddIDsFlag(cmd *cobra.Command, p *[]string, required bool) {
 	cmd.Flags().StringSliceVar(p, "ids", nil, "One or more resource IDs (repeat flag or comma-separated)")
 	if required {

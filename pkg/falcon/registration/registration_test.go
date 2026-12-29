@@ -23,12 +23,14 @@ package registration_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/falcontest"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
 	"github.com/crowdstrike/gofalcon/falcon/client"
@@ -167,8 +169,39 @@ func TestGetAWSAccounts_MultiStatusIsNil(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetAWSAccounts() error = %v", err)
 	}
-	if got != nil {
-		t.Errorf("GetAWSAccounts() = %#v, want nil on a 207 response", got)
+	if got == nil || len(got) != 0 {
+		t.Errorf("GetAWSAccounts() = %#v, want an empty, non-nil slice on a 207 response", got)
+	}
+}
+
+func TestGetAWSAccounts_Batches(t *testing.T) {
+	t.Parallel()
+	rec, c := newRecorder(t, func(r request) (int, any) {
+		res := []map[string]any{}
+		for _, id := range r.ids {
+			res = append(res, map[string]any{"account_id": id})
+		}
+		return http.StatusOK, resources(res...)
+	})
+
+	ids := make([]string, 0, falcon.MaxIDsPerRequest+1)
+	for i := range falcon.MaxIDsPerRequest + 1 {
+		ids = append(ids, fmt.Sprintf("a%03d", i))
+	}
+	got, err := registration.GetAWSAccounts(t.Context(), c, ids)
+	if err != nil {
+		t.Fatalf("GetAWSAccounts() error = %v", err)
+	}
+	if len(got) != len(ids) || got[0].AccountID != ids[0] || got[len(got)-1].AccountID != ids[len(ids)-1] {
+		t.Errorf("GetAWSAccounts() returned %d accounts, want %d in order", len(got), len(ids))
+	}
+	reqs := rec.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("got %d requests, want 2", len(reqs))
+	}
+	sizes := []int{len(reqs[0].ids), len(reqs[1].ids)}
+	if sizes[0]+sizes[1] != len(ids) || sizes[0] > falcon.MaxIDsPerRequest || sizes[1] > falcon.MaxIDsPerRequest {
+		t.Errorf("batch sizes = %v, want at most %d each, %d in all", sizes, falcon.MaxIDsPerRequest, len(ids))
 	}
 }
 

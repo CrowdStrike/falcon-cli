@@ -54,7 +54,7 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 	opts := &deleteOptions{Factory: f}
 
 	cmd := &cobra.Command{
-		Use:   "delete <uuid|email>...",
+		Use:   "delete <uuid|email>... | -",
 		Short: "Permanently delete users",
 		Annotations: cmdutil.Annotations(
 			falcon.ScopeUserManagementRead,
@@ -62,6 +62,8 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 		),
 		Long: templates.LongDesc(`
 			Permanently delete one or more users by UUID or login email address.
+			Give them as arguments, or give "-" to read them from stdin, one per
+			line; users from stdin need --yes.
 
 			Every user is looked up first; nothing is deleted if any of them does not exist.
 			The command asks for confirmation in an interactive terminal. In scripts, or when
@@ -79,7 +81,11 @@ func NewCmdDelete(f *factory.Factory) *cobra.Command {
 		`),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			opts.Users = args
+			users, err := cmdutil.ReadIDs(args, f.IOStreams.In, "user UUIDs or emails")
+			if err != nil {
+				return err
+			}
+			opts.Users = users
 			return runDelete(cmd.Context(), opts)
 		},
 	}

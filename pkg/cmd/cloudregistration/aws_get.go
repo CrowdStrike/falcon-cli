@@ -25,45 +25,30 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon/registration"
-	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/models"
 	"github.com/spf13/cobra"
 	"k8s.io/kubectl/pkg/util/templates"
 )
 
 // NewCmdAWSGet represents the cloud-registration aws get command.
 func NewCmdAWSGet(f *factory.Factory) *cobra.Command {
-	var ids []string
-	var out string
-
-	cmd := &cobra.Command{
-		Use:         "get",
+	return cmdutil.NewGetCmd(f, cmdutil.GetCmd[*models.DomainCloudAWSAccountV1]{
+		Arg:         "account-id",
+		Noun:        "AWS account",
+		IDs:         "AWS account IDs",
 		Short:       "Get AWS accounts by ID",
 		Annotations: cmdutil.Annotations(falcon.ScopeAWSRegistrationRead),
-		Long:        templates.LongDesc(`Get one or more registered AWS accounts by their account IDs.`),
+		Long:        `Get one or more registered AWS accounts by their account IDs.`,
 		Example: templates.Examples(`
-            # Get a specific AWS account
-            falcon cloud-registration aws get --ids 123456789012
-        `),
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			client, err := f.FalconClient()
-			if err != nil {
-				return err
-			}
+			# Get an AWS account
+			falcon cloud-registration aws get 123456789012
 
-			accounts, err := registration.GetAWSAccounts(cmd.Context(), client, ids)
-			if err != nil {
-				return err
-			}
-
-			printer := output.NewPrinter(output.Format(out), awsAccountTableDef)
-			if accounts == nil {
-				return printer.Print(f.IOStreams.Out, nil)
-			}
-			return printer.Print(f.IOStreams.Out, accounts)
-		},
-	}
-
-	cmdutil.AddIDsFlag(cmd, &ids, true)
-	cmdutil.AddOutputFlag(cmd, &out)
-	return cmd
+			# Get every registered AWS account, as JSON
+			falcon cloud-registration aws list --all --columns account_id --no-headers |
+			  falcon cloud-registration aws get - --output json
+		`),
+		Table: awsAccountTableDef,
+		Get:   registration.GetAWSAccounts,
+		ID:    func(a *models.DomainCloudAWSAccountV1) string { return a.AccountID },
+	})
 }
