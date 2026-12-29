@@ -1,0 +1,19 @@
+{
+  "meta": {"query_time": 0.01, "trace_id": "trace-pe"},
+  "resources": [
+    {
+      "id": "pf-0001",
+      "name": "procdump.exe",
+      "description": "Sysinternals ProcDump",
+      "file_type": "binary",
+      "platform": ["windows"],
+      "permission_type": "none",
+      "size": 412160,
+      "sha256": "dddd",
+      "created_by": "admin@example.com",
+      "created_timestamp": "2026-09-01T10:00:00Z",
+      "modified_timestamp": "2026-09-01T10:00:00Z"
+    }
+  ],
+  "errors": []
+}

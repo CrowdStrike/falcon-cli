@@ -1,0 +1,73 @@
+// Copyright (c) 2026 CrowdStrike, Inc.
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package kubernetes
+
+import (
+	"fmt"
+
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
+	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/kubernetes"
+	"github.com/crowdstrike/falcon-cli/pkg/output"
+	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/spf13/cobra"
+	"k8s.io/kubectl/pkg/util/templates"
+)
+
+var imageTableDef = &output.TableDefinition{
+	Headers: []string{"REGISTRY", "REPOSITORY", "TAG", "CREATED", "DIGEST"},
+	ID:      "DIGEST",
+	RowFunc: func(item any) []string {
+		r, ok := item.(*models.ModelsAPICustomerAndImage)
+		if !ok {
+			return nil
+		}
+		return []string{strp(r.Registry), strp(r.Repository), strp(r.Tag), cmdutil.FormatDateString(r.CreatedAt), strp(r.Digest)}
+	},
+}
+
+func NewCmdImages(f *factory.Factory) *cobra.Command {
+	opts := &listOptions{}
+
+	cmd := &cobra.Command{
+		Use:         "list",
+		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
+		Short:       "List container images",
+		Long:        templates.LongDesc(`List container images assessed by Falcon.` + "\n" + fmt.Sprintf(pagingHelp, "images")),
+		Example: templates.Examples(`
+            # The first images (30 by default; set page_size in the config to change it)
+            falcon kubernetes images list
+
+            # Filter by registry
+            falcon kubernetes images list --filter "registry:'my-registry'"
+
+            # Every image in a registry
+            falcon kubernetes images list --all --filter "registry:'my-registry'"
+        `),
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runList(cmd, f, opts, imageTableDef, "images", kubernetes.MaxImagePage, kubernetes.ListImages)
+		},
+	}
+	addListFlags(cmd, opts, imageTableDef)
+	return cmd
+}

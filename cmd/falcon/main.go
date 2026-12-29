@@ -1,4 +1,4 @@
-// Copyright (c) 2022 CrowdStrike, Inc.
+// Copyright (c) 2026 CrowdStrike, Inc.
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -23,14 +23,9 @@ package main
 import (
 	"os"
 
-	log "github.com/sirupsen/logrus"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cli"
 )
 
 func main() {
-	if err := cli.Run(); err != nil {
-		log.Fatal(err)
-	}
-	os.Exit(0)
+	os.Exit(cli.Run())
 }

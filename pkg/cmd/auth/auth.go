@@ -1,4 +1,4 @@
-// Copyright (c) 2022 CrowdStrike, Inc.
+// Copyright (c) 2026 CrowdStrike, Inc.
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy
 // of this software and associated documentation files (the "Software"), to deal
@@ -29,14 +29,17 @@ import (
 )
 
 var (
-	longDescAuth = templates.LongDesc(`Initialize the Falcon CLI tool`)
+	longDescAuth = templates.LongDesc(`Manage authentication with the CrowdStrike Falcon API.`)
 	examplesAuth = templates.Examples(`
-	    # Initialize the CrowdStrike Falcon CLI tool
-	    falcon init
-		
-		# Initialize the CrowdStrike Falcon CLI tool with defining OAuth2 client ID and secret
-		falcon init --client-id <client_id> --client-secret <client_secret>
-    `)
+		# Configure the global API credentials interactively
+		falcon auth config
+
+		# Configure the global API credentials without prompting
+		falcon auth config --client-id <client_id> --client-secret <client_secret>
+
+		# Configure a named profile
+		falcon auth config <profile>
+	`)
 )
 
 func NewAuthCmd(f *factory.Factory) *cobra.Command {

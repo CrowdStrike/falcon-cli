@@ -1,33 +1,35 @@
-SHELL = /bin/bash
+# Get the currently used golang install path (in GOPATH/bin, unless GOBIN is set)
+ifeq (,$(shell go env GOBIN))
+GOBIN=$(shell go env GOPATH)/bin
+else
+GOBIN=$(shell go env GOBIN)
+endif
 
-# Build-time variables to inject into binaries
-export VERSION = $(shell (test "$(shell git describe --tags)" = "$(shell git describe --tags --abbrev=0)" && echo $(shell git describe --tags)) || echo $(shell git describe --tags --abbrev=0)+git)
-export GIT_VERSION = $(shell git describe --dirty --tags --always)
-export GIT_COMMIT = $(shell git rev-parse HEAD)
+# Project metadata and build settings.
+BINARY  := falcon
+MODULE  := github.com/crowdstrike/falcon-cli
+MAIN    := ./cmd/falcon/main.go
+DIST    := dist
 
-LOCALBIN ?= $(shell pwd)/bin
-$(LOCALBIN):
-	mkdir -p $(LOCALBIN)
+.PHONY: all
+all: build
 
-# Build settings
-REPO = $(shell go list -m)
-BUILD_DIR = build
-GO_ASMFLAGS = -asmflags "all=-trimpath=$(shell dirname $(PWD))"
-GO_GCFLAGS = -gcflags "all=-trimpath=$(shell dirname $(PWD))"
-GO_BUILD_ARGS = \
-  $(GO_GCFLAGS) $(GO_ASMFLAGS) \
-  -ldflags " \
-    -X '$(REPO)/pkg/version.Version=$(SIMPLE_VERSION)' \
-    -X '$(REPO)/pkg/version.GitVersion=$(GIT_VERSION)' \
-    -X '$(REPO)/pkg/version.GitCommit=$(GIT_COMMIT)' \
-  " \
+##@ General
 
-export GO111MODULE = on
-export CGO_ENABLED = 0
-export PATH := $(PWD)/$(BUILD_DIR):$(PWD)/$(LOCALBIN):$(PATH)
+# The help target prints out all targets with their descriptions organized
+# beneath their categories. The categories are represented by '##@' and the
+# target descriptions by '##'. The awk command is responsible for reading the
+# entire set of makefiles included in this invocation, looking for lines of the
+# file as xyz: ## something, and then pretty-format the target and help. Then,
+# if there's a line with ##@ something, that gets pretty-printed as a category.
+# More info on the usage of ANSI control characters for terminal formatting:
+# https://en.wikipedia.org/wiki/ANSI_escape_code#SGR_parameters
+# More info on the awk command:
+# http://linuxcommand.org/lc3_adv_awk.php
 
-GOLANGCI_VERSION ?= latest
-GOLANGCI_INSTALL_SCRIPT ?= "https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh"
+.PHONY: help
+help: ## Display this help.
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 
 ##@ Development
 
@@ -39,68 +41,110 @@ fmt: ## Run go fmt against code.
 vet: ## Run go vet against code.
 	go vet ./...
 
-.PHONY: fix
-fix: ## Fixup files in the repo.
-	go mod tidy
-	go fmt ./...
-	make setup-lint
-	$(LOCALBIN)/golangci-lint run --fix --timeout=3m12s
+.PHONY: generate
+generate: ## Run go generate (regenerates the command reference in docs/commands).
+	go generate ./...
 
-.PHONY: setup-lint
-setup-lint: ## Setup the lint
-	test -s $(LOCALBIN)/golangci-lint || { curl -sSfL $(GOLANGCI_INSTALL_SCRIPT) | bash -s -- -b $(LOCALBIN) $(subst v,,$(GOLANGCI_VERSION)); }
+.PHONY: docs
+docs: generate ## Regenerate the command reference in docs/commands from the command help.
+
+.PHONY: test
+test: fmt vet ## Run unit tests with the race detector and coverage.
+	go test -race $(shell go list ./... | grep -v /test/e2e) -coverprofile cover.out
+
+# E2E_LABELS is the Ginkgo label filter for test-e2e. The sweep is never part
+# of a test run; GINKGO_LABEL_FILTER narrows the run further. E2E_PROCS is how
+# many specs run at once; each command runs in its own process, so specs are
+# independent. The ginkgo CLI comes from go.mod, so there is nothing to install.
+E2E_LABELS := !sweep$(if $(GINKGO_LABEL_FILTER), && ($(GINKGO_LABEL_FILTER)))
+E2E_PROCS  ?= 4
+GINKGO     := go run github.com/onsi/ginkgo/v2/ginkgo
+E2E_ARGS   := -race --timeout=30m -vv --junit-report=e2e-report.xml
+
+.PHONY: test-e2e
+test-e2e: ## Run live e2e tests against a real Falcon tenant (needs FALCON_CLIENT_ID/SECRET). See docs/development/building.md for FALCON_E2E_STRICT, FALCON_E2E_WRITE and GINKGO_LABEL_FILTER.
+	$(GINKGO) $(E2E_ARGS) --procs=$(E2E_PROCS) --label-filter='$(E2E_LABELS)' ./test/e2e/
+
+.PHONY: e2e-sweep
+e2e-sweep: ## Delete falcon-cli-e2e-* objects that an interrupted write run left (needs FALCON_E2E_WRITE).
+	$(GINKGO) $(E2E_ARGS) --label-filter='sweep' ./test/e2e/
 
 .PHONY: license
-license: ## Add license header to files
-	test -s $(LOCALBIN)/addlicense || GOBIN=$(LOCALBIN) go install github.com/google/addlicense@latest
-	$(LOCALBIN)/addlicense -f LICENSE -l mit pkg/ cmd/ internal/
+license: addlicense ## Run addlicense to add license headers to source code.
+	$(ADDLICENSE) -c 'CrowdStrike, Inc.' -skip yaml -skip yml -skip ini -skip json -skip hcl -skip toml -ignore '**/build/**' -s -f LICENSE $(shell pwd)
 
 .PHONY: lint
-lint: setup-lint ## Run the lint check
-	$(LOCALBIN)/golangci-lint run --timeout=3m12s
+lint: golangci-lint ## Run golangci-lint linter.
+	$(GOLANGCI_LINT) run ./...
 
-.PHONY: clean
-clean: ## Cleanup build artifacts and tool binaries.
-	rm -rf $(BUILD_DIR) dist $(LOCALBIN)
+.PHONY: lint-fix
+lint-fix: golangci-lint ## Run golangci-lint linter and perform fixes.
+	$(GOLANGCI_LINT) run --fix
 
 ##@ Build
 
-.PHONY: install
-install: ## Install falcon
-	go install $(GO_BUILD_ARGS) ./cmd/falcon
-
 .PHONY: build
-build: ## Build falcon.
-	@echo $(VERSION)
-	@mkdir -p $(BUILD_DIR)
-	go build $(GO_BUILD_ARGS) -o $(BUILD_DIR) ./cmd/falcon
+build: fmt vet ## Build the falcon binary for the host platform.
+	go build -trimpath -o $(BINARY) $(MAIN)
 
-##@ Test
+.PHONY: run
+run: fmt vet ## Run falcon from your system.
+	go run $(MAIN)
 
-.PHONY: test
-test: test-static #test-e2e ## Run all tests
+.PHONY: clean
+clean: ## Remove build, packaging, and tool artifacts.
+	rm -rf $(BINARY) $(DIST) cover.out bin/
 
-.PHONY: test-static
-test-static: test-sanity test-unit ## Run all golang tests
+##@ Packaging
 
-.PHONY: test-sanity
-test-sanity: fix ## Test repo formatting, linting, etc.
-	git diff --exit-code # fast-fail if fix produced changes
-	go vet ./...
-	make setup-lint
-	make lint
-	git diff --exit-code # diff again to ensure other checks don't change repo
+.PHONY: snapshot
+snapshot: goreleaser ## Build unpublished per-platform binaries into dist/ via goreleaser.
+	$(GORELEASER) release --snapshot --clean
 
-.PHONY: test-unit
-TEST_PKGS = $(shell go list ./... | grep -v -E 'github.com/crowdstrike/falcon-cli/test/')
-test-unit: ## Run unit tests
-	go test -coverprofile=coverage.out -covermode=count -short $(TEST_PKGS)
+##@ Dependencies
 
-.DEFAULT_GOAL := help
-.PHONY: help
-help: ## Show this help screen.
-	@echo 'Usage: make <OPTIONS> ... <TARGETS>'
-	@echo ''
-	@echo 'Available targets are:'
-	@echo ''
-	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-25s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
+## Location to install dependencies to
+LOCALBIN ?= $(shell pwd)/bin
+$(LOCALBIN):
+	mkdir -p $(LOCALBIN)
+
+## Tool Binaries
+GOLANGCI_LINT = $(LOCALBIN)/golangci-lint
+ADDLICENSE = $(LOCALBIN)/addlicense
+GORELEASER = $(LOCALBIN)/goreleaser
+
+## Tool Versions
+GOLANGCI_LINT_VERSION ?= v2.15.0
+ADDLICENSE_VERSION ?= latest
+GORELEASER_VERSION ?= v2.18.2
+
+.PHONY: golangci-lint
+golangci-lint: $(GOLANGCI_LINT) ## Download golangci-lint locally if necessary.
+$(GOLANGCI_LINT): $(LOCALBIN)
+	$(call go-install-tool,$(GOLANGCI_LINT),github.com/golangci/golangci-lint/v2/cmd/golangci-lint,$(GOLANGCI_LINT_VERSION))
+
+.PHONY: addlicense
+addlicense: $(ADDLICENSE) ## Download addlicense locally if necessary.
+$(ADDLICENSE): $(LOCALBIN)
+	$(call go-install-tool,$(ADDLICENSE),github.com/google/addlicense,$(ADDLICENSE_VERSION))
+
+.PHONY: goreleaser
+goreleaser: $(GORELEASER) ## Download goreleaser locally if necessary.
+$(GORELEASER): $(LOCALBIN)
+	$(call go-install-tool,$(GORELEASER),github.com/goreleaser/goreleaser/v2,$(GORELEASER_VERSION))
+
+# go-install-tool will 'go install' any package with custom target and name of binary, if it doesn't exist
+# $1 - target path with name of binary
+# $2 - package url which can be installed
+# $3 - specific version of package
+define go-install-tool
+@[ -f "$(1)-$(3)" ] || { \
+set -e; \
+package=$(2)@$(3) ;\
+echo "Downloading $${package}" ;\
+rm -f $(1) || true ;\
+GOBIN=$(LOCALBIN) go install $${package} ;\
+mv $(1) $(1)-$(3) ;\
+} ;\
+ln -sf $(1)-$(3) $(1)
+endef
