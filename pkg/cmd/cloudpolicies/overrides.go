@@ -21,8 +21,6 @@
 package cloudpolicies
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -107,6 +105,7 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -145,14 +144,15 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(created) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Created rule override: %s\n", created[0])
+			if len(created) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, map[string]string{"uuid": created[0]}, created[0])
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.ruleID, "rule-id", "", "Rule UUID to override")
 	cmd.Flags().StringVar(&opts.overrideType, "type", "", "Override type (disable, severity_change)")
 	cmd.Flags().StringVar(&opts.crn, "crn", "", "Cloud resource name / account scope")

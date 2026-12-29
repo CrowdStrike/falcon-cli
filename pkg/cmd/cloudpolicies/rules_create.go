@@ -21,7 +21,6 @@
 package cloudpolicies
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -44,6 +43,7 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 		logic       string
 	}{}
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -77,15 +77,15 @@ func NewCmdRulesCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(rules) > 0 {
-				rule := rules[0]
-				fmt.Fprintf(f.IOStreams.Out, "Created rule: %s (%s)\n", deref(rule.Name), deref(rule.UUID))
+			if len(rules) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, rules[0], deref(rules[0].UUID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Rule name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Rule description")
 	cmdutil.StringChoiceVar(cmd, &opts.provider, "provider", "", "Cloud provider", policies.Providers)

@@ -22,7 +22,7 @@ package e2e_test
 
 import (
 	"fmt"
-	"regexp"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -46,9 +46,9 @@ var _ = Describe("writes", Label("write"), func() {
 		name := fmt.Sprintf("%s%d", e2ePrefix, time.Now().UnixNano())
 
 		res := falcon("cloud-groups", "create", "--name", name, "--description", "falcon-cli e2e test, safe to delete", "--yes").ok(ctx)
-		m := regexp.MustCompile(`Created cloud group: (\S+)`).FindSubmatch(res.Stdout)
-		Expect(m).NotTo(BeNil(), "create printed no ID:\n%s", res.Stdout)
-		id := string(m[1])
+		// Stdout is the new ID alone, so id=$(falcon cloud-groups create ...) works.
+		id := strings.TrimSuffix(string(res.Stdout), "\n")
+		Expect(id).To(MatchRegexp(`^\S+$`), "create printed more than the ID:\n%s", res.Stdout)
 
 		deleted := false
 		DeferCleanup(func(ctx SpecContext) {

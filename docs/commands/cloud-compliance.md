@@ -76,6 +76,7 @@ falcon cloud-compliance controls create --name "Encryption at rest" --framework-
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--framework-id` | string |  | Framework UUID (required) |
 | `--name` | string |  | Control name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--section-name` | string |  | Section name (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

@@ -101,6 +101,7 @@ falcon cloud-groups create --name "Production" --description "Production assets"
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--environment` | string |  | Environment: dev, test, stage or prod |
 | `--name` | string |  | Group name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-groups delete

@@ -101,6 +101,7 @@ falcon cloud-registration aws create --account-id 123456789012 --account-type or
 | `--account-id` | string |  | AWS account ID (required) |
 | `--account-type` | string | `commercial` | Account type: commercial or gov |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration aws delete
@@ -255,6 +256,7 @@ falcon cloud-registration azure create --tenant-id <uuid>
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--tenant-id` | string |  | Azure tenant ID (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -375,6 +377,7 @@ falcon cloud-registration gcp create --entity-id <project-number> --infra-projec
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--entity-id` | string |  | GCP project number or organization ID (required) |
 | `--infra-project-id` | string |  | Infrastructure project ID (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration gcp delete
@@ -492,6 +495,7 @@ falcon cloud-registration oci create --tenancy-ocid <ocid> --home-region us-ashb
 |------|------|---------|-------------|
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--home-region` | string |  | OCI home region (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--tenancy-ocid` | string |  | OCI tenancy OCID (required) |
 | `--user-email` | string |  | User email for notifications (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |

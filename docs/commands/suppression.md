@@ -63,6 +63,7 @@ falcon suppression create --name "My Rule" --description "Suppress false positiv
 | `--domain` | string | `CSPM` | Rule domain |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--name` | string |  | Name of the suppression rule (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--reason` | string | `false-positive` | Suppression reason: false-positive, accept-risk or compensating-control |
 | `--rule-selection-type` | string | `rule_selection_filter` | Rule selection type: all_rules or rule_selection_filter |
 | `--scope-type` | string | `all_assets` | Scope type: all_assets or asset_filter |

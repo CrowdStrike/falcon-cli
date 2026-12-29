@@ -21,8 +21,6 @@
 package cloudregistration
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -38,6 +36,7 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
 		accountType string
 	}{}
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -71,15 +70,15 @@ func NewCmdAWSCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(accounts) > 0 {
-				acct := accounts[0]
-				fmt.Fprintf(f.IOStreams.Out, "Registered AWS account: %s (%s)\n", acct.AccountID, acct.AccountName)
+			if len(accounts) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, accounts[0], accounts[0].AccountID)
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.accountID, "account-id", "", "AWS account ID")
 	cmdutil.StringChoiceVar(cmd, &opts.accountType, "account-type", "commercial", "Account type", registration.AWSAccountTypes)
 	_ = cmd.MarkFlagRequired("account-id")

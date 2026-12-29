@@ -21,6 +21,7 @@ package cmdutil
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -42,6 +43,22 @@ func TestInBatches_Canceled(t *testing.T) {
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("result %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestPrintCreated(t *testing.T) {
+	t.Parallel()
+	rec := map[string]string{"id": "x1", "name": "n"}
+	for _, tt := range []struct{ format, want string }{
+		{"", "x1\n"},
+		{"table", "x1\n"},
+		{"csv", "x1\n"},
+		{"jsonl", `{"id":"x1","name":"n"}` + "\n"},
+	} {
+		var b strings.Builder
+		if err := PrintCreated(&b, tt.format, rec, "x1"); err != nil || b.String() != tt.want {
+			t.Errorf("format %q: %q, %v; want %q", tt.format, b.String(), err, tt.want)
 		}
 	}
 }

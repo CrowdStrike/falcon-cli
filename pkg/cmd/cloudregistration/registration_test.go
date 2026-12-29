@@ -257,7 +257,7 @@ func TestCreate_ChoiceFlags(t *testing.T) {
 	t.Parallel()
 	routes := cmdtest.Routes{
 		http.MethodPost + " " + awsEntitiesPath: {Status: http.StatusCreated, Body: map[string]any{"resources": []any{map[string]any{"account_id": accountID}}}},
-		http.MethodPost + " " + gcpRegPath:      {Status: http.StatusCreated, Body: map[string]any{"resources": []any{map[string]any{"infra_project_id": "p"}}}},
+		http.MethodPost + " " + gcpRegPath:      {Status: http.StatusCreated, Body: map[string]any{"resources": []any{map[string]any{"infra_project_id": "p", "registration_id": "r1"}}}},
 	}
 	for _, tt := range []struct {
 		name   string
@@ -266,18 +266,23 @@ func TestCreate_ChoiceFlags(t *testing.T) {
 		args   []string
 		field  string
 		want   string
+		wantID string
 	}{
-		{"aws default", NewCmdAWSCreate, awsEntitiesPath, []string{"--account-id", accountID}, "account_type", "commercial"},
-		{"aws gov", NewCmdAWSCreate, awsEntitiesPath, []string{"--account-id", accountID, "--account-type", "GOV"}, "account_type", "gov"},
-		{"gcp default", newCmdGCPCreate, gcpRegPath, []string{"--entity-id", "1", "--infra-project-id", "p"}, "deployment_method", "terraform-native"},
-		{"gcp infra manager", newCmdGCPCreate, gcpRegPath, []string{"--entity-id", "1", "--infra-project-id", "p", "--deployment-method", "Infrastructure-Manager"}, "deployment_method", "infrastructure-manager"},
+		{"aws default", NewCmdAWSCreate, awsEntitiesPath, []string{"--account-id", accountID}, "account_type", "commercial", accountID},
+		{"aws gov", NewCmdAWSCreate, awsEntitiesPath, []string{"--account-id", accountID, "--account-type", "GOV"}, "account_type", "gov", accountID},
+		{"gcp default", newCmdGCPCreate, gcpRegPath, []string{"--entity-id", "1", "--infra-project-id", "p"}, "deployment_method", "terraform-native", "r1"},
+		{"gcp infra manager", newCmdGCPCreate, gcpRegPath, []string{"--entity-id", "1", "--infra-project-id", "p", "--deployment-method", "Infrastructure-Manager"}, "deployment_method", "infrastructure-manager", "r1"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			rec := cmdtest.NewRecorder(routes.Handler(t))
 			env := cmdtest.NewEnv(t, rec)
-			if _, _, err := env.Run(tt.newCmd(env.Factory), append(tt.args, "--yes")...); err != nil {
+			out, _, err := env.Run(tt.newCmd(env.Factory), append(tt.args, "--yes")...)
+			if err != nil {
 				t.Fatal(err)
+			}
+			if out != tt.wantID+"\n" {
+				t.Errorf("stdout = %q, want the new ID alone", out)
 			}
 			resources, _ := rec.Requests(tt.path)[0].JSON(t)["resources"].([]any)
 			if len(resources) != 1 {

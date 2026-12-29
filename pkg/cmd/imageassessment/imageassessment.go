@@ -131,6 +131,7 @@ func newCmdPoliciesCreate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -162,15 +163,15 @@ func newCmdPoliciesCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(created) > 0 {
-				p := created[0]
-				fmt.Fprintf(f.IOStreams.Out, "Created image assessment policy: %s (%s)\n", deref(p.Name), deref(p.PolicyID))
+			if len(created) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, created[0], deref(created[0].PolicyID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Policy name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Policy description")
 	_ = cmd.MarkFlagRequired("name")

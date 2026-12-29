@@ -199,7 +199,8 @@ A command that changes tenant state follows [Write commands](../guides/write-com
   function, so only those IDs fail, each with its own error. When the API names no ID, every ID in the batch shows
   the batch's error.
 - `create` prints the new record's ID on stdout, alone on one line, so `id=$(falcon cloud-groups create ...)` works.
-  With `-o json` it prints the record.
+  With `-o json` it prints the record. Use `cmdutil.PrintCreated`. A note, such as the roles that `users create`
+  granted, goes to stderr. A `create` and a `delete` take `-o`. **(tested)**
 
 ## Help text
 

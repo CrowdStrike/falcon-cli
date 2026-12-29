@@ -77,6 +77,7 @@ falcon users create --email jdoe@example.com --first-name Jane --last-name Doe \
 | `--email` | string |  | Email address, used as the user's Falcon login (required) |
 | `--first-name` | string |  | First name (required) |
 | `--last-name` | string |  | Last name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--role` | stringSlice |  | Role ID to grant (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

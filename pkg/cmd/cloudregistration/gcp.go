@@ -22,7 +22,6 @@ package cloudregistration
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -167,6 +166,7 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -198,14 +198,16 @@ func newCmdGCPCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(registrations) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Registered GCP project: %s\n", registrations[0].InfraProjectID)
+			if len(registrations) == 0 {
+				return nil
 			}
-			return nil
+			// gcp delete takes the registration ID.
+			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, registrations[0], registrations[0].RegistrationID)
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.entityID, "entity-id", "", "GCP project number or organization ID")
 	cmd.Flags().StringVar(&opts.infraProjectID, "infra-project-id", "", "Infrastructure project ID")
 	cmdutil.StringChoiceVar(cmd, &opts.deploymentMethod, "deployment-method", "terraform-native", "Deployment method", registration.GCPDeploymentMethods)

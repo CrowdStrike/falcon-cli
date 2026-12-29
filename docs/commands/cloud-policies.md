@@ -80,6 +80,7 @@ falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <cr
 | `--crn` | string |  | Cloud resource name / account scope (required) |
 | `--details` | string | `{}` | Override details JSON |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--reason` | string |  | Reason for override (required) |
 | `--rule-id` | string |  | Rule UUID to override (required) |
 | `--target-region` | string | `*` | Target region ('*' for all) |
@@ -210,6 +211,7 @@ falcon cloud-policies rules create --name "My Custom Rule" --description "Checks
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--logic` | string |  | Rule logic expression |
 | `--name` | string |  | Rule name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--provider` | string |  | Cloud provider: aws, azure, gcp, oci, aspm, kubernetes or general (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

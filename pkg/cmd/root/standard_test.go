@@ -112,6 +112,14 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return missingFlags(c, listFlags)
 	},
+	// A create prints the new ID, or the record with -o, and a delete prints
+	// a row for each ID, so both take -o.
+	"write-output": func(c *cobra.Command) string {
+		if c.Name() != "create" && c.Name() != "delete" {
+			return ""
+		}
+		return missingFlags(c, []string{"output"})
+	},
 	// A get command prints records, so it has the table flags.
 	"get-flags": func(c *cobra.Command) string {
 		if c.Name() != "get" || c.LocalFlags().Lookup("output") == nil {

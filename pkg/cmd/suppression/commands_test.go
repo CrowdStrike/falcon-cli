@@ -175,8 +175,12 @@ func TestCreate_ChoiceFlags(t *testing.T) {
 	} {
 		rec := cmdtest.NewRecorder(routes.Handler(t))
 		env := cmdtest.NewEnv(t, rec)
-		if _, _, err := env.Run(NewSuppressionCmd(env.Factory), append([]string{"create", "--name", "n", "--yes"}, tt.args...)...); err != nil {
+		out, _, err := env.Run(NewSuppressionCmd(env.Factory), append([]string{"create", "--name", "n", "--yes"}, tt.args...)...)
+		if err != nil {
 			t.Fatalf("%v: %v", tt.args, err)
+		}
+		if out != ruleID+"\n" {
+			t.Errorf("%v: stdout = %q, want the new ID alone", tt.args, out)
 		}
 		body := rec.Requests(entitiesPath)[0].JSON(t)
 		for k, v := range tt.want {

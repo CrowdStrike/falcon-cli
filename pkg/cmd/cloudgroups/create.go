@@ -21,8 +21,6 @@
 package cloudgroups
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -39,6 +37,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 		businessUnit string
 	}{}
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -71,14 +70,15 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(ids) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Created cloud group: %s\n", ids[0])
+			if len(ids) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintCreated(f.IOStreams.Out, createOut, map[string]string{"id": ids[0]}, ids[0])
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Group name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Group description")
 	cmdutil.StringChoiceVar(cmd, &opts.environment, "environment", "", "Environment", groups.Environments)

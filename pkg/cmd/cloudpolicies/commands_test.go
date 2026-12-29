@@ -221,8 +221,16 @@ func TestRulesCreate_ChoiceFlags(t *testing.T) {
 		http.MethodPost + " " + rulesPath: cmdtest.OK(map[string]any{"resources": []any{rule}}),
 	}.Handler(t))
 	env := cmdtest.NewEnv(t, rec)
-	if _, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "create", "--name", "n", "--description", "d", "--provider", "azure", "--domain", "runtime", "--yes"); err != nil {
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "create", "--name", "n", "--description", "d", "--provider", "azure", "--domain", "runtime", "--yes")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if out != ruleUUID+"\n" {
+		t.Errorf("stdout = %q, want the new UUID alone", out)
+	}
+	out, _, err = env.Run(NewPoliciesCmd(env.Factory), "rules", "create", "--name", "n", "--description", "d", "--provider", "aws", "--yes", "-o", "json")
+	if err != nil || !strings.Contains(out, `"uuid": "`+ruleUUID+`"`) || !strings.Contains(out, `"name": "Public bucket"`) {
+		t.Errorf("-o json: stdout = %q, error %v; want the rule", out, err)
 	}
 	body := rec.Requests(rulesPath)[0].JSON(t)
 	if body["provider"] != "Azure" || body["domain"] != "Runtime" {
