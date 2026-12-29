@@ -48,11 +48,12 @@ falcon image-assessment create --name "Production Images" --description "Policy 
 | `--description` | string |  | Policy description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--name` | string |  | Policy name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon image-assessment delete
 
-Delete a container image assessment policy by ID. The API deletes one policy per call, so the command takes exactly one ID.
+Delete a container image assessment policy by ID. The API deletes one policy per call, so the command takes exactly one ID. It prints a row with the result, as every delete does.
 
 ```
 falcon image-assessment delete <id> [flags]
@@ -80,7 +81,12 @@ falcon image-assessment delete <id> --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, policy_id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon image-assessment list
@@ -119,7 +125,7 @@ falcon image-assessment list --output json
 
 ## falcon image-assessment update
 
-Update a container image assessment policy by ID. The command sends every field, set or not: --enabled is true unless you give --enabled=false, and --name and --description are empty unless you set them.
+Update a container image assessment policy by ID. Only the flags you set are changed.
 
 ```
 falcon image-assessment update <id> [flags]
@@ -151,8 +157,9 @@ falcon image-assessment update <id> --enabled=false --dry-run
 |------|------|---------|-------------|
 | `--description` | string |  | Policy description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--enabled` | bool | `true` | Whether the policy is enabled |
+| `--enabled` | bool |  | Enable (--enabled) or disable (--enabled=false) the policy |
 | `--name` | string |  | Policy name |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 <!-- END GENERATED -->

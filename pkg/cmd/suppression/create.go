@@ -21,7 +21,6 @@
 package suppression
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -43,6 +42,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 		ruleSelectionType string
 	}{}
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -78,14 +78,15 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(ids) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Created suppression rule: %s\n", ids[0])
+			if len(ids) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, map[string]string{"id": ids[0]}, ids[0])
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Name of the suppression rule")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Description of the suppression rule")
 	cmd.Flags().StringVar(&opts.domain, "domain", "CSPM", "Rule domain")

@@ -66,6 +66,12 @@ var directoryUsers = []fakeUser{
 // does, so unknown emails resolve to nothing.
 func newUsersEnv(t *testing.T) (*cmdtest.Env, *cmdtest.Recorder) {
 	t.Helper()
+	return newUsersEnvFailing(t, "")
+}
+
+// newUsersEnvFailing is newUsersEnv, but a delete of failUUID gets HTTP 500.
+func newUsersEnvFailing(t *testing.T, failUUID string) (*cmdtest.Env, *cmdtest.Recorder) {
+	t.Helper()
 	ok := func(w http.ResponseWriter, body any) { falcontest.WriteJSON(t, w, http.StatusOK, body) }
 	rec := cmdtest.NewRecorder(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -95,6 +101,10 @@ func newUsersEnv(t *testing.T) (*cmdtest.Env, *cmdtest.Recorder) {
 				map[string]any{"uuid": carolUUID, "uid": "carol@example.com", "cid": homeCID},
 			}})
 		case http.MethodDelete + " " + usersPath, http.MethodPost + " " + roleActionPath:
+			if failUUID != "" && r.URL.Query().Get("user_uuid") == failUUID {
+				falcontest.WriteJSON(t, w, http.StatusInternalServerError, map[string]any{"errors": []any{map[string]any{"code": 500, "message": "boom"}}})
+				return
+			}
 			ok(w, map[string]any{"errors": []any{}})
 		case http.MethodGet + " " + queryRolesPath:
 			ok(w, map[string]any{"resources": []string{"detections_analyst", "falcon_console_guest"}})

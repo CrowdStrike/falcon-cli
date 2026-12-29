@@ -29,6 +29,10 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/models"
 )
 
+// OverrideTypes are the override_type values the API takes. The API names
+// them in its error for any other value, and takes them only in lower case.
+var OverrideTypes = []string{"disable", "severity", "notification", "suppression"}
+
 // GetOverrides returns the rule overrides with the given UUIDs, in batches of
 // falcon.MaxIDsPerRequest. A UUID that matches no override is left out.
 func GetOverrides(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) ([]*models.ApimodelsRuleOverride, error) {
@@ -50,7 +54,7 @@ func GetOverrides(ctx context.Context, c *client.CrowdStrikeAPISpecification, id
 type CreateOverrideParams struct {
 	// RuleID is the UUID of the rule to override.
 	RuleID string
-	// OverrideType is the override type, such as disable or severity_change.
+	// OverrideType is one of OverrideTypes.
 	OverrideType string
 	// Crn is the cloud resource name or account scope.
 	Crn string
@@ -96,8 +100,9 @@ func CreateOverride(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 func DeleteOverrides(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	params := cloud_policies.NewDeleteRuleOverrideParams().WithContext(ctx)
 	params.Ids = ids
-	if _, _, err := c.CloudPolicies.DeleteRuleOverride(params); err != nil {
-		return falcon.HandleAPIError(err, "DeleteRuleOverride")
+	ok, noContent, err := c.CloudPolicies.DeleteRuleOverride(params)
+	if noContent != nil {
+		return falcon.ItemsResult("DeleteRuleOverride", ids, noContent, err)
 	}
-	return nil
+	return falcon.ItemsResult("DeleteRuleOverride", ids, ok, err)
 }

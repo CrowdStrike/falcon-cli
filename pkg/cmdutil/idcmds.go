@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/falcon-cli/pkg/output"
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/spf13/cobra"
@@ -104,23 +105,41 @@ type DeleteCmd struct {
 	Arg, Noun, Plural, IDs string
 	Short, Long, Example   string
 	Annotations            map[string]string
+	// BatchSize is the most IDs one Delete call gets: the API's limit, or
+	// falcon.MaxIDsPerRequest when it is 0.
+	BatchSize int
 	// Delete deletes the records with the given IDs.
 	Delete func(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error
 }
 
 // NewDeleteCmd returns the delete command that d describes. It takes one or
 // more IDs as arguments, or "-" to read them from stdin, and is a write
-// command: it asks for confirmation, and has --yes and --dry-run.
+// command: it asks for confirmation, and has --yes and --dry-run. It sends
+// the IDs in batches, goes on after a batch fails, prints a row for each ID,
+// and exits 1 when any failed.
 func NewDeleteCmd(f *factory.Factory, d DeleteCmd) *cobra.Command {
-	var write WriteOptions
+	var (
+		write WriteOptions
+		out   string
+		tbl   TableFormattingOptions
+	)
 	plural := pluralOf(d.Noun, d.Plural)
+	// The ID column is Arg as the API field name: "account-id" is ACCOUNT_ID.
+	header := strings.ToUpper(strings.ReplaceAll(d.Arg, "-", "_"))
+	size := d.BatchSize
+	if size <= 0 {
+		size = falcon.MaxIDsPerRequest
+	}
+	table := ItemResultTable(header)
 	cmd := &cobra.Command{
 		Use:         "delete <" + d.Arg + ">... | -",
 		Short:       d.Short,
 		Annotations: d.Annotations,
-		Long: templates.LongDesc(d.Long) + "\n\n" + templates.LongDesc(`
+		Long: templates.LongDesc(d.Long) + "\n\n" + templates.LongDesc(fmt.Sprintf(`
 			Give the IDs as arguments, or give "-" to read them from stdin, one
-			per line; IDs from stdin need --yes.`),
+			per line; IDs from stdin need --yes. The CLI deletes them in
+			batches of %d and prints a row for each ID: deleted, or failed
+			with the error. When any failed, it exits 1.`, size)),
 		Example: d.Example,
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -137,14 +156,18 @@ func NewDeleteCmd(f *factory.Factory, d DeleteCmd) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := d.Delete(cmd.Context(), c, ids); err != nil {
+			results := InBatches(cmd.Context(), ids, size, ResultDeleted, func(ctx context.Context, batch []string) error {
+				return d.Delete(ctx, c, batch)
+			})
+			if err := PrintItems(f.IOStreams.Out, out, table, &tbl, results); err != nil {
 				return err
 			}
-			_, err = fmt.Fprintf(f.IOStreams.Out, "Deleted %s\n", Count(len(ids), d.Noun, plural))
-			return err
+			return FailedItems(results, "deleted", d.Noun, plural)
 		},
 	}
 	AddWriteFlags(cmd, &write)
+	AddOutputFlag(cmd, &out)
+	AddTableFormattingFlags(cmd, &tbl, table)
 	return cmd
 }
 

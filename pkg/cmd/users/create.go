@@ -40,6 +40,7 @@ type createOptions struct {
 	LastName  string
 	Roles     []string
 	Write     cmdutil.WriteOptions
+	Output    string
 }
 
 // NewCmdCreate represents the users create command.
@@ -74,6 +75,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	cmd.Flags().StringVar(&opts.LastName, "last-name", "", "Last name")
 	cmd.Flags().StringSliceVar(&opts.Roles, "role", nil, "Role ID to grant (repeat flag or comma-separated)")
 	cmdutil.AddWriteFlags(cmd, &opts.Write)
+	cmdutil.AddOutputFlag(cmd, &opts.Output)
 	_ = cmd.MarkFlagRequired("email")
 	_ = cmd.MarkFlagRequired("first-name")
 	_ = cmd.MarkFlagRequired("last-name")
@@ -111,9 +113,10 @@ func runCreate(cmd *cobra.Command, opts *createOptions) error {
 		return err
 	}
 
-	out := opts.Factory.IOStreams.Out
-	fmt.Fprintf(out, "Created user %s\n", describeUser(user))
-
+	ios := opts.Factory.IOStreams
+	if err := cmdutil.PrintRecord(ios.Out, opts.Output, user, user.UUID); err != nil {
+		return err
+	}
 	if len(opts.Roles) == 0 {
 		return nil
 	}
@@ -128,6 +131,7 @@ func runCreate(cmd *cobra.Command, opts *createOptions) error {
 		return fmt.Errorf("user %s was created but granting roles failed; retry with "+
 			"'falcon users roles grant %s %s': %w", user.UUID, user.UUID, strings.Join(opts.Roles, " "), err)
 	}
-	fmt.Fprintf(out, "Granted %d role(s): %s\n", len(opts.Roles), strings.Join(opts.Roles, ", "))
+	// Stdout holds only the new user, so the note on the roles goes to stderr.
+	fmt.Fprintf(ios.ErrOut, "Granted %s: %s\n", cmdutil.Count(len(opts.Roles), "role", "roles"), strings.Join(opts.Roles, ", "))
 	return nil
 }

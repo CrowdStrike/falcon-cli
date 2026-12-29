@@ -32,17 +32,16 @@ func TestCreate(t *testing.T) {
 		name       string
 		roles      []string
 		configCID  string
-		wantOut    []string
+		wantErrOut string
 		wantAction *roleAction
 	}{
 		{
-			name:    "without roles makes no role request",
-			wantOut: []string{"Created user carol@example.com (" + carolUUID + ")"},
+			name: "without roles makes no role request",
 		},
 		{
 			name:       "grants roles in the user's home CID",
 			roles:      []string{"detections_analyst", "falcon_console_guest"},
-			wantOut:    []string{"Granted 2 role(s)"},
+			wantErrOut: "Granted 2 roles: detections_analyst, falcon_console_guest\n",
 			wantAction: &roleAction{Action: "grant", CID: homeCID, UUID: carolUUID, RoleIDs: []string{"detections_analyst", "falcon_console_guest"}},
 		},
 		{
@@ -63,14 +62,16 @@ func TestCreate(t *testing.T) {
 			for _, r := range tt.roles {
 				args = append(args, "--role", r)
 			}
-			out, _, err := env.Run(NewUsersCmd(env.Factory), args...)
+			out, errOut, err := env.Run(NewUsersCmd(env.Factory), args...)
 			if err != nil {
 				t.Fatalf("create error = %v", err)
 			}
-			for _, s := range tt.wantOut {
-				if !strings.Contains(out, s) {
-					t.Errorf("stdout missing %q:\n%s", s, out)
-				}
+			// Stdout is the new user's UUID alone, for id=$(falcon users create ...).
+			if out != carolUUID+"\n" {
+				t.Errorf("stdout = %q, want the UUID alone", out)
+			}
+			if tt.wantErrOut != "" && errOut != tt.wantErrOut {
+				t.Errorf("stderr = %q, want %q", errOut, tt.wantErrOut)
 			}
 
 			actions := roleActions(t, rec)

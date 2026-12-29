@@ -63,6 +63,7 @@ falcon suppression create --name "My Rule" --description "Suppress false positiv
 | `--domain` | string | `CSPM` | Rule domain |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--name` | string |  | Name of the suppression rule (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--reason` | string | `false-positive` | Suppression reason: false-positive, accept-risk or compensating-control |
 | `--rule-selection-type` | string | `rule_selection_filter` | Rule selection type: all_rules or rule_selection_filter |
 | `--scope-type` | string | `all_assets` | Scope type: all_assets or asset_filter |
@@ -73,7 +74,7 @@ falcon suppression create --name "My Rule" --description "Suppress false positiv
 
 Delete one or more CSPM suppression rules by ID.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
 falcon suppression delete <id>... | - [flags]
@@ -101,7 +102,12 @@ falcon suppression delete <id> <id> --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon suppression get
@@ -222,6 +228,7 @@ falcon suppression update <id> --expiration-date 2025-12-31
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--expiration-date` | string |  | Expiration date (YYYY-MM-DD) |
 | `--name` | string |  | New name |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--reason` | string |  | New suppression reason: false-positive, accept-risk or compensating-control |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 

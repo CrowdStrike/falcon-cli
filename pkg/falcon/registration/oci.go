@@ -96,8 +96,9 @@ func CreateOCITenancy(ctx context.Context, c *client.CrowdStrikeAPISpecification
 func DeleteOCITenancies(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	params := cloud_oci_registration.NewCloudSecurityRegistrationOciDeleteAccountParams().WithContext(ctx)
 	params.Ids = ids
-	if _, _, err := c.CloudOciRegistration.CloudSecurityRegistrationOciDeleteAccount(params); err != nil {
-		return falcon.HandleAPIError(err, "CloudSecurityRegistrationOciDeleteAccount")
+	ok, multi, err := c.CloudOciRegistration.CloudSecurityRegistrationOciDeleteAccount(params)
+	if multi != nil {
+		return falcon.ItemsResult("CloudSecurityRegistrationOciDeleteAccount", ids, multi, err)
 	}
-	return nil
+	return falcon.ItemsResult("CloudSecurityRegistrationOciDeleteAccount", ids, ok, err)
 }

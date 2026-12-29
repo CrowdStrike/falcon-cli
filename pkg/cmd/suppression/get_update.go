@@ -21,8 +21,6 @@
 package suppression
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -65,6 +63,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var updateOut string
 
 	cmd := &cobra.Command{
 		Use:         "update <id>",
@@ -110,14 +109,15 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if r != nil {
-				fmt.Fprintf(f.IOStreams.Out, "Updated suppression rule: %s (%s)\n", falcon.Deref(r.Name), falcon.Deref(r.ID))
+			if r == nil {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, updateOut, r, falcon.Deref(r.ID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &updateOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "New name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New description")
 	cmdutil.StringChoiceVar(cmd, &opts.suppressionReason, "reason", "", "New suppression reason", suppression.Reasons)

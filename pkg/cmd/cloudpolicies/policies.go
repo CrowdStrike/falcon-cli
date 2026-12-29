@@ -21,7 +21,7 @@
 package cloudpolicies
 
 import (
-	"fmt"
+	"github.com/crowdstrike/falcon-cli/pkg/falcon/policies"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
@@ -77,7 +77,7 @@ var ruleTableDef = &output.TableDefinition{
 
 		severity := ""
 		if r.Severity != nil {
-			severity = severityName(*r.Severity)
+			severity = policies.SeverityName(*r.Severity)
 		}
 
 		return []string{
@@ -96,17 +96,4 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
-}
-
-// severityNames are the names of the rule severity levels, by the number the
-// API uses: 0 is the most severe.
-var severityNames = []string{"Critical", "High", "Medium", "Informational"}
-
-// severityName returns the name of the rule severity level n, or n itself
-// for a level the CLI doesn't know.
-func severityName(n int64) string {
-	if n >= 0 && n < int64(len(severityNames)) {
-		return severityNames[n]
-	}
-	return fmt.Sprint(n)
 }

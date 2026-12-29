@@ -77,6 +77,7 @@ falcon users create --email jdoe@example.com --first-name Jane --last-name Doe \
 | `--email` | string |  | Email address, used as the user's Falcon login (required) |
 | `--first-name` | string |  | First name (required) |
 | `--last-name` | string |  | Last name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--role` | stringSlice |  | Role ID to grant (repeat flag or comma-separated) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -84,7 +85,7 @@ falcon users create --email jdoe@example.com --first-name Jane --last-name Doe \
 
 Permanently delete one or more users by UUID or login email address. Give them as arguments, or give "-" to read them from stdin, one per line; users from stdin need --yes.
 
-Every user is looked up first; nothing is deleted if any of them does not exist. The command asks for confirmation in an interactive terminal. In scripts, or when FALCON_DISABLE_PROMPT=true, pass --yes to confirm. --dry-run looks the users up, prints them, and deletes nothing.
+Every user is looked up first; nothing is deleted if any of them does not exist. The command prints a row for each user: deleted, or failed with the error. When any failed, it exits 1. The command asks for confirmation in an interactive terminal. In scripts, or when FALCON_DISABLE_PROMPT=true, pass --yes to confirm. --dry-run looks the users up, prints them, and deletes nothing.
 
 ```
 falcon users delete <uuid|email>... | - [flags]
@@ -115,7 +116,12 @@ falcon users delete jdoe@example.com 0d3e5f3a-1b2c-4d5e-8f90-a1b2c3d4e5f6 --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: email, result, error, uuid |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon users get

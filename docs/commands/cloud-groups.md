@@ -101,13 +101,14 @@ falcon cloud-groups create --name "Production" --description "Production assets"
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--environment` | string |  | Environment: dev, test, stage or prod |
 | `--name` | string |  | Group name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-groups delete
 
 Delete one or more Falcon Cloud Security asset groups by ID.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
 falcon cloud-groups delete <id>... | - [flags]
@@ -135,7 +136,12 @@ falcon cloud-groups delete <id> <id> --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-groups get
@@ -252,6 +258,7 @@ falcon cloud-groups update <id> --name "New Name"
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--environment` | string |  | New environment: "", dev, test, stage or prod |
 | `--name` | string |  | New name |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 <!-- END GENERATED -->

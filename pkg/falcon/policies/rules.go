@@ -24,6 +24,8 @@ package policies
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
@@ -45,6 +47,10 @@ var (
 	Providers = []string{"AWS", "Azure", "GCP", "OCI", "ASPM", "Kubernetes", "General"}
 	// Domains are the domain values of a custom rule.
 	Domains = []string{"CSPM", "Runtime"}
+	// Severities are the names of the rule severity levels, by the number
+	// the API uses: 0 is the most severe. The suppression rule filter sends
+	// the number as a string.
+	Severities = []string{"Critical", "High", "Medium", "Informational"}
 )
 
 // ListRulesParams selects the policy rules ListRules returns.
@@ -217,8 +223,26 @@ func UpdateRule(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Up
 func DeleteRules(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {
 	params := cloud_policies.NewDeleteRuleMixin0Params().WithContext(ctx)
 	params.Ids = ids
-	if _, err := c.CloudPolicies.DeleteRuleMixin0(params); err != nil {
-		return falcon.HandleAPIError(err, "DeleteRuleMixin0")
+	resp, err := c.CloudPolicies.DeleteRuleMixin0(params)
+	return falcon.ItemsResult("DeleteRuleMixin0", ids, resp, err)
+}
+
+// SeverityName returns the name of the rule severity level n, or n itself
+// for a level the CLI doesn't know.
+func SeverityName(n int64) string {
+	if n >= 0 && n < int64(len(Severities)) {
+		return Severities[n]
 	}
-	return nil
+	return strconv.FormatInt(n, 10)
+}
+
+// SeverityLevel returns the number of the severity level named name, in any
+// case, or false.
+func SeverityLevel(name string) (int64, bool) {
+	for i, s := range Severities {
+		if strings.EqualFold(s, name) {
+			return int64(i), true
+		}
+	}
+	return 0, false
 }

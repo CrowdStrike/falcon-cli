@@ -24,6 +24,7 @@ package compliance
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
 	"github.com/crowdstrike/gofalcon/falcon/client"
@@ -152,11 +153,53 @@ func postures[T any](ctx context.Context, p PosturesParams, onPage func(fetched,
 		return nil, 0, err
 	}
 	// FetchBatched never returns nil on success, so no match prints [].
-	got, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: ops.batch}, summaries)
+	fetch := summaries
+	if len(p.IDs) > 0 {
+		fetch = func(ctx context.Context, batch []string) ([]T, error) {
+			return oneByOneOn404(ctx, batch, summaries)
+		}
+	}
+	got, err := falcon.FetchBatched(ctx, ids, falcon.BatchOptions{Size: ops.batch}, fetch)
 	if err != nil {
 		return nil, 0, falcon.HandleAPIError(err, ops.summaries)
 	}
 	return got, total, nil
+}
+
+// oneByOneOn404 calls summaries with batch. The posture endpoints answer a
+// whole batch with HTTP 404 when one ID is unknown, so after a 404 it asks
+// for each ID alone and leaves out the IDs that get a 404; the get then
+// reports them as not found. When every ID gets a 404, the 404 is not about
+// one ID (the tenant may not have the feature), so it returns the batch's
+// error.
+func oneByOneOn404[T any](ctx context.Context, batch []string, summaries func(ctx context.Context, ids []string) ([]T, error)) ([]T, error) {
+	got, err := summaries(ctx, batch)
+	if len(batch) < 2 || !isNotFound(err) {
+		return got, err
+	}
+	batchErr := err
+	got = nil
+	found := false
+	for _, id := range batch {
+		one, err := summaries(ctx, []string{id})
+		switch {
+		case isNotFound(err):
+			continue
+		case err != nil:
+			return nil, err
+		}
+		found = true
+		got = append(got, one...)
+	}
+	if !found {
+		return nil, batchErr
+	}
+	return got, nil
+}
+
+func isNotFound(err error) bool {
+	code, ok := falcon.StatusCode(err)
+	return ok && code == http.StatusNotFound
 }
 
 // walkIDs returns p.IDs, or walks query for the IDs that p selects.

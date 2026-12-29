@@ -29,6 +29,8 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/client/image_assessment_policies"
 	"github.com/crowdstrike/gofalcon/falcon/models"
+	"github.com/go-openapi/runtime"
+	"github.com/go-openapi/strfmt"
 )
 
 // List returns every image assessment policy.
@@ -71,8 +73,7 @@ func Create(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Create
 	return resp.Payload.Resources, nil
 }
 
-// UpdateParams describes the change Update makes. The API model always sends
-// name, description and is_enabled, so a nil field is sent as JSON null.
+// UpdateParams describes the change Update makes. A nil field is not sent.
 type UpdateParams struct {
 	// ID is the UUID of the policy to update.
 	ID string
@@ -84,18 +85,35 @@ type UpdateParams struct {
 	Enabled *bool
 }
 
+// updateBody is the UpdatePolicies request with only the fields that are
+// set. The gofalcon model, ModelsPatchPolicyRequest, has no omitempty, so it
+// sends a field that isn't set as null.
+type updateBody struct {
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	IsEnabled   *bool   `json:"is_enabled,omitempty"`
+}
+
+type updateParams struct {
+	id   string
+	body updateBody
+}
+
+func (p *updateParams) WriteToRequest(r runtime.ClientRequest, _ strfmt.Registry) error {
+	if err := r.SetQueryParam("id", p.id); err != nil {
+		return err
+	}
+	return r.SetBodyParam(p.body)
+}
+
 // Update updates an image assessment policy and returns the policies the API
-// reports as updated.
+// reports as updated. It sends only the fields that are set.
 func Update(ctx context.Context, c *client.CrowdStrikeAPISpecification, p UpdateParams) ([]*models.ModelsAPIPolicyEntity, error) {
 	params := image_assessment_policies.NewUpdatePoliciesParams().WithContext(ctx)
-	params.ID = p.ID
-	params.Body = &models.ModelsPatchPolicyRequest{
-		Name:        p.Name,
-		Description: p.Description,
-		IsEnabled:   p.Enabled,
-	}
-
-	resp, err := c.ImageAssessmentPolicies.UpdatePolicies(params)
+	body := updateBody{Name: p.Name, Description: p.Description, IsEnabled: p.Enabled}
+	resp, err := c.ImageAssessmentPolicies.UpdatePolicies(params, func(op *runtime.ClientOperation) {
+		op.Params = &updateParams{id: p.ID, body: body}
+	})
 	if err != nil {
 		return nil, falcon.HandleAPIError(err, "UpdatePolicies")
 	}

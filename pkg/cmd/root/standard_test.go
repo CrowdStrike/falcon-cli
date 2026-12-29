@@ -112,6 +112,22 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return missingFlags(c, listFlags)
 	},
+	// A create or update prints the record's ID, or the record with -o, and
+	// a delete prints a row for each ID, so each takes -o.
+	"write-output": func(c *cobra.Command) string {
+		if c.Name() != "create" && c.Name() != "update" && c.Name() != "delete" {
+			return ""
+		}
+		return missingFlags(c, []string{"output"})
+	},
+	// An aggregate prints a table of counts, so it has -o and the table
+	// flags.
+	"aggregate-flags": func(c *cobra.Command) string {
+		if c.Name() != "aggregate" {
+			return ""
+		}
+		return missingFlags(c, append([]string{"output"}, tableFlags...))
+	},
 	// A get command prints records, so it has the table flags.
 	"get-flags": func(c *cobra.Command) string {
 		if c.Name() != "get" || c.LocalFlags().Lookup("output") == nil {
@@ -239,9 +255,7 @@ func missingFlags(c *cobra.Command, want []string) string {
 // commands to the standard: each change that fixes a command removes it
 // here, and the test fails while a command is listed for a rule it follows.
 // Don't add to it: a new command follows every rule.
-var standardExceptions = map[string][]string{
-	"falcon cloud-policies overrides create": {"choice"},
-}
+var standardExceptions = map[string][]string{}
 
 // TestCommandStandard checks every runnable command against the rules, and
 // that standardExceptions lists exactly the rules each command breaks.

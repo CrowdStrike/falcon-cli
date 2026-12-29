@@ -76,6 +76,7 @@ falcon cloud-compliance controls create --name "Encryption at rest" --framework-
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--framework-id` | string |  | Framework UUID (required) |
 | `--name` | string |  | Control name (required) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `--section-name` | string |  | Section name (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -83,7 +84,7 @@ falcon cloud-compliance controls create --name "Encryption at rest" --framework-
 
 Delete one or more compliance controls by ID.
 
-Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes.
+Give the IDs as arguments, or give "-" to read them from stdin, one per line; IDs from stdin need --yes. The CLI deletes them in batches of 100 and prints a row for each ID: deleted, or failed with the error. When any failed, it exits 1.
 
 ```
 falcon cloud-compliance controls delete <id>... | - [flags]
@@ -111,7 +112,12 @@ falcon cloud-compliance controls delete <id> <id> --yes
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: result, error, id |
 | `--dry-run` | bool |  | Print what would change and change nothing |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-compliance controls get
@@ -203,7 +209,7 @@ Query compliance posture by framework
 
 ## falcon cloud-compliance frameworks get
 
-Get the compliance posture summaries of one or more frameworks, by framework ID.
+Get the compliance posture summaries of one or more frameworks, by framework ID. An ID that matches nothing is reported after the records found, and the exit status is 1. When no ID matches, the error says to check the IDs and the tenant's compliance posture feature.
 
 Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no framework, the command prints the frameworks it found and exits 1.
 
@@ -288,7 +294,7 @@ Query compliance posture by rule
 
 ## falcon cloud-compliance rules get
 
-Get the compliance posture summaries of one or more policy rules, by rule ID.
+Get the compliance posture summaries of one or more policy rules, by rule ID. An ID that matches nothing is reported after the records found, and the exit status is 1. When no ID matches, the error says to check the IDs and the tenant's compliance posture feature.
 
 Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no rule, the command prints the rules it found and exits 1.
 

@@ -22,7 +22,6 @@ package cloudregistration
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -164,6 +163,7 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -195,19 +195,16 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(tenancies) > 0 {
-				r := tenancies[0]
-				tenancyOcid := ""
-				if r.TenancyOcid != nil {
-					tenancyOcid = *r.TenancyOcid
-				}
-				fmt.Fprintf(f.IOStreams.Out, "Registered OCI tenancy: %s\n", tenancyOcid)
+			if len(tenancies) == 0 {
+				return nil
 			}
-			return nil
+			// The response has no registration ID, so print the tenancy.
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, tenancies[0], falcon.Deref(tenancies[0].TenancyOcid))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.tenancyOcid, "tenancy-ocid", "", "OCI tenancy OCID")
 	cmd.Flags().StringVar(&opts.homeRegion, "home-region", "", "OCI home region")
 	cmd.Flags().StringVar(&opts.userEmail, "user-email", "", "User email for notifications")
@@ -219,18 +216,19 @@ func newCmdOCICreate(f *factory.Factory) *cobra.Command {
 
 func newCmdOCIDelete(f *factory.Factory) *cobra.Command {
 	return cmdutil.NewDeleteCmd(f, cmdutil.DeleteCmd{
-		Arg:         "id",
+		Arg:         "registration-id",
+		IDs:         "OCI registration IDs",
 		Noun:        "OCI registration",
 		Short:       "Delete OCI registrations",
 		Annotations: cmdutil.Annotations(falcon.ScopeOCIRegistrationWrite),
-		Long:        `Delete one or more OCI tenancy registrations from Falcon Cloud Security, by ID.`,
+		Long:        `Delete one or more OCI tenancy registrations from Falcon Cloud Security, by registration ID, as oci list shows it.`,
 		Example: templates.Examples(`
 			# Delete an OCI tenancy registration
-			falcon cloud-registration oci delete <id>
+			falcon cloud-registration oci delete <registration-id>
 
 			# See what a delete would do, then do it without a prompt
-			falcon cloud-registration oci delete <id> <id> --dry-run
-			falcon cloud-registration oci delete <id> <id> --yes
+			falcon cloud-registration oci delete <registration-id> <registration-id> --dry-run
+			falcon cloud-registration oci delete <registration-id> <registration-id> --yes
 		`),
 		Delete: registration.DeleteOCITenancies,
 	})

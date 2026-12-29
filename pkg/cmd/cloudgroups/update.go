@@ -21,8 +21,6 @@
 package cloudgroups
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -40,6 +38,7 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 		businessUnit string
 	}{}
 	var write cmdutil.WriteOptions
+	var updateOut string
 
 	cmd := &cobra.Command{
 		Use:         "update <id>",
@@ -81,14 +80,15 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(ids) > 0 {
-				fmt.Fprintf(f.IOStreams.Out, "Updated cloud group: %s\n", ids[0])
+			if len(ids) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, updateOut, map[string]string{"id": ids[0]}, ids[0])
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &updateOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "New name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New description")
 	// The update enum also allows "", which clears the environment.

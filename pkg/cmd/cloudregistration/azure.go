@@ -22,7 +22,6 @@ package cloudregistration
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
@@ -161,6 +160,7 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -188,19 +188,15 @@ func newCmdAzureCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(registrations) > 0 {
-				r := registrations[0]
-				tenantID := ""
-				if r.TenantID != nil {
-					tenantID = *r.TenantID
-				}
-				fmt.Fprintf(f.IOStreams.Out, "Registered Azure tenant: %s\n", tenantID)
+			if len(registrations) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, registrations[0], falcon.Deref(registrations[0].TenantID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.tenantID, "tenant-id", "", "Azure tenant ID")
 	_ = cmd.MarkFlagRequired("tenant-id")
 	return cmd

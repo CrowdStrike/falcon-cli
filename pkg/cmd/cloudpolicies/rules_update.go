@@ -21,8 +21,6 @@
 package cloudpolicies
 
 import (
-	"fmt"
-
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/falcon"
@@ -37,9 +35,10 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 		id          string
 		name        string
 		description string
-		severity    int64
+		severity    string
 	}{}
 	var write cmdutil.WriteOptions
+	var updateOut string
 
 	cmd := &cobra.Command{
 		Use:         "update <uuid>",
@@ -47,13 +46,10 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
 		Long: templates.LongDesc(`
 			Update an existing Falcon Cloud Security policy rule. Only the
-			flags you set are changed.
-
-			--severity takes the API's number: 0 is critical, 1 high, 2
-			medium and 3 informational.`),
+			flags you set are changed.`),
 		Example: templates.Examples(`
 			# Make a rule high severity
-			falcon cloud-policies rules update <uuid> --severity 1
+			falcon cloud-policies rules update <uuid> --severity high
 
 			# Update a rule's name and description
 			falcon cloud-policies rules update <uuid> --name "Updated Name" --description "New desc"
@@ -61,9 +57,6 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts.id = args[0]
-			if cmd.Flags().Changed("severity") && (opts.severity < 0 || opts.severity > 3) {
-				return cmdutil.FlagErrorf("invalid --severity %d: use 0 (critical), 1 (high), 2 (medium) or 3 (informational)", opts.severity)
-			}
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "update policy rule " + opts.id, Fields: cmdutil.FlagFields(cmd, true)})
 			if err != nil || !proceed {
 				return err
@@ -82,7 +75,8 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 				p.Description = &opts.description
 			}
 			if cmd.Flags().Changed("severity") {
-				p.Severity = &opts.severity
+				level, _ := policies.SeverityLevel(opts.severity)
+				p.Severity = &level
 			}
 
 			rules, err := policies.UpdateRule(cmd.Context(), client, p)
@@ -90,17 +84,17 @@ func NewCmdRulesUpdate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if len(rules) > 0 {
-				rule := rules[0]
-				fmt.Fprintf(f.IOStreams.Out, "Updated rule: %s (%s)\n", deref(rule.Name), deref(rule.UUID))
+			if len(rules) == 0 {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, updateOut, rules[0], deref(rules[0].UUID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &updateOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "New rule name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New rule description")
-	cmd.Flags().Int64Var(&opts.severity, "severity", 0, "New severity: 0 (critical), 1 (high), 2 (medium) or 3 (informational)")
+	cmdutil.StringChoiceVar(cmd, &opts.severity, "severity", "", "New severity", policies.Severities)
 	return cmd
 }

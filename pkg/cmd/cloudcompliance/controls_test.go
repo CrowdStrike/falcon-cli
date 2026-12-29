@@ -50,7 +50,7 @@ func TestControls_Commands(t *testing.T) {
 		want string
 	}{
 		{name: "get", args: []string{"get", controlID, "--output", "csv", "--columns", "code,name", "--no-headers"}, want: "1.1,Encryption\n"},
-		{name: "delete", args: []string{"delete", controlID, "-y"}, want: "Deleted 1 compliance control\n"},
+		{name: "delete", args: []string{"delete", controlID, "-y", "-o", "csv"}, want: "RESULT,ERROR,ID\ndeleted,," + controlID + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

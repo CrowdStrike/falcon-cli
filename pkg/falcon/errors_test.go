@@ -208,19 +208,23 @@ func handleAPIErrorOperations(t *testing.T) map[string][]string {
 				}
 				ast.Inspect(decl, func(n ast.Node) bool {
 					call, ok := n.(*ast.CallExpr)
-					if !ok || len(call.Args) != 2 || !isHandleAPIError(call.Fun) {
+					if !ok {
+						return true
+					}
+					opArg, ok := operationArg(call)
+					if !ok {
 						return true
 					}
 					where := fmt.Sprintf("%s:%d", rel, fset.Position(call.Pos()).Line)
-					if lit, ok := call.Args[1].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					if lit, ok := opArg.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 						op, _ := strconv.Unquote(lit.Value)
 						ops[op] = append(ops[op], where)
 						return true
 					}
-					if rel == "errors.go" {
-						return true // HandleAPIError itself and its helpers
+					if rel == "errors.go" || rel == "items.go" {
+						return true // HandleAPIError, ItemsResult and their helpers
 					}
-					arg := types.ExprString(call.Args[1])
+					arg := types.ExprString(opArg)
 					key := strings.Join([]string{strings.TrimPrefix(rel, "./"), fn, arg}, " ")
 					names, ok := indirectOperations[key]
 					if !ok {
@@ -241,14 +245,23 @@ func handleAPIErrorOperations(t *testing.T) map[string][]string {
 	return ops
 }
 
-func isHandleAPIError(fun ast.Expr) bool {
-	switch f := fun.(type) {
+// operationArg returns the operation argument of a call to HandleAPIError
+// (err, operation) or ItemsResult (operation, ids, resp, err).
+func operationArg(call *ast.CallExpr) (ast.Expr, bool) {
+	name := ""
+	switch f := call.Fun.(type) {
 	case *ast.Ident:
-		return f.Name == "HandleAPIError"
+		name = f.Name
 	case *ast.SelectorExpr:
-		return f.Sel.Name == "HandleAPIError"
+		name = f.Sel.Name
 	}
-	return false
+	switch {
+	case name == "HandleAPIError" && len(call.Args) == 2:
+		return call.Args[1], true
+	case name == "ItemsResult" && len(call.Args) == 4:
+		return call.Args[0], true
+	}
+	return nil, false
 }
 
 // TestScopeRequirementsMatchTheCalls checks the table both ways. Every

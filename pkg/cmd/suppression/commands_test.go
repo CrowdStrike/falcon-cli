@@ -51,8 +51,8 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{name: "get", args: []string{"get", ruleID, "--output", "csv"}, want: "NAME,DESCRIPTION,STATUS,CREATED,ID\nAllow public S3,known,enabled,,s1\n"},
-		{name: "update", args: []string{"update", ruleID, "--description", "known", "--yes"}, want: "Updated suppression rule: Allow public S3 (s1)\n"},
-		{name: "delete", args: []string{"delete", ruleID, "-y"}, want: "Deleted 1 suppression rule\n"},
+		{name: "update", args: []string{"update", ruleID, "--description", "known", "--yes"}, want: "s1\n"},
+		{name: "delete", args: []string{"delete", ruleID, "-y", "-o", "csv"}, want: "RESULT,ERROR,ID\ndeleted,," + ruleID + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,8 +175,12 @@ func TestCreate_ChoiceFlags(t *testing.T) {
 	} {
 		rec := cmdtest.NewRecorder(routes.Handler(t))
 		env := cmdtest.NewEnv(t, rec)
-		if _, _, err := env.Run(NewSuppressionCmd(env.Factory), append([]string{"create", "--name", "n", "--yes"}, tt.args...)...); err != nil {
+		out, _, err := env.Run(NewSuppressionCmd(env.Factory), append([]string{"create", "--name", "n", "--yes"}, tt.args...)...)
+		if err != nil {
 			t.Fatalf("%v: %v", tt.args, err)
+		}
+		if out != ruleID+"\n" {
+			t.Errorf("%v: stdout = %q, want the new ID alone", tt.args, out)
 		}
 		body := rec.Requests(entitiesPath)[0].JSON(t)
 		for k, v := range tt.want {

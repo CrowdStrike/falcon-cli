@@ -35,7 +35,7 @@ The reference code is `alerts` for reads and `hosts contain` for writes.
 - A noun is never a leaf command. **(tested)** A resource with sub-resources is a group, and each sub-resource has
   its own verbs: `kubernetes clusters list`, `cloud-compliance frameworks list`.
 - A command that lists the values of a field, with the count of each, is `aggregate --group-by <field>`, as in
-  `alerts aggregate`.
+  `alerts aggregate`. Its table is `VALUE` and `COUNT`, and it has `-o` and the table formatting flags. **(tested)**
 - A group only holds commands. `falcon <group>` alone prints its help and exits `0`. A word that is not one of its
   commands is a usage error that suggests the nearest names, and exits `1`, so a script that calls a removed or
   misspelled command fails. **(tested)** `cmdutil.MakeGroupsStrict` sets this up for every group under the root;
@@ -182,18 +182,28 @@ A command that changes tenant state follows [Write commands](../guides/write-com
   reason. **(tested)**
 - It calls `WriteOptions.Begin` with a `cmdutil.Plan` before the first request that changes state. `Begin` handles
   the dry run, the prompt and the refusal when it can't prompt.
+- An `update` sends only the flags the user set, so that an unset flag never clears or changes a field. When the
+  gofalcon request model has no `omitempty` on a field, send a body of your own with a `ClientOption` that sets
+  `op.Params`, as `policies.UpdateRule` does. Test that an unset flag is not in the request body.
 - A command that looks things up before the change calls `WriteOptions.CheckCanConfirm` first, so a script without
   `--yes` fails before any request. A command may instead do its read lookups before the refusal, so that the refusal
   can name the count, as `hosts contain` does: "refusing to contain 3 hosts without confirmation". It must send no
   change before the refusal.
 - Read-only mode refuses it unless `--dry-run` is set, or a `cmdutil.ReadOnlyIf` flag value says it only reads.
   **(tested)**
-- A write command that acts on more than one record prints one row per record: the result
-  (`deleted`, `contained`, `failed`, `not found`), the error, and the ID last. When some records fail, it prints the
-  table and then returns an error, so the exit status is `1`. It takes `-o`, so a script can read the result as JSON.
-  `hosts contain` and `alerts update` do this today.
+- A write command that acts on records by ID prints one row per record: the result (`deleted`, `contained`,
+  `failed`, `not found`), the error, and the ID last. When some records fail, it prints the table and then returns an
+  error, so the exit status is `1`. It takes `-o`, so a script can read the result as JSON. A dry run prints the plan,
+  not the table. `cmdutil.NewDeleteCmd` does this for a delete, with `cmdutil.ItemResult`; `hosts contain` and
+  `alerts update` have their own tables, with more columns.
+- A delete sends the IDs in batches of the API's limit (`DeleteCmd.BatchSize`, 100 by default) and goes on after a
+  batch fails, so one bad batch doesn't stop the rest. Many delete APIs report the IDs that failed in the `errors` of
+  the body, with the ID, and give 200, 207 or 404 for the whole batch. Return `falcon.ItemsResult` from the API
+  function, so only those IDs fail, each with its own error. When the API names no ID, every ID in the batch shows
+  the batch's error.
 - `create` prints the new record's ID on stdout, alone on one line, so `id=$(falcon cloud-groups create ...)` works.
-  With `-o json` it prints the record.
+  With `-o json` it prints the record. An `update` of one record does the same. Use `cmdutil.PrintRecord`. A note, such as the roles that `users create`
+  granted, goes to stderr. A `create` and a `delete` take `-o`. **(tested)**
 
 ## Help text
 

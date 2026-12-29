@@ -58,10 +58,10 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{name: "rules get", args: []string{"rules", "get", ruleUUID, "--columns", "uuid,name", "--output", "csv"}, want: "UUID,NAME\n" + ruleUUID + ",Public bucket\n"},
-		{name: "rules update", args: []string{"rules", "update", ruleUUID, "--severity", "1", "--yes"}, want: "Updated rule: Public bucket (" + ruleUUID + ")\n"},
-		{name: "rules delete", args: []string{"rules", "delete", ruleUUID, "-y"}, want: "Deleted 1 policy rule\n"},
+		{name: "rules update", args: []string{"rules", "update", ruleUUID, "--severity", "high", "--yes"}, want: ruleUUID + "\n"},
+		{name: "rules delete", args: []string{"rules", "delete", ruleUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + ruleUUID + "\n"},
 		{name: "overrides get", args: []string{"overrides", "get", overrideUUID, "--columns", "uuid,rule_id", "--output", "csv"}, want: "UUID,RULE_ID\n" + overrideUUID + "," + ruleUUID + "\n"},
-		{name: "overrides delete", args: []string{"overrides", "delete", overrideUUID, "-y"}, want: "Deleted 1 rule override\n"},
+		{name: "overrides delete", args: []string{"overrides", "delete", overrideUUID, "-y", "-o", "csv"}, want: "RESULT,ERROR,UUID\ndeleted,," + overrideUUID + "\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -123,11 +123,11 @@ func TestUpdatePlanNamesTheRule(t *testing.T) {
 	rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
 	env := cmdtest.NewEnv(t, rec)
 
-	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", "1", "--dry-run")
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", "high", "--dry-run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "Would update policy rule " + ruleUUID + ":\n  severity: 1\n"; out != want {
+	if want := "Would update policy rule " + ruleUUID + ":\n  severity: High\n"; out != want {
 		t.Errorf("plan = %q, want %q", out, want)
 	}
 	if n := len(rec.Requests("")); n != 0 {
@@ -191,20 +191,28 @@ func TestDelete_StdinNeedsYes(t *testing.T) {
 	}
 }
 
-// TestRuleSeverity checks the names the table gives the API's severity
-// numbers, and that update refuses a severity outside 0 to 3.
+// TestRuleSeverity checks that update takes a severity name in any case and
+// sends the API's number, and refuses a number or an unknown name before any
+// request.
 func TestRuleSeverity(t *testing.T) {
 	t.Parallel()
-	for n, want := range map[int64]string{0: "Critical", 1: "High", 2: "Medium", 3: "Informational", 7: "7"} {
-		if got := severityName(n); got != want {
-			t.Errorf("severityName(%d) = %q, want %q", n, got, want)
+	for name, want := range map[string]float64{"critical": 0, "High": 1, "MEDIUM": 2, "informational": 3} {
+		rec := cmdtest.NewRecorder(cmdtest.Routes{
+			http.MethodPatch + " " + rulesPath: cmdtest.OK(map[string]any{"resources": []any{rule}}),
+		}.Handler(t))
+		env := cmdtest.NewEnv(t, rec)
+		if _, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", name, "--yes"); err != nil {
+			t.Fatalf("--severity %s: %v", name, err)
+		}
+		if got := rec.Requests(rulesPath)[0].JSON(t)["severity"]; got != want {
+			t.Errorf("--severity %s sent severity %v, want %v", name, got, want)
 		}
 	}
-	for _, sev := range []string{"-1", "4"} {
+	for _, sev := range []string{"1", "low"} {
 		rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
 		env := cmdtest.NewEnv(t, rec)
 		_, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "update", ruleUUID, "--severity", sev, "--yes")
-		if err == nil || !strings.Contains(err.Error(), "invalid --severity "+sev) {
+		if err == nil || !strings.Contains(err.Error(), "invalid --severity") {
 			t.Errorf("--severity %s: error = %v, want invalid --severity", sev, err)
 		}
 		if n := len(rec.Requests("")); n != 0 {
@@ -221,11 +229,83 @@ func TestRulesCreate_ChoiceFlags(t *testing.T) {
 		http.MethodPost + " " + rulesPath: cmdtest.OK(map[string]any{"resources": []any{rule}}),
 	}.Handler(t))
 	env := cmdtest.NewEnv(t, rec)
-	if _, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "create", "--name", "n", "--description", "d", "--provider", "azure", "--domain", "runtime", "--yes"); err != nil {
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "rules", "create", "--name", "n", "--description", "d", "--provider", "azure", "--domain", "runtime", "--yes")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if out != ruleUUID+"\n" {
+		t.Errorf("stdout = %q, want the new UUID alone", out)
+	}
+	out, _, err = env.Run(NewPoliciesCmd(env.Factory), "rules", "create", "--name", "n", "--description", "d", "--provider", "aws", "--yes", "-o", "json")
+	if err != nil || !strings.Contains(out, `"uuid": "`+ruleUUID+`"`) || !strings.Contains(out, `"name": "Public bucket"`) {
+		t.Errorf("-o json: stdout = %q, error %v; want the rule", out, err)
 	}
 	body := rec.Requests(rulesPath)[0].JSON(t)
 	if body["provider"] != "Azure" || body["domain"] != "Runtime" {
 		t.Errorf("body = %v, want provider Azure and domain Runtime", body)
+	}
+}
+
+// TestOverridesDelete_SomeNotFound checks a delete where the API deletes
+// some IDs and names the others in a 404, as it does live: a row for each
+// ID, and exit 1.
+func TestOverridesDelete_SomeNotFound(t *testing.T) {
+	t.Parallel()
+	const missing = "99999999-9999-4999-8999-999999999999"
+	env := cmdtest.NewEnv(t, cmdtest.Routes{
+		http.MethodDelete + " " + overridesPath: {Status: http.StatusNotFound, Body: map[string]any{
+			"errors":    []any{map[string]any{"code": 404, "message": "rule override ID was not found", "id": missing}},
+			"resources": []any{map[string]any{"uuid": overrideUUID}},
+		}},
+	}.Handler(t))
+
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), "overrides", "delete", overrideUUID, missing, "--yes", "-o", "csv")
+	if err == nil || !strings.Contains(err.Error(), "1 of 2 rule overrides not deleted") {
+		t.Errorf("error = %v, want 1 of 2 not deleted", err)
+	}
+	want := "RESULT,ERROR,UUID\n" +
+		"deleted,," + overrideUUID + "\n" +
+		"failed,DeleteRuleOverride: rule override ID was not found (HTTP 404)," + missing + "\n"
+	if out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+}
+
+// TestOverridesCreate_Type checks that --type takes the API's override types
+// in any case, sends them in lower case, and refuses the old values before any
+// request.
+func TestOverridesCreate_Type(t *testing.T) {
+	t.Parallel()
+	create := []string{"overrides", "create", "--rule-id", ruleUUID, "--crn", "crn:1", "--reason", "accept-risk", "--comment", "c", "--yes", "--type"}
+
+	rec := cmdtest.NewRecorder(cmdtest.Routes{
+		http.MethodPost + " " + overridesPath: cmdtest.OK(map[string]any{"resources": []any{overrideUUID}}),
+	}.Handler(t))
+	env := cmdtest.NewEnv(t, rec)
+	out, _, err := env.Run(NewPoliciesCmd(env.Factory), append(create, "Suppression")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != overrideUUID+"\n" {
+		t.Errorf("stdout = %q, want the new UUID alone", out)
+	}
+	overrides, _ := rec.Requests(overridesPath)[0].JSON(t)["overrides"].([]any)
+	if len(overrides) != 1 {
+		t.Fatalf("overrides = %v, want one", overrides)
+	}
+	if o, _ := overrides[0].(map[string]any); o["override_type"] != "suppression" {
+		t.Errorf("override = %v, want override_type suppression", o)
+	}
+
+	for _, old := range []string{"disabled", "severity_change"} {
+		rec := cmdtest.NewRecorder(cmdtest.Routes{}.Handler(t))
+		env := cmdtest.NewEnv(t, rec)
+		_, _, err := env.Run(NewPoliciesCmd(env.Factory), append(create, old)...)
+		if err == nil || !strings.Contains(err.Error(), "invalid --type") {
+			t.Errorf("--type %s: error = %v, want invalid --type", old, err)
+		}
+		if n := len(rec.Requests("")); n != 0 {
+			t.Errorf("--type %s sent %d requests, want none", old, n)
+		}
 	}
 }

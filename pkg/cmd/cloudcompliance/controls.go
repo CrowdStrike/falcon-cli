@@ -22,7 +22,6 @@ package cloudcompliance
 
 import (
 	"errors"
-	"fmt"
 	"strconv"
 
 	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
@@ -189,6 +188,7 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 	}{}
 
 	var write cmdutil.WriteOptions
+	var createOut string
 
 	cmd := &cobra.Command{
 		Use:         "create",
@@ -223,14 +223,15 @@ func newCmdControlsCreate(f *factory.Factory) *cobra.Command {
 				return err
 			}
 
-			if c != nil {
-				fmt.Fprintf(f.IOStreams.Out, "Created compliance control: %s (%s)\n", str(c.Name), str(c.Code))
+			if c == nil {
+				return nil
 			}
-			return nil
+			return cmdutil.PrintRecord(f.IOStreams.Out, createOut, c, str(c.UUID))
 		},
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
+	cmdutil.AddOutputFlag(cmd, &createOut)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Control name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Control description")
 	cmd.Flags().StringVar(&opts.frameworkID, "framework-id", "", "Framework UUID")
