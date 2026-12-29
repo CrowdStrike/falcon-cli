@@ -23,175 +23,39 @@ package cmdutil
 import (
 	"errors"
 	"fmt"
-	"regexp"
-	"strings"
-
-	"github.com/go-openapi/runtime"
 )
 
-// fqlSyntaxRe matches a minimal valid FQL clause: field + operator + value.
-// A bare word like "severity" with no operator is invalid FQL.
-var fqlSyntaxRe = regexp.MustCompile(`[:<>!~]`)
+// ErrCancel reports that the user cancelled the command, e.g. with Ctrl-C at
+// a prompt. The CLI prints nothing for it and exits with its cancel code.
+var ErrCancel = errors.New("cancelled")
 
-// ValidateFQLFilter returns an error if the filter string looks like malformed FQL
-// (e.g. a bare field name with no operator or value).
-func ValidateFQLFilter(filter string) error {
-	if filter == "" {
-		return nil
-	}
-	if !fqlSyntaxRe.MatchString(filter) {
-		return fmt.Errorf("invalid FQL filter %q — missing operator and value\n"+
-			"  FQL requires field + operator + value, e.g.:\n"+
-			"    --filter \"severity:'high'\"\n"+
-			"    --filter \"severity:'high'+status:'open'\"", filter)
-	}
-	return nil
+// cancelError is a cancellation with a message for the user, such as which
+// changes were not made.
+type cancelError struct{ msg string }
+
+// CancelErrorf returns an error that matches ErrCancel and carries a
+// formatted message. Return it when the user declines a confirmation prompt.
+// The CLI prints the message and exits with its cancel code.
+func CancelErrorf(format string, args ...any) error {
+	return &cancelError{msg: fmt.Sprintf(format, args...)}
 }
 
-// scopeRequirements maps gofalcon operation names to the Falcon API scopes they require.
-// Scope names match exactly what is shown in the Falcon console API client editor
-// (https://falcon.crowdstrike.com/api-clients-and-keys).
-//
-// Note: ClusterCombined and ContainerCombined use the KubernetesProtection gofalcon
-// client but actually call /container-security/* endpoints — they require
-// "Falcon Container Image: Read", NOT "Kubernetes Protection: Read".
-var scopeRequirements = map[string]string{
-	// Assets
-	"CloudSecurityAssetsQueries":     "CSPM Assessment: Read",
-	"CloudSecurityAssetsEntitiesGet": "CSPM Assessment: Read",
-	// Risks
-	"CombinedCloudRisks": "CSPM Assessment: Read",
-	// IOM
-	"CspmEvaluationsIomQueries":  "CSPM Assessment: Read",
-	"CspmEvaluationsIomEntities": "CSPM Assessment: Read",
-	// IaC
-	"CombinedDetections": "IaC Security: Read",
-	// Compliance
-	"QueryComplianceFrameworks":                "CSPM Registration: Read",
-	"QueryComplianceControls":                  "CSPM Registration: Read",
-	"CloudComplianceFrameworkPostureSummaries": "CSPM Registration: Read",
-	"CloudComplianceRulePostureSummaries":      "CSPM Registration: Read",
-	// Suppression
-	"QuerySuppressionRules": "CSPM Registration: Read",
-	"GetSuppressionRules":   "CSPM Registration: Read",
-	"CreateSuppressionRule": "CSPM Registration: Write",
-	"DeleteSuppressionRule": "CSPM Registration: Write",
-	// Groups — /cloud-security/entities/cloud-groups/v1 requires asset-groups:write
-	"CreateCloudGroupExternal": "Asset Groups: Write",
-	"UpdateCloudGroupExternal": "Asset Groups: Write",
-	"DeleteCloudGroupExternal": "Asset Groups: Write",
-	"GetCloudGroupExternal":    "Asset Groups: Read",
-	"QueryCloudGroupExternal":  "Asset Groups: Read",
-	// Kubernetes clusters + containers — /container-security/* endpoints
-	"ClusterCombined":   "Falcon Container Image: Read",
-	"ContainerCombined": "Falcon Container Image: Read",
-	// Container images
-	"CombinedImageDetail": "Falcon Container Image: Read",
-	// Vulnerabilities
-	"ReadCombinedVulnerabilities": "Falcon Container Image: Read",
+func (e *cancelError) Error() string { return e.msg }
+
+func (e *cancelError) Is(target error) bool { return target == ErrCancel }
+
+// FlagError reports that a command was invoked wrongly: a bad flag value or
+// argument that Cobra's own validation could not catch. The CLI prints the
+// command's usage after the message.
+type FlagError struct {
+	err error
 }
 
-// cwppOperations are served by cwppcontainersecurityapi. A 403 on these
-// may mean either a missing scope OR the CWPP product not being provisioned.
-var cwppOperations = map[string]bool{
-	"ClusterCombined":             true,
-	"ContainerCombined":           true,
-	"CombinedImageDetail":         true,
-	"ReadCombinedVulnerabilities": true,
+// FlagErrorf returns a FlagError with a formatted message.
+func FlagErrorf(format string, args ...any) error {
+	return &FlagError{err: fmt.Errorf(format, args...)}
 }
 
-// featureRequirements maps operations to features that must be tenant-provisioned.
-var featureRequirements = map[string]string{
-	"CloudComplianceFrameworkPostureSummaries": "CSPM Compliance posture feature (contact your Falcon admin to enable)",
-	"CloudComplianceRulePostureSummaries":      "CSPM Compliance posture feature (contact your Falcon admin to enable)",
-}
+func (e *FlagError) Error() string { return e.err.Error() }
 
-// HandleAPIError wraps a gofalcon API error with an actionable message.
-// It inspects the HTTP status code via runtime.APIError and maps errors
-// to the specific API scope required or missing tenant features.
-func HandleAPIError(err error, operation string) error {
-	if err == nil {
-		return nil
-	}
-
-	var apiErr *runtime.APIError
-	if !errors.As(err, &apiErr) {
-		// Not a typed API error — return as-is with operation context
-		return fmt.Errorf("%s: %w", operation, err)
-	}
-
-	switch {
-	case apiErr.Code == 401:
-		return fmt.Errorf("%s: authentication failed (HTTP 401)\n"+
-			"  Check that FALCON_CLIENT_ID and FALCON_CLIENT_SECRET are correct.\n"+
-			"  For non-US-1 regions, set FALCON_BASE_URL (e.g. https://api.eu-1.crowdstrike.com).\n"+
-			"  Run 'falcon --help' to see all credential options", operation)
-
-	case apiErr.Code == 403:
-		if scope, ok := scopeRequirements[operation]; ok {
-			hint := fmt.Sprintf("%s: access denied (HTTP 403)\n"+
-				"  Required scope: %s\n\n"+
-				"  To add this scope to your API client:\n"+
-				"    1. Open https://falcon.crowdstrike.com/api-clients-and-keys\n"+
-				"    2. Select your API client → Edit\n"+
-				"    3. Enable: %s\n"+
-				"    4. Save — update FALCON_CLIENT_SECRET with the new secret",
-				operation, scope, scope)
-			if cwppOperations[operation] {
-				hint += "\n\n  Note: If the scope is already enabled, this command also requires\n" +
-					"  the Falcon Cloud Workload Protection (CWPP) product to be provisioned\n" +
-					"  in your tenant. Contact your Falcon admin if unsure."
-			}
-			return fmt.Errorf("%s", hint)
-		}
-		return fmt.Errorf("%s: access denied (HTTP 403)\n"+
-			"  Your API client is missing a required scope.\n"+
-			"  Check scopes at: https://falcon.crowdstrike.com/api-clients-and-keys",
-			operation)
-
-	case apiErr.Code == 404:
-		if feature, ok := featureRequirements[operation]; ok {
-			return fmt.Errorf("%s: feature not available (HTTP 404)\n  Requires: %s", operation, feature)
-		}
-		return fmt.Errorf("%s: resource not found (HTTP 404)", operation)
-
-	case apiErr.Code == 400:
-		return fmt.Errorf("%s: bad request (HTTP 400) — %s", operation, FirstLine(err.Error()))
-
-	case apiErr.Code == 429:
-		return fmt.Errorf("%s: rate limited (HTTP 429) — too many requests, wait and retry", operation)
-
-	case apiErr.Code >= 500:
-		return fmt.Errorf("%s: Falcon API server error — try again or check https://status.crowdstrike.com", operation)
-	}
-
-	return fmt.Errorf("%s: %w", operation, err)
-}
-
-func contains(s string, keywords ...string) bool {
-	lower := strings.ToLower(s)
-	for _, k := range keywords {
-		if strings.Contains(lower, strings.ToLower(k)) {
-			return true
-		}
-	}
-	return false
-}
-
-// ContainsAnyFold reports whether s contains any of the keywords, case-insensitively.
-func ContainsAnyFold(s string, keywords ...string) bool { return contains(s, keywords...) }
-
-// FirstLine returns the first non-empty line of a string, trimmed.
-func FirstLine(s string) string {
-	for line := range strings.SplitSeq(s, "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			// Trim gofalcon's verbose error prefix like "[POST /path][403] opName  &{..."
-			if idx := strings.Index(line, "&{"); idx > 0 {
-				line = strings.TrimSpace(line[:idx])
-			}
-			return line
-		}
-	}
-	return s
-}
+func (e *FlagError) Unwrap() error { return e.err }

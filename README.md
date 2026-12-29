@@ -4,53 +4,59 @@ A command-line interface for working with the CrowdStrike Falcon platform.
 
 ## Description
 
-The CrowdStrike Falcon CLI provides terminal access to Falcon platform APIs. It supports querying and managing cloud security posture (assets, risks, misconfigurations, compliance, Kubernetes resources, IaC scanning, vulnerabilities, and suppression rules), downloading the Falcon sensor, and authenticating across multiple Falcon clouds and tenants.
+The CrowdStrike Falcon CLI provides terminal access to Falcon platform APIs. It supports querying and managing cloud security posture (assets, risks, misconfigurations, compliance, Kubernetes resources, IaC scanning, vulnerabilities, and suppression rules), querying Falcon sensor hosts, managing Falcon users and their roles, and authenticating across multiple Falcon clouds and tenants.
 
-Credentials are stored in `~/.falcon/config.yaml` with named profile support. Environment variables prefixed with `FALCON_` are also supported.
+Credentials are stored in `~/.falcon/config.yaml` with named profile support, and the client secret can be kept in the OS keychain instead. Environment variables prefixed with `FALCON_` are also supported.
 
 ## Falcon API Permissions
 
-The CLI requires a CrowdStrike API client with appropriate scopes for the commands you intend to use. Each command group requires its own set of scopes.
-
-> [!NOTE]
-> Run `falcon fcs doctor` to check which scopes your API client currently has and which commands are available.
+The CLI requires a CrowdStrike API client with appropriate scopes for the commands you intend to use. Each command lists the scopes it needs under **Required API scopes** in `falcon <command> --help` and in the [command reference](docs/commands/README.md).
 
 ## Usage
 
-See the full [command reference](docs/usage.md) for all commands, subcommands, and flags.
+See the [documentation](docs/index.md) for [getting started](docs/getting-started.md), the [command reference](docs/commands/README.md), and guides to [configuration](docs/guides/configuration.md), [output formats](docs/guides/output.md) and [pagination](docs/guides/pagination.md).
 
 ```bash
 # Configure credentials interactively
 falcon auth config
 
 # List cloud assets
-falcon fcs assets list
+falcon cloud-assets list
+
+# Fetch every page of results, not just the first
+falcon cloud-assets list --all
 
 # View cloud security risks
-falcon fcs risks list
+falcon risks list
 
 # List Kubernetes clusters
-falcon fcs kubernetes clusters
+falcon kubernetes clusters list
 
-# Download the Falcon sensor
-falcon sensor download
+# List hosts (requires the Hosts: Read scope)
+falcon hosts list --filter "platform_name:'Linux'"
+
+# List Falcon users
+falcon users list
+
+# Reveal a sensor maintenance token (the audit message is required)
+falcon maintenance-token get <aid> --audit-message "INC-1234 reinstall"
 ```
 
 ## Installation
 
-Download pre-built binaries for your platform from the [Releases](https://github.com/CrowdStrike/falcon-cli/releases) page. Builds are available for Linux, macOS, and Windows on amd64 and arm64.
-
-### Building from source
-
-Requires Go 1.26+:
+On Linux and macOS:
 
 ```bash
-git clone https://github.com/CrowdStrike/falcon-cli.git
-cd falcon-cli
-make build
+curl -fsSL https://raw.githubusercontent.com/CrowdStrike/falcon-cli/main/scripts/install.sh | sh
 ```
 
-This produces a `falcon` binary in the project root.
+On Windows:
+
+```powershell
+irm https://raw.githubusercontent.com/CrowdStrike/falcon-cli/main/scripts/install.ps1 | iex
+```
+
+The [Releases](https://github.com/CrowdStrike/falcon-cli/releases) page also has `.deb`, `.rpm`, macOS `.pkg` and Windows `.msi` packages. See [Installation](docs/install.md) for each platform, install options, uninstalling, and [building from source](docs/development/building.md).
 
 ## Contributing
 

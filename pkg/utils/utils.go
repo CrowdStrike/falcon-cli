@@ -21,11 +21,11 @@
 package utils
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
 
-	log "github.com/sirupsen/logrus"
 	"gopkg.in/yaml.v3"
 )
 
@@ -37,33 +37,40 @@ func ValidateRegExp(regex string, value string) bool {
 	return true
 }
 
+// fatal logs msg at error level with the given attributes and exits with
+// status 1.
+func fatal(msg string, args ...any) {
+	slog.Error(msg, args...)
+	os.Exit(1)
+}
+
 func ConfigExists(path string) {
 	path = filepath.Clean(path)
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		err = os.MkdirAll(filepath.Dir(path), 0700)
 		if err != nil {
-			log.Fatal(err)
+			fatal("failed to create config directory", "path", filepath.Dir(path), "error", err)
 		}
 	}
 
 	flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
 	file, err := os.OpenFile(filepath.Clean(path), flags, 0600)
 	if err != nil {
-		log.Fatalf("Failed to open %s for writing: %s", path, err)
+		fatal("failed to open file for writing", "path", path, "error", err)
 	}
 	if err = file.Close(); err != nil {
-		log.Fatalf("Failed to close %s: %s", path, err)
+		fatal("failed to close file", "path", path, "error", err)
 	}
 }
 
 func ReadYAML(yamlContent interface{}, fileName string) any {
 	yamlFile, err := os.ReadFile(filepath.Clean(fileName))
 	if err != nil {
-		log.Fatalf("Unable to read data from the file: %v, %s", err, fileName)
+		fatal("unable to read file", "path", fileName, "error", err)
 	}
 	err = yaml.Unmarshal(yamlFile, &yamlContent)
 	if err != nil {
-		log.Fatalf("Unmarshal: %v", err)
+		fatal("unable to unmarshal YAML", "path", fileName, "error", err)
 	}
 	return yamlContent
 }
@@ -72,11 +79,11 @@ func ReadYAML(yamlContent interface{}, fileName string) any {
 func WriteYAML(yamlContent interface{}, fileName string) {
 	cfg, err := yaml.Marshal(&yamlContent)
 	if err != nil {
-		log.Errorf("Error while Marshaling. %v", err)
+		slog.Error("unable to marshal YAML", "error", err)
 	}
 
 	err = os.WriteFile(filepath.Clean(fileName), cfg, 0600)
 	if err != nil {
-		log.Fatalf("Unable to write data into the file: %v, %s", err, fileName)
+		fatal("unable to write file", "path", fileName, "error", err)
 	}
 }

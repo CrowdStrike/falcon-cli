@@ -21,6 +21,7 @@
 package utils
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/spf13/cobra"
 )
@@ -49,9 +50,19 @@ func IsAuthCheckEnabled(cmd *cobra.Command) bool {
 	case "help", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd, "falcon":
 		return false
 	}
+	// A command group only prints its help, or a usage error.
+	if cmdutil.IsGroup(cmd) {
+		return false
+	}
 
 	for c := cmd; c.Parent() != nil; c = c.Parent() {
 		if c.Annotations != nil && c.Annotations["skipAuthCheck"] == "true" {
+			return false
+		}
+		// Cobra adds the default "completion" command (and its bash, zsh,
+		// fish and powershell subcommands) under the root during Execute,
+		// so it can't be annotated ahead of time.
+		if c.Name() == "completion" && c.Parent() == c.Root() {
 			return false
 		}
 	}
