@@ -135,34 +135,6 @@ func CreateAWSAccount(ctx context.Context, c *client.CrowdStrikeAPISpecification
 	return resp.Payload.Resources, nil
 }
 
-// AWSUpdateParams describes the AWS account registration UpdateAWSAccount
-// updates.
-type AWSUpdateParams struct {
-	// AccountID is the AWS account ID.
-	AccountID string
-}
-
-// UpdateAWSAccount updates an AWS account registration and returns the
-// accounts the API reports as updated.
-func UpdateAWSAccount(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AWSUpdateParams) ([]*models.DomainCloudAWSAccountV1, error) {
-	params := cloud_aws_registration.NewCloudRegistrationAwsUpdateAccountParams().WithContext(ctx)
-	params.Body = &models.RestAWSAccountPatchRequestExtV1{
-		Resources: []*models.RestAWSAccountPatchExtV1{
-			{
-				AccountID: &p.AccountID,
-			},
-		},
-	}
-	resp, _, err := c.CloudAwsRegistration.CloudRegistrationAwsUpdateAccount(params)
-	if err != nil {
-		return nil, falcon.HandleAPIError(err, "CloudRegistrationAwsUpdateAccount")
-	}
-	if resp == nil || resp.Payload == nil {
-		return nil, nil
-	}
-	return resp.Payload.Resources, nil
-}
-
 // DeleteAWSAccounts deletes the AWS account registrations with the given
 // account IDs.
 func DeleteAWSAccounts(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []string) error {

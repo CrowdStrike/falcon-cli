@@ -35,7 +35,6 @@ falcon cloud-registration aws delete <account-id>
 | [`falcon cloud-registration aws delete`](#falcon-cloud-registration-aws-delete) | Delete AWS account registrations |
 | [`falcon cloud-registration aws get`](#falcon-cloud-registration-aws-get) | Get AWS accounts by ID |
 | [`falcon cloud-registration aws list`](#falcon-cloud-registration-aws-list) | List registered AWS accounts |
-| [`falcon cloud-registration aws update`](#falcon-cloud-registration-aws-update) | Update an AWS account registration |
 | [`falcon cloud-registration azure`](#falcon-cloud-registration-azure) | Manage Azure account registrations |
 | [`falcon cloud-registration azure create`](#falcon-cloud-registration-azure-create) | Register an Azure tenant |
 | [`falcon cloud-registration azure delete`](#falcon-cloud-registration-azure-delete) | Delete Azure tenant registrations |
@@ -53,7 +52,7 @@ All commands also take the [global flags](README.md#global-flags).
 
 ## falcon cloud-registration aws
 
-List, register, update, and delete AWS cloud account registrations.
+List, register, and delete AWS cloud account registrations.
 
 **Required API scopes**
 
@@ -212,35 +211,6 @@ falcon cloud-registration aws list --all
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
 | `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
 | `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
-
-## falcon cloud-registration aws update
-
-Update an existing AWS account registration with Falcon Cloud Security.
-
-```
-falcon cloud-registration aws update <account-id> [flags]
-```
-
-> [!IMPORTANT]
-> This command changes tenant state. It asks for confirmation first; `--yes` skips the prompt and `--dry-run` shows the change without making it. See [Write commands](../guides/write-commands.md).
-
-**Required API scopes**
-
-- Cloud Security AWS Registration: Write
-
-**Examples**
-
-```bash
-# Update an AWS account registration
-falcon cloud-registration aws update 123456789012
-```
-
-**Flags**
-
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--dry-run` | bool |  | Print what would change and change nothing |
-| `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-registration azure
 

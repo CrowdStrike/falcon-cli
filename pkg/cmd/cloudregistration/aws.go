@@ -39,7 +39,7 @@ func NewAWSCmd(f *factory.Factory) *cobra.Command {
 			falcon.ScopeAWSRegistrationRead,
 			falcon.ScopeAWSRegistrationWrite,
 		),
-		Long: templates.LongDesc(`List, register, update, and delete AWS cloud account registrations.`),
+		Long: templates.LongDesc(`List, register, and delete AWS cloud account registrations.`),
 		Example: templates.Examples(`
             # List all registered AWS accounts
             falcon cloud-registration aws list
@@ -53,7 +53,6 @@ func NewAWSCmd(f *factory.Factory) *cobra.Command {
 		NewCmdAWSList(f),
 		NewCmdAWSGet(f),
 		NewCmdAWSCreate(f),
-		NewCmdAWSUpdate(f),
 		NewCmdAWSDelete(f),
 	)
 	return cmd

@@ -224,25 +224,6 @@ func TestCreateAWSAccount(t *testing.T) {
 	}
 }
 
-func TestUpdateAWSAccount(t *testing.T) {
-	t.Parallel()
-	rec, c := newRecorder(t, func(_ request) (int, any) {
-		return http.StatusOK, resources(map[string]any{"account_id": "111"})
-	})
-
-	got, err := registration.UpdateAWSAccount(t.Context(), c, registration.AWSUpdateParams{AccountID: "111"})
-	if err != nil {
-		t.Fatalf("UpdateAWSAccount() error = %v", err)
-	}
-	if len(got) != 1 || got[0].AccountID != "111" {
-		t.Errorf("UpdateAWSAccount() = %v, want account 111", got)
-	}
-	res := firstResource(t, only(t, rec, http.MethodPatch, awsEntitiesPath).body)
-	if res["account_id"] != "111" {
-		t.Errorf("request resource = %v, want account_id 111", res)
-	}
-}
-
 func TestDeleteAWSAccounts(t *testing.T) {
 	t.Parallel()
 	rec, c := newRecorder(t, func(_ request) (int, any) {
@@ -436,10 +417,6 @@ func TestAPIErrors(t *testing.T) {
 		}},
 		{"CloudRegistrationAwsCreateAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
 			_, err := registration.CreateAWSAccount(ctx, c, registration.AWSCreateParams{AccountID: "111"})
-			return err
-		}},
-		{"CloudRegistrationAwsUpdateAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {
-			_, err := registration.UpdateAWSAccount(ctx, c, registration.AWSUpdateParams{AccountID: "111"})
 			return err
 		}},
 		{"CloudRegistrationAwsDeleteAccount", func(ctx context.Context, c *client.CrowdStrikeAPISpecification) error {

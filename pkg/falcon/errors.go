@@ -78,7 +78,6 @@ var scopeRequirements = map[string]Scope{
 	"CloudRegistrationAwsQueryAccounts":         ScopeAWSRegistrationRead,
 	"CloudRegistrationAwsGetAccounts":           ScopeAWSRegistrationRead,
 	"CloudRegistrationAwsCreateAccount":         ScopeAWSRegistrationWrite,
-	"CloudRegistrationAwsUpdateAccount":         ScopeAWSRegistrationWrite,
 	"CloudRegistrationAwsDeleteAccount":         ScopeAWSRegistrationWrite,
 	"GetCSPMAzureAccount":                       ScopeCSPMRegistrationRead,
 	"CloudRegistrationAzureCreateRegistration":  ScopeAzureRegistrationWrite,

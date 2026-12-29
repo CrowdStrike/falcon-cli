@@ -72,7 +72,6 @@ func TestCommands(t *testing.T) {
 		want   string
 	}{
 		{"aws get", NewCmdAWSGet, []string{accountID, "--columns", "account_id,account_name", "--no-headers"}, accountID + "  prod\n"},
-		{"aws update", NewCmdAWSUpdate, []string{accountID, "--yes"}, "Updated AWS account: " + accountID + "\n"},
 		{"aws delete", NewCmdAWSDelete, []string{accountID, "-y"}, "Deleted 1 AWS account registration\n"},
 		{"azure delete", newCmdAzureDelete, []string{"t1", "t2", "-y"}, "Deleted 2 Azure registrations\n"},
 		{"gcp delete", newCmdGCPDelete, []string{"g1", "-y"}, "Deleted 1 GCP registration\n"},
@@ -108,11 +107,8 @@ func TestRequiredInputSkipsAPI(t *testing.T) {
 		{"azure delete", newCmdAzureDelete, nil, "requires at least 1 arg(s)"},
 		{"gcp delete", newCmdGCPDelete, nil, "requires at least 1 arg(s)"},
 		{"oci delete", newCmdOCIDelete, nil, "requires at least 1 arg(s)"},
-		{"aws update", NewCmdAWSUpdate, nil, "accepts 1 arg(s)"},
-		{"aws update", NewCmdAWSUpdate, []string{"a", "b"}, "accepts 1 arg(s)"},
 		{"aws get", NewCmdAWSGet, []string{"--ids", accountID}, "unknown flag: --ids"},
 		{"aws delete", NewCmdAWSDelete, []string{"--ids", accountID}, "unknown flag: --ids"},
-		{"aws update", NewCmdAWSUpdate, []string{"--account-id", accountID}, "unknown flag: --account-id"},
 		{"azure delete", newCmdAzureDelete, []string{"--tenant-ids", "t1"}, "unknown flag: --tenant-ids"},
 		{"gcp delete", newCmdGCPDelete, []string{"--ids", "g1"}, "unknown flag: --ids"},
 		{"oci delete", newCmdOCIDelete, []string{"--ids", "o1"}, "unknown flag: --ids"},
@@ -145,7 +141,6 @@ func TestWritesNeedConfirmation(t *testing.T) {
 		newCmd func(f *factory.Factory) *cobra.Command
 		args   []string
 	}{
-		{"aws update", NewCmdAWSUpdate, []string{accountID}},
 		{"aws delete", NewCmdAWSDelete, []string{accountID}},
 		{"azure delete", newCmdAzureDelete, []string{"t1"}},
 		{"gcp delete", newCmdGCPDelete, []string{"g1"}},
@@ -183,15 +178,6 @@ func TestWritesNeedConfirmation(t *testing.T) {
 		})
 	}
 
-	// The update plan names the account it acts on.
-	env := cmdtest.NewEnv(t, cmdtest.Routes{}.Handler(t))
-	out, _, err := env.Run(NewCmdAWSUpdate(env.Factory), accountID, "--dry-run")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "Would update AWS account registration " + accountID + ":\n  account-id: " + accountID + "\n"; out != want {
-		t.Errorf("plan = %q, want %q", out, want)
-	}
 }
 
 // TestAWSGet_StdinAndMissing checks that get reads IDs from stdin with "-",
