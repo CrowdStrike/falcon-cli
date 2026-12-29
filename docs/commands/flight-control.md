@@ -26,7 +26,7 @@ falcon hosts list --member-cid 0123456789abcdef0123456789abcdef
 
 | Command | Description |
 |---------|-------------|
-| [`falcon flight-control get`](#falcon-flight-control-get) | Describe child CIDs |
+| [`falcon flight-control get`](#falcon-flight-control-get) | Get child CIDs |
 | [`falcon flight-control list`](#falcon-flight-control-list) | List the child CIDs visible to this API client |
 
 All commands also take the [global flags](README.md#global-flags).

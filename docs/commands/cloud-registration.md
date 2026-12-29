@@ -99,7 +99,7 @@ falcon cloud-registration aws create --account-id 123456789012 --account-type or
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--account-id` | string |  | AWS account ID (required) |
-| `--account-type` | string | `single` | Account type (single, organization) |
+| `--account-type` | string | `commercial` | Account type: commercial or gov |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
@@ -354,14 +354,14 @@ falcon cloud-registration gcp create [flags]
 
 ```bash
 # Register a GCP project
-falcon cloud-registration gcp create --entity-id <project-number> --infra-project-id <project-id> --deployment-method service_account
+falcon cloud-registration gcp create --entity-id <project-number> --infra-project-id <project-id> --deployment-method terraform-native
 ```
 
 **Flags**
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--deployment-method` | string | `service_account` | Deployment method (service_account, workload_identity) |
+| `--deployment-method` | string | `terraform-native` | Deployment method: terraform-native, infrastructure-manager or cspm-legacy |
 | `--dry-run` | bool |  | Print what would change and change nothing |
 | `--entity-id` | string |  | GCP project number or organization ID (required) |
 | `--infra-project-id` | string |  | Infrastructure project ID (required) |

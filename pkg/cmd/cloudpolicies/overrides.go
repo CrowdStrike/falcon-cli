@@ -112,10 +112,15 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 		Use:         "create",
 		Short:       "Create a rule override",
 		Annotations: cmdutil.Annotations(falcon.ScopeCloudPoliciesWrite),
+		Long: templates.LongDesc(`
+			Create an override that changes how a policy rule applies to one
+			cloud resource or account (--crn) in a region. It prints the ID of
+			the new override.`),
 		Example: templates.Examples(`
             # Disable a rule for a specific account/region
             falcon cloud-policies overrides create --rule-id <uuid> --type disable --crn <crn> --target-region us-east-1 --reason "Not applicable" --comment "Dev account" --details "{}"
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create a rule override for rule " + opts.ruleID, Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -148,12 +153,12 @@ func newCmdOverridesCreate(f *factory.Factory) *cobra.Command {
 	}
 
 	cmdutil.AddWriteFlags(cmd, &write)
-	cmd.Flags().StringVar(&opts.ruleID, "rule-id", "", "Rule UUID to override (required)")
-	cmd.Flags().StringVar(&opts.overrideType, "type", "", "Override type (disable, severity_change) (required)")
-	cmd.Flags().StringVar(&opts.crn, "crn", "", "Cloud resource name / account scope (required)")
+	cmd.Flags().StringVar(&opts.ruleID, "rule-id", "", "Rule UUID to override")
+	cmd.Flags().StringVar(&opts.overrideType, "type", "", "Override type (disable, severity_change)")
+	cmd.Flags().StringVar(&opts.crn, "crn", "", "Cloud resource name / account scope")
 	cmd.Flags().StringVar(&opts.targetRegion, "target-region", "*", "Target region ('*' for all)")
-	cmd.Flags().StringVar(&opts.reason, "reason", "", "Reason for override (required)")
-	cmd.Flags().StringVar(&opts.comment, "comment", "", "Comment (required)")
+	cmd.Flags().StringVar(&opts.reason, "reason", "", "Reason for override")
+	cmd.Flags().StringVar(&opts.comment, "comment", "", "Comment")
 	cmd.Flags().StringVar(&opts.details, "details", "{}", "Override details JSON")
 	_ = cmd.MarkFlagRequired("rule-id")
 	_ = cmd.MarkFlagRequired("type")

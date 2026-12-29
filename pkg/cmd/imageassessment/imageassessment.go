@@ -78,7 +78,7 @@ var policyTableDef = &output.TableDefinition{
 			deref(r.Description),
 			enabled,
 			precedence,
-			deref(r.UpdatedAt),
+			cmdutil.FormatDateString(r.UpdatedAt),
 			deref(r.PolicyID),
 		}
 	},

@@ -49,25 +49,25 @@ func NewCmdClusters(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{}
 
 	cmd := &cobra.Command{
-		Use:         "clusters",
+		Use:         "list",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
 		Short:       "List Kubernetes clusters",
 		Long:        templates.LongDesc(`List Kubernetes clusters monitored by Falcon.` + "\n" + fmt.Sprintf(pagingHelp, "clusters")),
 		Example: templates.Examples(`
             # The first clusters (30 by default; set page_size in the config to change it)
-            falcon kubernetes clusters
+            falcon kubernetes clusters list
 
             # The first 500 clusters, as JSON lines
-            falcon kubernetes clusters --limit 500 --output jsonl
+            falcon kubernetes clusters list --limit 500 --output jsonl
 
             # Every cluster
-            falcon kubernetes clusters --all
+            falcon kubernetes clusters list --all
         `),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runList(cmd, f, opts, clusterTableDef, "clusters", kubernetes.MaxClusterPage, kubernetes.ListClusters)
 		},
 	}
-	addListFlags(cmd, opts, clusterTableDef, true)
+	addListFlags(cmd, opts, clusterTableDef)
 	return cmd
 }

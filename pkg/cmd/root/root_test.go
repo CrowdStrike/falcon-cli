@@ -40,23 +40,23 @@ func TestCommandTree(t *testing.T) {
 	cmd := NewCmdRoot(factory.New("test"), "test")
 
 	paths := map[string]string{
-		"cloud-assets list":              groupCloudSecurity,
-		"cloud-compliance frameworks":    groupCloudSecurity,
-		"cloud-groups list":              groupCloudSecurity,
-		"cloud-policies rules list":      groupCloudSecurity,
-		"cloud-registration aws list":    groupCloudSecurity,
-		"container-vulnerabilities list": groupCloudSecurity,
-		"iac list":                       groupCloudSecurity,
-		"image-assessment list":          groupCloudSecurity,
-		"iom list":                       groupCloudSecurity,
-		"kubernetes clusters":            groupCloudSecurity,
-		"risks list":                     groupCloudSecurity,
-		"suppression list":               groupCloudSecurity,
-		"hosts list":                     groupPlatform,
-		"maintenance-token get":          groupPlatform,
-		"users list":                     groupPlatform,
-		"auth config":                    "",
-		"version":                        "",
+		"cloud-assets list":                groupCloudSecurity,
+		"cloud-compliance frameworks list": groupCloudSecurity,
+		"cloud-groups list":                groupCloudSecurity,
+		"cloud-policies rules list":        groupCloudSecurity,
+		"cloud-registration aws list":      groupCloudSecurity,
+		"container-vulnerabilities list":   groupCloudSecurity,
+		"iac list":                         groupCloudSecurity,
+		"image-assessment list":            groupCloudSecurity,
+		"iom list":                         groupCloudSecurity,
+		"kubernetes clusters list":         groupCloudSecurity,
+		"risks list":                       groupCloudSecurity,
+		"suppression list":                 groupCloudSecurity,
+		"hosts list":                       groupPlatform,
+		"maintenance-token get":            groupPlatform,
+		"users list":                       groupPlatform,
+		"auth config":                      "",
+		"version":                          "",
 	}
 
 	for path, wantGroup := range paths {
@@ -169,7 +169,7 @@ var scopeRe = regexp.MustCompile(`^[A-Z][^:]+: (Read|Write)( \(with(out)? --[a-z
 func leaves(cmd *cobra.Command) []*cobra.Command {
 	var out []*cobra.Command
 	for _, c := range cmd.Commands() {
-		if c.Runnable() {
+		if c.Runnable() && !cmdutil.IsGroup(c) {
 			out = append(out, c)
 		}
 		out = append(out, leaves(c)...)
@@ -182,7 +182,7 @@ func leaves(cmd *cobra.Command) []*cobra.Command {
 func groups(cmd *cobra.Command) []*cobra.Command {
 	var out []*cobra.Command
 	for _, c := range cmd.Commands() {
-		if c.HasSubCommands() && !c.Runnable() {
+		if cmdutil.IsGroup(c) {
 			out = append(out, c)
 		}
 		out = append(out, groups(c)...)

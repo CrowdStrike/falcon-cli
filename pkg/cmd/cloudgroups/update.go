@@ -91,7 +91,8 @@ func NewCmdUpdate(f *factory.Factory) *cobra.Command {
 	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "New name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "New description")
-	cmd.Flags().StringVar(&opts.environment, "environment", "", "New environment")
+	// The update enum also allows "", which clears the environment.
+	cmdutil.StringChoiceVar(cmd, &opts.environment, "environment", "", "New environment", append([]string{""}, groups.Environments...))
 	cmd.Flags().StringVar(&opts.businessUnit, "business-unit", "", "New business unit")
 	return cmd
 }

@@ -58,7 +58,7 @@ func NewGroupsCmd(f *factory.Factory) *cobra.Command {
 		NewCmdCreate(f),
 		NewCmdUpdate(f),
 		NewCmdDelete(f),
-		NewCmdValues(f),
+		NewCmdAggregate(f),
 	)
 	return cmd
 }

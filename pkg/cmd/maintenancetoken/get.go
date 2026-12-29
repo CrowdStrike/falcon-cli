@@ -72,7 +72,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "get [<device-id>... | -]",
-		Short: "Reveal maintenance tokens for hosts or the bulk token",
+		Short: "Get maintenance tokens for hosts or the bulk token",
 		Annotations: cmdutil.Annotations(
 			falcon.ScopeSensorUpdatePoliciesWrite,
 			falcon.ScopeHostsRead.With("--filter"),

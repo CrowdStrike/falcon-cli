@@ -48,7 +48,7 @@ func NewCmdGet(f *factory.Factory) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:         "get <cid>... | -",
-		Short:       "Describe child CIDs",
+		Short:       "Get child CIDs",
 		Annotations: cmdutil.Annotations(falcon.ScopeFlightControlRead),
 		Long: templates.LongDesc(`
 			Describe one or more Flight Control child CIDs. Give the CIDs as

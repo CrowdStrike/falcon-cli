@@ -72,6 +72,7 @@ func NewCmdList(f *factory.Factory) *cobra.Command {
             # Every host, as full device records in JSON lines
             falcon hosts list --all --output jsonl
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runList(cmd, opts)
 		},

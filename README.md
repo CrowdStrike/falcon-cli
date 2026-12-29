@@ -30,7 +30,7 @@ falcon cloud-assets list --all
 falcon risks list
 
 # List Kubernetes clusters
-falcon kubernetes clusters
+falcon kubernetes clusters list
 
 # List hosts (requires the Hosts: Read scope)
 falcon hosts list --filter "platform_name:'Linux'"

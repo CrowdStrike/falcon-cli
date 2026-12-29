@@ -22,6 +22,7 @@ package cloudcompliance
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -39,7 +40,7 @@ type postureCmd struct {
 	name                    string
 	noun                    string
 	queryPath, posturesPath string
-	new                     func(*factory.Factory) *cobra.Command
+	new, get                func(*factory.Factory) *cobra.Command
 }
 
 var postureCmds = []postureCmd{
@@ -47,13 +48,15 @@ var postureCmds = []postureCmd{
 		name: "frameworks", noun: "frameworks",
 		queryPath:    "/cloud-policies/queries/compliance/frameworks/v1",
 		posturesPath: "/cloud-security-compliance/entities/framework-posture-summaries/v1",
-		new:          NewCmdFrameworks,
+		new:          newCmdFrameworksList,
+		get:          newCmdFrameworksGet,
 	},
 	{
 		name: "rules", noun: "rules",
 		queryPath:    "/cloud-policies/queries/rules/v1",
 		posturesPath: "/cloud-security-compliance/entities/rule-posture-summaries/v1",
-		new:          NewCmdRules,
+		new:          newCmdRulesList,
+		get:          newCmdRulesGet,
 	},
 }
 
@@ -139,7 +142,6 @@ func TestPostures_Paging(t *testing.T) {
 			{name: "agent hint", total: 87, agent: true, args: []string{"--limit", "5"}, wantN: 5, wantHint: hint(5, 87)},
 			{name: "agent, all has no hint", total: 50, agent: true, args: []string{"--all"}, wantN: 50},
 			{name: "terminal, every match returned", total: 3, tty: true, args: []string{"--limit", "5"}, wantN: 3},
-			{name: "terminal, ids has no hint", total: 87, tty: true, args: []string{"--ids", "a,b"}, wantN: 2, wantLimits: ""},
 		}
 		for _, tt := range tests {
 			t.Run(pc.name+"/"+tt.name, func(t *testing.T) {
@@ -191,11 +193,7 @@ func TestPostures_InvalidFlagsSkipAPI(t *testing.T) {
 			{[]string{"--limit", "0"}, "--limit must be a positive number"},
 			{[]string{"--offset", "100"}, "unknown flag: --offset"},
 			{[]string{"--all", "--max-results", "100"}, "unknown flag: --max-results"},
-			{[]string{"--ids", "a", "--filter", "rule_provider:'AWS'"}, "--ids and --filter can't be used together"},
-			{[]string{"--ids", "a", "--limit", "5"}, "--ids and --limit can't be used together"},
-			{[]string{"--ids", "a", "--all"}, "--ids and --all can't be used together"},
-			{[]string{"--ids", ""}, "--ids needs at least one ID"},
-			{[]string{"--ids", " , "}, "--ids needs at least one ID"},
+			{[]string{"--ids", "a"}, "unknown flag: --ids"},
 			{[]string{"extra"}, "unknown command \"extra\""},
 		} {
 			t.Run(pc.name+"/"+strings.Join(tt.args, " "), func(t *testing.T) {
@@ -228,5 +226,45 @@ func TestPostures_AllPastTenThousand(t *testing.T) {
 	}
 	if want := "warning: fetching about 12192 rules; press Ctrl-C to stop, or narrow the filter\n"; errOut != want {
 		t.Errorf("stderr = %q, want %q", errOut, want)
+	}
+}
+
+func TestFrameworkName(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ name, version, want string }{
+		{"TSC 2017 rev 2020", "rev 2020", "TSC 2017 rev 2020"},
+		{"PCI DSS v4.0", "v4.0", "PCI DSS v4.0"},
+		{"custom", "1.0", "custom 1.0"},
+		{"custom", "", "custom"},
+	} {
+		if got := frameworkName(tt.name, tt.version); got != tt.want {
+			t.Errorf("frameworkName(%q, %q) = %q, want %q", tt.name, tt.version, got, tt.want)
+		}
+	}
+}
+
+// TestPostures_Get checks that get takes IDs as arguments or from stdin,
+// sends them to the posture endpoint without the ID query, and fails after
+// printing for an ID that matched nothing.
+func TestPostures_Get(t *testing.T) {
+	t.Parallel()
+	for _, pc := range postureCmds {
+		t.Run(pc.name, func(t *testing.T) {
+			t.Parallel()
+			api := &postureAPI{t: t, pc: pc}
+			env := cmdtest.NewEnv(t, api)
+			out, _, err := env.Run(pc.get(env.Factory), "a", "b", "--columns", "id", "--no-headers")
+			if err != nil || out != "a\nb\n" {
+				t.Errorf("get a b: stdout %q, error %v; want a and b", out, err)
+			}
+			if limits, postures := api.requests(); len(limits) != 0 || postures != 1 {
+				t.Errorf("get a b: %d ID queries and %d posture requests, want 0 and 1", len(limits), postures)
+			}
+
+			env.Factory.IOStreams.In = io.NopCloser(strings.NewReader("c\n\nd\n"))
+			if out, _, err := env.Run(pc.get(env.Factory), "-", "--columns", "id", "--no-headers"); err != nil || out != "c\nd\n" {
+				t.Errorf("get -: stdout %q, error %v; want c and d", out, err)
+			}
+		})
 	}
 }

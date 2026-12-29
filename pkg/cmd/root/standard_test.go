@@ -21,7 +21,9 @@
 package root
 
 import (
+	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -117,10 +119,11 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return missingFlags(c, tableFlags)
 	},
-	// The record's ID is the last table column.
+	// The record's ID is the last table column. The rows of aggregate are
+	// counts, not records, so its table has no ID.
 	"id-last": func(c *cobra.Command) string {
 		cols := c.Annotations[cmdutil.AnnotationColumns]
-		if cols == "" {
+		if cols == "" || c.Name() == "aggregate" {
 			return ""
 		}
 		names := strings.Split(cols, ",")
@@ -166,11 +169,32 @@ var rules = map[string]func(c *cobra.Command) string{
 		}
 		return ""
 	},
-	// Short is a sentence-case phrase with no full stop.
+	// Short is a sentence-case phrase with no full stop. A get's starts with
+	// "Get".
 	"short": func(c *cobra.Command) string {
 		s := c.Short
 		if s == "" || s != strings.TrimSpace(s) || strings.HasSuffix(s, ".") || strings.ToUpper(s[:1]) != s[:1] {
 			return fmt.Sprintf("Short %q: start with a capital letter, no full stop", s)
+		}
+		if c.Name() == "get" && !strings.HasPrefix(s, "Get ") {
+			return fmt.Sprintf("Short %q: a get starts with \"Get\", not \"Describe\" or \"Show\"", s)
+		}
+		return ""
+	},
+	// A flag that takes one of a fixed set of values lists them at the end of
+	// its help, "...: a, b or c", and the shell completes them.
+	"choice": func(c *cobra.Command) string {
+		var bad []string
+		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			if _, ok := c.GetFlagCompletionFunc(f.Name); ok {
+				return
+			}
+			if valueList.MatchString(f.Usage) || oldValueList.MatchString(f.Usage) {
+				bad = append(bad, "--"+f.Name)
+			}
+		})
+		if len(bad) > 0 {
+			return fmt.Sprintf("%s: help lists values but the shell can't complete them; use cmdutil.StringChoiceVar", strings.Join(bad, ", "))
 		}
 		return ""
 	},
@@ -188,6 +212,14 @@ var rules = map[string]func(c *cobra.Command) string{
 		return ""
 	},
 }
+
+var (
+	// valueList matches help that ends with a list of values, as
+	// cmdutil.ChoiceFlagHelp writes it.
+	valueList = regexp.MustCompile(`: [a-z0-9_"-]+(, [a-z0-9_"-]+)* or [a-z0-9_"-]+$`)
+	// oldValueList matches the older "(a, b, c)" form.
+	oldValueList = regexp.MustCompile(`\(([A-Za-z0-9_-]+, )+[A-Za-z0-9_-]+\)`)
+)
 
 func missingFlags(c *cobra.Command, want []string) string {
 	var missing []string
@@ -208,24 +240,7 @@ func missingFlags(c *cobra.Command, want []string) string {
 // here, and the test fails while a command is listed for a rule it follows.
 // Don't add to it: a new command follows every rule.
 var standardExceptions = map[string][]string{
-	"falcon alerts aggregate":                {"required-text", "use"},
-	"falcon cloud-compliance frameworks":     {"id-flag", "verb"},
-	"falcon cloud-compliance rules":          {"id-flag", "verb"},
-	"falcon cloud-groups create":             {"args"},
-	"falcon cloud-groups values":             {"args", "verb"},
-	"falcon cloud-policies overrides create": {"args", "long", "required-text"},
-	"falcon cloud-policies rules create":     {"args", "required-text"},
-	"falcon cloud-registration aws create":   {"args", "required-text"},
-	"falcon cloud-registration azure create": {"args", "required-text"},
-	"falcon cloud-registration gcp create":   {"args", "required-text"},
-	"falcon cloud-registration oci create":   {"args", "required-text"},
-	"falcon hosts list":                      {"args"},
-	"falcon kubernetes clusters":             {"verb"},
-	"falcon kubernetes containers":           {"verb"},
-	"falcon kubernetes detections":           {"verb"},
-	"falcon kubernetes images":               {"verb"},
-	"falcon suppression create":              {"args"},
-	"falcon version":                         {"args"},
+	"falcon cloud-policies overrides create": {"choice"},
 }
 
 // TestCommandStandard checks every runnable command against the rules, and
@@ -272,5 +287,40 @@ func TestCommandStandard(t *testing.T) {
 		if !seen[path] {
 			t.Errorf("standardExceptions lists %s, which doesn't exist", path)
 		}
+	}
+}
+
+// TestGroupsRejectUnknownSubcommands checks that every command with
+// subcommands is a group that MakeGroupsStrict set up: an unknown word after
+// it is a usage error, so the exit status is 1, and the group alone prints
+// its help.
+func TestGroupsRejectUnknownSubcommands(t *testing.T) {
+	root := NewCmdRoot(factory.New("test"), "test")
+	var check func(c *cobra.Command)
+	n := 0
+	check = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if sub.HasSubCommands() {
+				n++
+				t.Run(sub.CommandPath(), func(t *testing.T) {
+					if !cmdutil.IsGroup(sub) {
+						t.Fatalf("has subcommands but is not a group; register it under the root, which calls cmdutil.MakeGroupsStrict")
+					}
+					err := sub.Args(sub, []string{"bogus"})
+					var flagErr *cmdutil.FlagError
+					if !errors.As(err, &flagErr) || !strings.Contains(err.Error(), `unknown command "bogus" for "`+sub.CommandPath()+`"`) {
+						t.Errorf("Args(bogus) = %v, want a FlagError for the unknown command", err)
+					}
+					if err := sub.Args(sub, nil); err != nil {
+						t.Errorf("Args() = %v, want nil: the group alone prints its help", err)
+					}
+				})
+			}
+			check(sub)
+		}
+	}
+	check(root)
+	if n < 20 {
+		t.Fatalf("found %d command groups, want the whole tree", n)
 	}
 }

@@ -44,6 +44,7 @@ import (
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/suppression"
 	"github.com/crowdstrike/falcon-cli/pkg/cmd/users"
 	versionCmd "github.com/crowdstrike/falcon-cli/pkg/cmd/version"
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/factory"
 	"github.com/crowdstrike/falcon-cli/pkg/iostreams"
 	"github.com/crowdstrike/falcon-cli/pkg/utils"
@@ -142,6 +143,7 @@ func NewCmdRoot(f *factory.Factory, _ string) *cobra.Command {
 		users.NewUsersCmd(f),
 	)
 
+	cmdutil.MakeGroupsStrict(cmd)
 	utils.DisableAuthCheck(cmd)
 	cmd.SetUsageTemplate(usageTemplate)
 

@@ -43,9 +43,12 @@ const (
 	MaxPage = int64(100)
 )
 
-// ValueFields are the cloud group fields DistinctValues supports: the ones
-// that have meaningful distinct string values.
-var ValueFields = []string{"environment", "business_unit", "business_impact", "owner"}
+// GroupByFields are the cloud group fields Aggregate counts by.
+var GroupByFields = []string{"environment", "business_unit", "business_impact", "owner"}
+
+// Environments are the environment values of a cloud group, from the enum in
+// the API spec.
+var Environments = []string{"dev", "test", "stage", "prod"}
 
 // ListParams selects the cloud groups List returns.
 type ListParams struct {
@@ -230,27 +233,40 @@ func Delete(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []st
 	return nil
 }
 
-// DistinctValues pages through every cloud group and returns the distinct
-// non-empty values of field, one of ValueFields, sorted. For "owner" it uses
-// each group's first owner. It returns an empty slice when no group has a
-// value.
-func DistinctValues(ctx context.Context, c *client.CrowdStrikeAPISpecification, field string) ([]string, error) {
+// Bucket is one value of a field and the number of cloud groups that have
+// it.
+type Bucket struct {
+	Value string `json:"value"`
+	Count int    `json:"count"`
+}
+
+// Aggregate pages through every cloud group and counts the groups for each
+// non-empty value of field, one of GroupByFields. For "owner" it uses each
+// group's first owner. The API has no aggregate endpoint, so the CLI counts.
+// The buckets are sorted by count, the most first, then by value. It returns
+// an empty slice when no group has a value.
+func Aggregate(ctx context.Context, c *client.CrowdStrikeAPISpecification, field string) ([]Bucket, error) {
 	all, _, err := List(ctx, c, ListParams{All: true}, nil)
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]struct{}{}
+	counts := map[string]int{}
 	for _, g := range all {
 		if v := fieldValue(g, field); v != "" {
-			seen[v] = struct{}{}
+			counts[v]++
 		}
 	}
-	values := make([]string, 0, len(seen))
-	for v := range seen {
-		values = append(values, v)
+	buckets := make([]Bucket, 0, len(counts))
+	for v, n := range counts {
+		buckets = append(buckets, Bucket{Value: v, Count: n})
 	}
-	sort.Strings(values)
-	return values, nil
+	sort.Slice(buckets, func(i, j int) bool {
+		if buckets[i].Count != buckets[j].Count {
+			return buckets[i].Count > buckets[j].Count
+		}
+		return buckets[i].Value < buckets[j].Value
+	})
+	return buckets, nil
 }
 
 func fieldValue(g *models.AssetgroupmanagerV1CloudGroup, field string) string {

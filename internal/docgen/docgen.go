@@ -170,7 +170,7 @@ func section(b *strings.Builder, c *cobra.Command, heading string) {
 	}
 	b.WriteString("\n\n")
 
-	if c.Runnable() {
+	if c.Runnable() && !cmdutil.IsGroup(c) {
 		b.WriteString(fence("", c.UseLine()) + "\n")
 	}
 	if len(c.Aliases) > 0 {
@@ -191,7 +191,7 @@ func section(b *strings.Builder, c *cobra.Command, heading string) {
 	if example := dedent(c.Example); example != "" {
 		b.WriteString("**Examples**\n\n" + fence("bash", example) + "\n")
 	}
-	if c.Runnable() {
+	if c.Runnable() && !cmdutil.IsGroup(c) {
 		if t := flagTable(c.LocalFlags()); t != "" {
 			b.WriteString("**Flags**\n\n" + t + "\n")
 		}
@@ -213,6 +213,9 @@ func flagTable(fs *pflag.FlagSet) string {
 		// UnquoteUsage strips the backticks pflag reads as a value name from
 		// the usage; the type column shows the flag's real type.
 		_, usage := pflag.UnquoteUsage(f)
+		if cmdutil.IsRequiredFlag(f) {
+			usage += " (required)"
+		}
 		typ := f.Value.Type()
 		def := ""
 		if !slices.Contains([]string{"", "false", "[]", "0"}, f.DefValue) {

@@ -113,6 +113,8 @@ func NewCmdConfig(f *factory.Factory) *cobra.Command {
 		"Format of a new config file: "+strings.Join(formats, ", "))
 	cmd.Flags().StringVar(&opts.CredentialStore, "credential-store", config.CredentialStoreFile,
 		"Client secret storage: "+config.CredentialStoreChoices())
+	_ = cmd.RegisterFlagCompletionFunc("config-format", cobra.FixedCompletions(formats, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("credential-store", cobra.FixedCompletions(config.CredentialStores, cobra.ShellCompDirectiveNoFileComp))
 	utils.DisableAuthCheck(cmd)
 
 	return cmd

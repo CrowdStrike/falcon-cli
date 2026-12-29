@@ -13,10 +13,10 @@ Inspect cloud compliance posture across frameworks and individual rules.
 
 ```bash
 # Show posture summaries for all compliance frameworks
-falcon cloud-compliance frameworks
+falcon cloud-compliance frameworks list
 
 # Show posture summaries for individual compliance rules
-falcon cloud-compliance rules
+falcon cloud-compliance rules list
 ```
 
 ## Commands
@@ -28,8 +28,12 @@ falcon cloud-compliance rules
 | [`falcon cloud-compliance controls delete`](#falcon-cloud-compliance-controls-delete) | Delete compliance controls |
 | [`falcon cloud-compliance controls get`](#falcon-cloud-compliance-controls-get) | Get compliance controls by ID |
 | [`falcon cloud-compliance controls list`](#falcon-cloud-compliance-controls-list) | List compliance controls |
-| [`falcon cloud-compliance frameworks`](#falcon-cloud-compliance-frameworks) | Show compliance posture summaries by framework |
-| [`falcon cloud-compliance rules`](#falcon-cloud-compliance-rules) | Show compliance posture summaries by rule |
+| [`falcon cloud-compliance frameworks`](#falcon-cloud-compliance-frameworks) | Query compliance posture by framework |
+| [`falcon cloud-compliance frameworks get`](#falcon-cloud-compliance-frameworks-get) | Get compliance posture summaries by framework ID |
+| [`falcon cloud-compliance frameworks list`](#falcon-cloud-compliance-frameworks-list) | List compliance posture summaries by framework |
+| [`falcon cloud-compliance rules`](#falcon-cloud-compliance-rules) | Query compliance posture by rule |
+| [`falcon cloud-compliance rules get`](#falcon-cloud-compliance-rules-get) | Get compliance posture summaries by rule ID |
+| [`falcon cloud-compliance rules list`](#falcon-cloud-compliance-rules-list) | List compliance posture summaries by rule |
 
 All commands also take the [global flags](README.md#global-flags).
 
@@ -70,9 +74,9 @@ falcon cloud-compliance controls create --name "Encryption at rest" --framework-
 |------|------|---------|-------------|
 | `--description` | string |  | Control description |
 | `--dry-run` | bool |  | Print what would change and change nothing |
-| `--framework-id` | string |  | Framework UUID |
-| `--name` | string |  | Control name |
-| `--section-name` | string |  | Section name |
+| `--framework-id` | string |  | Framework UUID (required) |
+| `--name` | string |  | Control name (required) |
+| `--section-name` | string |  | Section name (required) |
 | `-y, --yes` | bool |  | Skip the confirmation prompt |
 
 ## falcon cloud-compliance controls delete
@@ -190,35 +194,72 @@ falcon cloud-compliance controls list --all --filter "compliance_control_authori
 
 ## falcon cloud-compliance frameworks
 
-Show compliance posture summaries grouped by compliance framework.
+Query compliance posture by framework
 
---limit is the number of frameworks to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more frameworks match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+**Required API scopes**
 
---filter selects the frameworks. It accepts the framework fields compliance_framework_name, compliance_framework_version and compliance_framework_authority. It does not accept posture fields such as cloud_provider. --ids returns the given frameworks, so it can't be used with --filter, --limit or --all.
+- Cloud Security API Assets: Read
+- Cloud Security Policies: Read
+
+## falcon cloud-compliance frameworks get
+
+Get the compliance posture summaries of one or more frameworks, by framework ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no framework, the command prints the frameworks it found and exits 1.
 
 ```
-falcon cloud-compliance frameworks [flags]
+falcon cloud-compliance frameworks get <id>... | - [flags]
 ```
 
 **Required API scopes**
 
 - Cloud Security API Assets: Read
-- Cloud Security Policies: Read (without --ids)
+
+**Examples**
+
+```bash
+# Two frameworks
+falcon cloud-compliance frameworks get <id> <id>
+
+# The CIS frameworks
+falcon cloud-compliance frameworks list --all --filter "compliance_framework_authority:'CIS'" --columns id --no-headers | falcon cloud-compliance frameworks get -
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: framework, score, pass, fail, total, id |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-compliance frameworks list
+
+List compliance posture summaries by compliance framework.
+
+--limit is the number of frameworks to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more frameworks match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+
+--filter selects the frameworks. It accepts the framework fields compliance_framework_name, compliance_framework_version and compliance_framework_authority. It does not accept posture fields such as cloud_provider.
+
+```
+falcon cloud-compliance frameworks list [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security API Assets: Read
+- Cloud Security Policies: Read
 
 **Examples**
 
 ```bash
 # The first frameworks (30 by default; set page_size in the config to change it)
-falcon cloud-compliance frameworks
-
-# Every framework
-falcon cloud-compliance frameworks --all
-
-# Show posture for specific frameworks
-falcon cloud-compliance frameworks --ids <uuid> --ids <uuid>
+falcon cloud-compliance frameworks list
 
 # Every CIS framework
-falcon cloud-compliance frameworks --all --filter "compliance_framework_authority:'CIS'"
+falcon cloud-compliance frameworks list --all --filter "compliance_framework_authority:'CIS'"
 ```
 
 **Flags**
@@ -229,7 +270,6 @@ falcon cloud-compliance frameworks --all --filter "compliance_framework_authorit
 | `--columns` | string |  | Columns to show, comma separated: framework, score, pass, fail, total, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |
@@ -239,32 +279,72 @@ falcon cloud-compliance frameworks --all --filter "compliance_framework_authorit
 
 ## falcon cloud-compliance rules
 
-Show compliance posture summaries for individual policy rules.
+Query compliance posture by rule
 
---limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+**Required API scopes**
 
---filter selects the rules. It accepts the policy rule fields (rule_*), such as rule_provider, rule_severity and rule_compliance_framework. It does not accept posture fields such as cloud_provider. --ids returns the given rules, so it can't be used with --filter, --limit or --all.
+- Cloud Security API Assets: Read
+- Cloud Security Policies: Read
+
+## falcon cloud-compliance rules get
+
+Get the compliance posture summaries of one or more policy rules, by rule ID.
+
+Give the IDs as arguments, or give "-" to read them from stdin, one per line. When some IDs match no rule, the command prints the rules it found and exits 1.
 
 ```
-falcon cloud-compliance rules [flags]
+falcon cloud-compliance rules get <id>... | - [flags]
 ```
 
 **Required API scopes**
 
 - Cloud Security API Assets: Read
-- Cloud Security Policies: Read (without --ids)
+
+**Examples**
+
+```bash
+# Two rules
+falcon cloud-compliance rules get <id> <id>
+
+# Every Azure rule
+falcon cloud-compliance rules list --all --filter "rule_provider:'Azure'" --columns id --no-headers | falcon cloud-compliance rules get -
+```
+
+**Flags**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--columns` | string |  | Columns to show, comma separated: title, provider, pass, fail, score, id |
+| `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
+| `--no-headers` | bool |  | Suppress header row (table and csv) |
+| `--no-truncate` | bool |  | Disable column value truncation (csv never truncates) |
+| `-o, --output` | string | `table` | Output format: table, json, jsonl, toon or csv |
+
+## falcon cloud-compliance rules list
+
+List compliance posture summaries for individual policy rules.
+
+--limit is the number of rules to return (30 by default; set page_size in the config to change it), and --all returns every match. The CLI fetches the pages itself. When more rules match and stdout is a terminal or AI_AGENT is set, a note on stderr says how many.
+
+--filter selects the rules. It accepts the policy rule fields (rule_*), such as rule_provider, rule_severity and rule_compliance_framework. It does not accept posture fields such as cloud_provider.
+
+```
+falcon cloud-compliance rules list [flags]
+```
+
+**Required API scopes**
+
+- Cloud Security API Assets: Read
+- Cloud Security Policies: Read
 
 **Examples**
 
 ```bash
 # The first rules (30 by default; set page_size in the config to change it)
-falcon cloud-compliance rules
-
-# Show posture for specific rules
-falcon cloud-compliance rules --ids <uuid> --ids <uuid>
+falcon cloud-compliance rules list
 
 # Every Azure rule
-falcon cloud-compliance rules --all --filter "rule_provider:'Azure'"
+falcon cloud-compliance rules list --all --filter "rule_provider:'Azure'"
 ```
 
 **Flags**
@@ -275,7 +355,6 @@ falcon cloud-compliance rules --all --filter "rule_provider:'Azure'"
 | `--columns` | string |  | Columns to show, comma separated: title, provider, pass, fail, score, id |
 | `--filter` | string |  | FQL filter expression (e.g. "severity:'HIGH'") |
 | `--grep` | string |  | Case-insensitive substring match across all columns |
-| `--ids` | stringSlice |  | One or more resource IDs (repeat flag or comma-separated) |
 | `--limit` | int64 |  | Number of results to return (default: page_size in the config, FALCON_PAGE_SIZE, or 30) |
 | `--max-col-width` | int | `50` | Maximum column width before truncation (0 = unlimited; ignored for csv) |
 | `--no-headers` | bool |  | Suppress header row (table and csv) |

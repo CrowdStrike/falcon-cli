@@ -46,7 +46,7 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:         "aggregate --group-by <field>",
+		Use:         "aggregate",
 		Short:       "Count alerts, grouped by a field",
 		Annotations: cmdutil.Annotations(falcon.ScopeAlertsRead),
 		Long: templates.LongDesc(`
@@ -96,7 +96,7 @@ func NewCmdAggregate(f *factory.Factory) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&groupBy, "group-by", "", "Alert field to group by, e.g. product, status, severity_name, platform, tactic (required)")
+	cmd.Flags().StringVar(&groupBy, "group-by", "", "Alert field to group by, e.g. product, status, severity_name, platform, tactic")
 	cmd.Flags().StringVar(&interval, "interval", "", "Group a timestamp field by period: hour, day, week or month")
 	cmd.Flags().Int32Var(&size, "size", 20, "Maximum number of groups (ignored with --interval)")
 	addFilterFlags(cmd, &filters)

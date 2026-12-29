@@ -41,11 +41,7 @@ var imageTableDef = &output.TableDefinition{
 		if !ok {
 			return nil
 		}
-		created := ""
-		if r.CreatedAt != nil {
-			created = *r.CreatedAt
-		}
-		return []string{strp(r.Registry), strp(r.Repository), strp(r.Tag), created, strp(r.Digest)}
+		return []string{strp(r.Registry), strp(r.Repository), strp(r.Tag), cmdutil.FormatDateString(r.CreatedAt), strp(r.Digest)}
 	},
 }
 
@@ -53,25 +49,25 @@ func NewCmdImages(f *factory.Factory) *cobra.Command {
 	opts := &listOptions{}
 
 	cmd := &cobra.Command{
-		Use:         "images",
+		Use:         "list",
 		Annotations: cmdutil.Annotations(falcon.ScopeContainerImageRead),
 		Short:       "List container images",
 		Long:        templates.LongDesc(`List container images assessed by Falcon.` + "\n" + fmt.Sprintf(pagingHelp, "images")),
 		Example: templates.Examples(`
             # The first images (30 by default; set page_size in the config to change it)
-            falcon kubernetes images
+            falcon kubernetes images list
 
             # Filter by registry
-            falcon kubernetes images --filter "registry:'my-registry'"
+            falcon kubernetes images list --filter "registry:'my-registry'"
 
             # Every image in a registry
-            falcon kubernetes images --all --filter "registry:'my-registry'"
+            falcon kubernetes images list --all --filter "registry:'my-registry'"
         `),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runList(cmd, f, opts, imageTableDef, "images", kubernetes.MaxImagePage, kubernetes.ListImages)
 		},
 	}
-	addListFlags(cmd, opts, imageTableDef, true)
+	addListFlags(cmd, opts, imageTableDef)
 	return cmd
 }

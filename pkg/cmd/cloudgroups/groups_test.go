@@ -244,3 +244,31 @@ func TestList_TableFlags(t *testing.T) {
 		t.Errorf("stdout = %q, want %q", out, want)
 	}
 }
+
+// TestAggregate checks the bucket table, the JSON shape, and that an unknown
+// --group-by field is refused before any request.
+func TestAggregate(t *testing.T) {
+	t.Parallel()
+	dev := map[string]any{"id": "g2", "name": "dev", "environment": "dev"}
+	api := cmdtest.Routes{
+		http.MethodGet + " " + combinedPath: cmdtest.OK(map[string]any{"resources": []any{group, dev, group}, "meta": map[string]any{"pagination": map[string]any{"total": 3}}}),
+	}
+	env := cmdtest.NewEnv(t, api.Handler(t))
+	out, _, err := env.Run(NewGroupsCmd(env.Factory), "aggregate", "--group-by", "Environment", "--output", "csv")
+	if err != nil || out != "VALUE,COUNT\nprod,2\ndev,1\n" {
+		t.Errorf("csv: stdout %q, error %v", out, err)
+	}
+	out, _, err = env.Run(NewGroupsCmd(env.Factory), "aggregate", "--group-by", "environment", "--output", "json")
+	if err != nil || !strings.Contains(out, `"value": "prod"`) || !strings.Contains(out, `"count": 2`) {
+		t.Errorf("json: stdout %q, error %v", out, err)
+	}
+
+	rec := cmdtest.NewRecorder(api.Handler(t))
+	env = cmdtest.NewEnv(t, rec)
+	if _, _, err := env.Run(NewGroupsCmd(env.Factory), "aggregate", "--group-by", "region"); err == nil || !strings.Contains(err.Error(), `invalid --group-by "region"`) {
+		t.Errorf("--group-by region: error = %v", err)
+	}
+	if n := len(rec.Requests("")); n != 0 {
+		t.Errorf("sent %d requests, want none", n)
+	}
+}

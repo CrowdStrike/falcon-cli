@@ -49,6 +49,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
             # Create a cloud group
             falcon cloud-groups create --name "Production" --description "Production assets"
         `),
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			proceed, err := write.Begin(f.IOStreams, cmdutil.Plan{Action: "create a cloud group", Fields: cmdutil.FlagFields(cmd, false)})
 			if err != nil || !proceed {
@@ -80,7 +81,7 @@ func NewCmdCreate(f *factory.Factory) *cobra.Command {
 	cmdutil.AddWriteFlags(cmd, &write)
 	cmd.Flags().StringVar(&opts.name, "name", "", "Group name")
 	cmd.Flags().StringVar(&opts.description, "description", "", "Group description")
-	cmd.Flags().StringVar(&opts.environment, "environment", "", "Environment label")
+	cmdutil.StringChoiceVar(cmd, &opts.environment, "environment", "", "Environment", groups.Environments)
 	cmd.Flags().StringVar(&opts.businessUnit, "business-unit", "", "Business unit label")
 	_ = cmd.MarkFlagRequired("name")
 	return cmd

@@ -52,17 +52,23 @@ var readOnly = []listCommand{
 	{label: "risks", args: []string{"risks", "list"}, limit: "2"},
 	{label: "iac", args: []string{"iac", "list"}, limit: "2"},
 	{label: "container-vulnerabilities", args: []string{"container-vulnerabilities", "list"}, limit: "2"},
-	{label: "kubernetes", args: []string{"kubernetes", "clusters"}, limit: "2"},
-	{label: "kubernetes", args: []string{"kubernetes", "containers"}, limit: "2"},
-	{label: "kubernetes", args: []string{"kubernetes", "detections"}, limit: "2"},
-	{label: "kubernetes", args: []string{"kubernetes", "images"}, limit: "2"},
+	{label: "kubernetes", args: []string{"kubernetes", "clusters", "list"}, limit: "2"},
+	{label: "kubernetes", args: []string{"kubernetes", "containers", "list"}, limit: "2"},
+	{label: "kubernetes", args: []string{"kubernetes", "detections", "list"}, limit: "2"},
+	{label: "kubernetes", args: []string{"kubernetes", "images", "list"}, limit: "2"},
 	{label: "image-assessment", args: []string{"image-assessment", "list"}},
 	{label: "cloud-registration", args: []string{"cloud-registration", "aws", "list"}, limit: "2"},
 	{label: "cloud-registration", args: []string{"cloud-registration", "azure", "list"}, limit: "2"},
 	{label: "cloud-registration", args: []string{"cloud-registration", "gcp", "list"}, limit: "2"},
 	{label: "cloud-registration", args: []string{"cloud-registration", "oci", "list"}},
-	{label: "cloud-compliance", args: []string{"cloud-compliance", "frameworks"}, limit: "2"},
-	{label: "cloud-compliance", args: []string{"cloud-compliance", "rules"}, limit: "2"},
+	{
+		label: "cloud-compliance", args: []string{"cloud-compliance", "frameworks", "list"}, limit: "2",
+		id: "id", get: []string{"cloud-compliance", "frameworks", "get"},
+	},
+	{
+		label: "cloud-compliance", args: []string{"cloud-compliance", "rules", "list"}, limit: "2",
+		id: "id", get: []string{"cloud-compliance", "rules", "get"},
+	},
 	{
 		label: "cloud-policies", args: []string{"cloud-policies", "rules", "list"}, limit: "2",
 		id: "uuid", get: []string{"cloud-policies", "rules", "get"},
@@ -115,17 +121,17 @@ var pagedForYou = []listCommand{
 	{label: "iom", args: []string{"iom", "list"}},
 	{label: "rtr", args: []string{"rtr", "audit", "list"}},
 	{label: "container-vulnerabilities", args: []string{"container-vulnerabilities", "list"}},
-	{label: "kubernetes", args: []string{"kubernetes", "clusters"}},
-	{label: "kubernetes", args: []string{"kubernetes", "containers"}},
-	{label: "kubernetes", args: []string{"kubernetes", "detections"}},
-	{label: "kubernetes", args: []string{"kubernetes", "images"}},
+	{label: "kubernetes", args: []string{"kubernetes", "clusters", "list"}},
+	{label: "kubernetes", args: []string{"kubernetes", "containers", "list"}},
+	{label: "kubernetes", args: []string{"kubernetes", "detections", "list"}},
+	{label: "kubernetes", args: []string{"kubernetes", "images", "list"}},
 	{label: "risks", args: []string{"risks", "list"}},
 	{label: "iac", args: []string{"iac", "list"}},
 	{label: "suppression", args: []string{"suppression", "list"}},
 	{label: "cloud-policies", args: []string{"cloud-policies", "rules", "list"}},
 	{label: "cloud-compliance", args: []string{"cloud-compliance", "controls", "list"}},
-	{label: "cloud-compliance", args: []string{"cloud-compliance", "frameworks"}},
-	{label: "cloud-compliance", args: []string{"cloud-compliance", "rules"}},
+	{label: "cloud-compliance", args: []string{"cloud-compliance", "frameworks", "list"}},
+	{label: "cloud-compliance", args: []string{"cloud-compliance", "rules", "list"}},
 	{label: "cloud-registration", args: []string{"cloud-registration", "aws", "list"}},
 	{label: "cloud-registration", args: []string{"cloud-registration", "azure", "list"}},
 	{label: "cloud-registration", args: []string{"cloud-registration", "gcp", "list"}},
@@ -210,22 +216,25 @@ var _ = Describe("users", Label("users"), func() {
 	})
 })
 
-var _ = Describe("cloud-groups values", Label("cloud-groups"), func() {
-	// The values come from every group, not only the first page of 100.
-	It("lists every owner that cloud-groups list --all has", func(ctx SpecContext) {
+var _ = Describe("cloud-groups aggregate", Label("cloud-groups"), func() {
+	// The counts come from every group, not only the first page of 100.
+	It("counts the owners that cloud-groups list --all has", func(ctx SpecContext) {
 		groups := falcon("cloud-groups", "list", "--all", "--output", "json").records(ctx)
 		needData(len(groups), 101, "cloud groups")
-		want := map[string]bool{}
+		want := map[string]float64{}
 		for _, g := range groups {
 			if owners, _ := g["owners"].([]any); len(owners) > 0 {
 				if o, _ := owners[0].(string); o != "" {
-					want[o] = true
+					want[o]++
 				}
 			}
 		}
-		// Stdout is a header, one value a line, then a usage line.
-		res := falcon("cloud-groups", "values", "--field", "owner").ok(ctx)
-		Expect(lines(res.Stdout)).To(HaveLen(len(want) + 2))
+		got := map[string]float64{}
+		for _, b := range falcon("cloud-groups", "aggregate", "--group-by", "owner", "--output", "json").records(ctx) {
+			v, _ := b["value"].(string)
+			got[v], _ = b["count"].(float64)
+		}
+		Expect(got).To(Equal(want))
 	})
 })
 

@@ -36,6 +36,10 @@ The reference code is `alerts` for reads and `hosts contain` for writes.
   its own verbs: `kubernetes clusters list`, `cloud-compliance frameworks list`.
 - A command that lists the values of a field, with the count of each, is `aggregate --group-by <field>`, as in
   `alerts aggregate`.
+- A group only holds commands. `falcon <group>` alone prints its help and exits `0`. A word that is not one of its
+  commands is a usage error that suggests the nearest names, and exits `1`, so a script that calls a removed or
+  misspelled command fails. **(tested)** `cmdutil.MakeGroupsStrict` sets this up for every group under the root;
+  don't give a group its own `RunE` or `Args`.
 - No aliases for commands, so that each command has one name in scripts and docs. `auth config` keeps `init`.
 
 ## Usage line
@@ -131,13 +135,18 @@ Don't change the paging model. `pkg/falcon/pager.go` and `cmdutil.NewWalk` do th
 
 A flag that takes one of a fixed set of values:
 
-- accepts any case and sends the case the API expects. Check it with `cmdutil.Choice` or `cmdutil.Choices` before the
-  first request;
-- lists the values in its help, in lower case: `"Account type: single or organization"`;
-- completes the values in the shell with `cmd.RegisterFlagCompletionFunc` and `cobra.FixedCompletions`.
+- accepts any case and sends the case the API expects. It is checked before the first request, and a value the API
+  doesn't take is a usage error;
+- lists the values at the end of its help, in lower case: `"Account type: commercial or gov"`;
+- completes the values in the shell. **(tested)**
+- has a default that the API takes, or no default.
 
-Keep the values in one exported slice next to the API code, such as `alerts.Statuses`, so the check, the help and the
-completion use the same list. Help, completion and checks never call the API.
+`cmdutil.StringChoiceVar` does all of this for a string flag. For a list flag, use `cmdutil.Choices` and
+`cmd.RegisterFlagCompletionFunc`, as `alerts list --status` does.
+
+Keep the values in one exported slice next to the API code, such as `alerts.Statuses` or `suppression.Reasons`, so the
+check, the help and the completion use the same list. Take the values from the API docs or spec, and check them
+against the values on live records with a read call. Help, completion and checks never call the API.
 
 ## Table output
 
@@ -158,7 +167,9 @@ completion use the same list. Help, completion and checks never call the API.
   Pass every column the command can print to `cmdutil.AddTableFormattingFlags` and `cmdutil.AddClientFilterFlags`,
   normally `<table>.Headers`; they do the rest. A command whose table depends on a flag, such as `alerts list
   --product`, passes the columns of every variant.
-- Dates are `YYYY-MM-DD` in the table (`cmdutil.FormatDate`) and the API value in JSON.
+- A date is `YYYY-MM-DD` in the table, in UTC, and the API value in JSON. Use `cmdutil.FormatDate` for a
+  `strfmt.DateTime` and `cmdutil.FormatDateString` for a time the API model carries as a string. Don't slice or print
+  the API's time string.
 - A table that has no records prints only the header row and exits `0`.
 
 ## Write commands
@@ -187,13 +198,13 @@ A command that changes tenant state follows [Write commands](../guides/write-com
 ## Help text
 
 - `Short` is a phrase in sentence case with no full stop. **(tested)** Start it with the verb in the imperative:
-  `List hosts`, `Get hosts by device ID`. Use "Get", not "Describe" or "Show", for a `get`.
+  `List hosts`, `Get hosts by device ID`. Use "Get", not "Describe", "Show" or "Reveal", for a `get`. **(tested)**
 - `Long` uses `templates.LongDesc`. Every runnable command has one. **(tested)** Say what the command returns, the
   limits that a user can hit (10,000 results, batch sizes), and what the exit status means when it isn't simple.
 - `Example` uses `templates.Examples`. Every runnable command has at least one. **(tested)** Each example has a
   `# comment` line that says what it does, and uses `<placeholders>` for values the reader must change.
 - A flag's help is a phrase in sentence case, with no full stop. Don't write "(required)": mark the flag with
-  `cmd.MarkFlagRequired`. **(tested)**
+  `cmd.MarkFlagRequired`, and help and the command reference add "(required)" for you. **(tested)**
 - Each command declares its API scopes with `cmdutil.Annotations`. **(tested)**
 
 ## Short flags

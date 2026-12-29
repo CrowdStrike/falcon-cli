@@ -21,6 +21,7 @@
 package utils
 
 import (
+	"github.com/crowdstrike/falcon-cli/pkg/cmdutil"
 	"github.com/crowdstrike/falcon-cli/pkg/config"
 	"github.com/spf13/cobra"
 )
@@ -47,6 +48,10 @@ func DisableAuthCheck(cmd *cobra.Command) {
 func IsAuthCheckEnabled(cmd *cobra.Command) bool {
 	switch cmd.Name() {
 	case "help", cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd, "falcon":
+		return false
+	}
+	// A command group only prints its help, or a usage error.
+	if cmdutil.IsGroup(cmd) {
 		return false
 	}
 

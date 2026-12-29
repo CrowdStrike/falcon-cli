@@ -152,7 +152,8 @@ func NewCmdRun(f *factory.Factory) *cobra.Command {
 
 	cmd.Flags().StringVar(&opts.Filter, "filter", "", "FQL host filter that selects the hosts (e.g. \"platform_name:'Windows'\")")
 	cmd.Flags().StringVar(&opts.Command, "command", "", "RTR command line to run, e.g. \"ls C:\\Windows\"")
-	cmd.Flags().StringVar(&opts.Level, "level", levelReadOnly.String(), "RTR permission level: read-only, active-responder, or admin")
+	cmd.Flags().StringVar(&opts.Level, "level", levelReadOnly.String(), "RTR permission level: read-only, active-responder or admin")
+	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{levelReadOnly.String(), levelActiveResponder.String(), levelAdmin.String()}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.Flags().DurationVar(&opts.Timeout, "timeout", 30*time.Second, "How long to wait for hosts to answer each RTR request (1s to 5m)")
 	cmd.Flags().BoolVar(&opts.QueueOffline, "queue-offline", false, "Queue the session and command for hosts that are offline")
 	cmdutil.AddWriteFlags(cmd, &opts.Write)
