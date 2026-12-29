@@ -37,6 +37,29 @@ type IOStreams struct {
 	stderrIsTTY bool
 
 	neverPrompt bool
+	// forcePrompt makes CanPrompt report true without a terminal, for tests
+	// of the confirmation prompt.
+	forcePrompt bool
+
+	// agent is set when an AI agent runs the CLI; see SetAgent.
+	agent bool
+}
+
+// SetAgent records whether an AI agent runs the CLI. The factory sets it
+// from the AI_AGENT environment variable. The variable is unauthenticated
+// and inherited by every process the agent starts, so it may only add notes
+// on stderr: prompts, output formats and exit codes are the same for an
+// agent.
+func (s *IOStreams) SetAgent(agent bool) {
+	s.agent = agent
+}
+
+// ShowHints reports whether a command should print notes for the reader on
+// stderr, such as "Showing N of about M". A person at a terminal and an AI
+// agent read them; a script that pipes the output gets none, so its stderr
+// holds only warnings and errors.
+func (s *IOStreams) ShowHints() bool {
+	return s.agent || s.IsStdoutTTY()
 }
 
 func (s *IOStreams) NewIOStreams() *IOStreams {
@@ -75,7 +98,17 @@ func (s *IOStreams) CanPrompt() bool {
 	if s.neverPrompt {
 		return false
 	}
+	if s.forcePrompt {
+		return true
+	}
 	return s.IsStdinTTY() && s.IsStdoutTTY()
+}
+
+// SetForcePrompt makes CanPrompt report true even without a terminal, so a
+// test can drive the confirmation prompt through In. FALCON_DISABLE_PROMPT
+// still wins.
+func (s *IOStreams) SetForcePrompt(force bool) {
+	s.forcePrompt = force
 }
 
 func (s *IOStreams) GetNeverPrompt() bool {
@@ -86,21 +119,36 @@ func (s *IOStreams) SetNeverPrompt(neverPrompt bool) {
 	s.neverPrompt = neverPrompt
 }
 
+// IsStderrTTY reports whether stderr is a terminal. SetStderrTTY(true) makes
+// it report true for any writer, so tests can act as a terminal.
 func (s *IOStreams) IsStderrTTY() bool {
+	if s.stderrIsTTY {
+		return true
+	}
 	if stderr, ok := s.ErrOut.(*os.File); ok {
 		return isTerminal(stderr)
 	}
 	return false
 }
 
+// IsStdoutTTY reports whether stdout is a terminal. SetStdoutTTY(true) makes
+// it report true for any writer, so tests can act as a terminal.
 func (s *IOStreams) IsStdoutTTY() bool {
+	if s.stdoutIsTTY {
+		return true
+	}
 	if stdout, ok := s.Out.(*os.File); ok {
 		return isTerminal(stdout)
 	}
 	return false
 }
 
+// IsStdinTTY reports whether stdin is a terminal. SetStdinTTY(true) makes it
+// report true for any reader, so tests can act as a terminal.
 func (s *IOStreams) IsStdinTTY() bool {
+	if s.stdinIsTTY {
+		return true
+	}
 	if stdin, ok := s.In.(*os.File); ok {
 		return isTerminal(stdin)
 	}

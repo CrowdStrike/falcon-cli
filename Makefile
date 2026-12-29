@@ -42,20 +42,36 @@ vet: ## Run go vet against code.
 	go vet ./...
 
 .PHONY: generate
-generate: ## Run go generate (regenerate the embedded FQL guide).
+generate: ## Run go generate (regenerates the command reference in docs/commands).
 	go generate ./...
+
+.PHONY: docs
+docs: generate ## Regenerate the command reference in docs/commands from the command help.
 
 .PHONY: test
 test: fmt vet ## Run unit tests with the race detector and coverage.
 	go test -race $(shell go list ./... | grep -v /test/e2e) -coverprofile cover.out
 
+# E2E_LABELS is the Ginkgo label filter for test-e2e. The sweep is never part
+# of a test run; GINKGO_LABEL_FILTER narrows the run further. E2E_PROCS is how
+# many specs run at once; each command runs in its own process, so specs are
+# independent. The ginkgo CLI comes from go.mod, so there is nothing to install.
+E2E_LABELS := !sweep$(if $(GINKGO_LABEL_FILTER), && ($(GINKGO_LABEL_FILTER)))
+E2E_PROCS  ?= 4
+GINKGO     := go run github.com/onsi/ginkgo/v2/ginkgo
+E2E_ARGS   := -race --timeout=30m -vv --junit-report=e2e-report.xml
+
 .PHONY: test-e2e
-test-e2e: ## Run live e2e tests against a real Falcon tenant (needs FALCON_CLIENT_ID/SECRET; LOG_RESULTS=1 to log returned records).
-	go test -race -count=1 -v ./test/e2e/... -args -ginkgo.vv $(if $(GINKGO_LABEL_FILTER),-ginkgo.label-filter='$(GINKGO_LABEL_FILTER)')
+test-e2e: ## Run live e2e tests against a real Falcon tenant (needs FALCON_CLIENT_ID/SECRET). See docs/development/building.md for FALCON_E2E_STRICT, FALCON_E2E_WRITE and GINKGO_LABEL_FILTER.
+	$(GINKGO) $(E2E_ARGS) --procs=$(E2E_PROCS) --label-filter='$(E2E_LABELS)' ./test/e2e/
+
+.PHONY: e2e-sweep
+e2e-sweep: ## Delete falcon-cli-e2e-* objects that an interrupted write run left (needs FALCON_E2E_WRITE).
+	$(GINKGO) $(E2E_ARGS) --label-filter='sweep' ./test/e2e/
 
 .PHONY: license
 license: addlicense ## Run addlicense to add license headers to source code.
-	$(ADDLICENSE) -c 'CrowdStrike, Inc.' -skip yaml -skip yml -skip ini -skip json -skip hcl -skip toml -s -f LICENSE $(shell pwd)
+	$(ADDLICENSE) -c 'CrowdStrike, Inc.' -skip yaml -skip yml -skip ini -skip json -skip hcl -skip toml -ignore '**/build/**' -s -f LICENSE $(shell pwd)
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter.
@@ -98,9 +114,9 @@ ADDLICENSE = $(LOCALBIN)/addlicense
 GORELEASER = $(LOCALBIN)/goreleaser
 
 ## Tool Versions
-GOLANGCI_LINT_VERSION ?= v2.11.3
+GOLANGCI_LINT_VERSION ?= v2.15.0
 ADDLICENSE_VERSION ?= latest
-GORELEASER_VERSION ?= latest
+GORELEASER_VERSION ?= v2.18.2
 
 .PHONY: golangci-lint
 golangci-lint: $(GOLANGCI_LINT) ## Download golangci-lint locally if necessary.

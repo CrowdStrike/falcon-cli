@@ -12,10 +12,18 @@ We welcome contributions that improve the CLI. Please ensure that your contribut
 
 ## Development workflow
 
-See [building.md](building.md) for build targets, testing, and project structure.
+See [Building and testing](docs/development/building.md) for build targets, testing, and project structure.
+
+Every command follows the [command standard](docs/development/command-standard.md): verbs, arguments, IDs, flags,
+tables, write commands, help text and errors. Read it before you add or change a command; `make test` checks most of
+it.
+
+When you change a command's help text, flags or API scopes, run `make docs` and commit the pages it changes in
+`docs/commands`. See [Writing docs](docs/development/docs.md).
 
 ## Code style
 
 - Run `make fmt` before committing
 - Run `make lint` to catch issues early
-- Follow existing patterns in the codebase (cobra commands, factory injection, IO streams)
+- Follow the [command standard](docs/development/command-standard.md) and the existing patterns in the codebase
+  (cobra commands, factory injection, IO streams)

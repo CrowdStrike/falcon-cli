@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "query_time": 0.01,
+    "trace_id": "trace-hosts",
+    "pagination": {"offset": "", "limit": 10000, "total": 2}
+  },
+  "resources": [
+    {"device_id": "aid-0001", "hostname": "web-win-01"},
+    {"device_id": "aid-0002", "hostname": "web-lnx-02"}
+  ],
+  "errors": []
+}

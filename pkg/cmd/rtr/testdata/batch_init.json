@@ -1,0 +1,39 @@
+{
+  "meta": {"query_time": 0.42, "trace_id": "trace-init"},
+  "batch_id": "batch-0001",
+  "resources": {
+    "aid-0001": {
+      "aid": "aid-0001",
+      "session_id": "sess-0001",
+      "complete": true,
+      "offline_queued": false,
+      "query_time": 0.4,
+      "stdout": "C:\\",
+      "stderr": "",
+      "base_command": "pwd",
+      "errors": []
+    },
+    "aid-0002": {
+      "aid": "aid-0002",
+      "session_id": "sess-0002",
+      "complete": true,
+      "offline_queued": false,
+      "query_time": 0.4,
+      "stdout": "/",
+      "stderr": "",
+      "base_command": "pwd",
+      "errors": []
+    },
+    "aid-0003": {
+      "aid": "aid-0003",
+      "session_id": "",
+      "complete": false,
+      "offline_queued": false,
+      "query_time": 0.1,
+      "stdout": "",
+      "stderr": "",
+      "errors": [{"code": 40401, "message": "Could not find sensor for aid"}]
+    }
+  },
+  "errors": []
+}

@@ -31,6 +31,13 @@ type jsonPrinter struct{}
 func (p *jsonPrinter) Print(w io.Writer, data any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
+	// Commands pass nil, or a nil slice, when nothing matched. Both encode
+	// as null, but scripts expect an empty list to be [].
+	if data == nil {
+		data = []any{}
+	} else if v := reflect.ValueOf(data); v.Kind() == reflect.Slice && v.IsNil() {
+		data = reflect.MakeSlice(v.Type(), 0, 0).Interface()
+	}
 	return enc.Encode(data)
 }
 
@@ -39,6 +46,10 @@ func (p *jsonPrinter) Print(w io.Writer, data any) error {
 type jsonlPrinter struct{}
 
 func (p *jsonlPrinter) Print(w io.Writer, data any) error {
+	// nil means nothing matched, so there are no lines to write.
+	if data == nil {
+		return nil
+	}
 	enc := json.NewEncoder(w)
 
 	v := reflect.ValueOf(data)
