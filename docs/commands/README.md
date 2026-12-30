@@ -72,4 +72,5 @@ Every command takes these flags.
 
 Commands are named after the resource they manage, not the product that sells it, so they sit directly under
 `falcon`. A resource whose name is also used by another Falcon product, or means little on its own, carries a qualifier
-such as `cloud-`.
+such as `cloud-`. The [command map](../development/command-map.md) lists the name of each command, including the
+commands that are planned but not built yet.

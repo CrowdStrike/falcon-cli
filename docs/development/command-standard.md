@@ -16,8 +16,9 @@ The reference code is `alerts` for reads and `hosts contain` for writes.
 
 - The command is `falcon <resource> <verb>`, or `falcon <resource> <sub-resource> <verb>` for a resource that
   belongs to another one, such as `falcon users roles list`.
-- The resource is a plural noun in kebab case, named as the Falcon console names it: `hosts`, `cloud-groups`,
-  `rtr scripts`.
+- The resource takes its name from the [command map](command-map.md): `hosts`, `cloud-groups`, `rtr scripts`. A name
+  that isn't in the map, or that differs from it, follows the map's naming rules and needs a maintainer's approval in
+  the pull request, which also updates the map.
 - The leaf command is a verb. **(tested)** Use only these verbs:
 
   | Verb | Use it to |
@@ -235,11 +236,12 @@ Only `-o` (`--output`), `-y` (`--yes`) and `-h` (`--help`). **(tested)**
 
 ## Checklist for a new command
 
-1. The API calls are in `pkg/falcon/<resource>`, with tests against `falcontest`. IDs go in batches.
-2. The command is in `pkg/cmd/<resource>`, with tests against `internal/cmdtest`, and is registered in
+1. The name comes from the [command map](command-map.md), and the pull request marks its row as shipped.
+2. The API calls are in `pkg/falcon/<resource>`, with tests against `falcontest`. IDs go in batches.
+3. The command is in `pkg/cmd/<resource>`, with tests against `internal/cmdtest`, and is registered in
    `pkg/cmd/root/root.go`.
-3. The verb, usage line, `Args`, IDs, flags, table, help and errors follow this page.
-4. The scopes are in `cmdutil.Annotations` and in `scopeRequirements`.
-5. `make test`, `make lint` and `make docs` pass, and the pages that `make docs` changes in `docs/commands` are in the
+4. The verb, usage line, `Args`, IDs, flags, table, help and errors follow this page.
+5. The scopes are in `cmdutil.Annotations` and in `scopeRequirements`.
+6. `make test`, `make lint` and `make docs` pass, and the pages that `make docs` changes in `docs/commands` are in the
    pull request.
-6. The e2e spec in `test/e2e` follows the write-spec rules in [Building and testing](building.md).
+7. The e2e spec in `test/e2e` follows the write-spec rules in [Building and testing](building.md).
