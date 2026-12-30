@@ -18,6 +18,10 @@ Every command follows the [command standard](docs/development/command-standard.m
 tables, write commands, help text and errors. Read it before you add or change a command; `make test` checks most of
 it.
 
+A new command takes its name from the [command map](docs/development/command-map.md), which names every area of the
+API, including the ones that have no command yet. A pull request that adds, renames or removes a command updates the
+map.
+
 When you change a command's help text, flags or API scopes, run `make docs` and commit the pages it changes in
 `docs/commands`. See [Writing docs](docs/development/docs.md).
 

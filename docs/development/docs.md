@@ -9,7 +9,7 @@ The docs are markdown files in this repository, read on GitHub.
 | `docs/guides/` | Behavior that many commands share: configuration, output, paging, write rules, exit codes | Edit them |
 | `docs/guides/agents.md` | Rules for AI agents and scripts | Edit it; the binary embeds it (see below) |
 | `docs/commands/` | One page per top-level command, and an index | Partly generated, see below |
-| `docs/development/` | Building, testing, the command standard and these notes | Edit them |
+| `docs/development/` | Building, testing, the command standard, the command map and these notes | Edit them |
 
 ## The command reference
 
