@@ -4,8 +4,8 @@ Download a package for your platform from the [Releases](https://github.com/Crow
 
 | Platform | Package |
 |---|---|
-| Debian, Ubuntu | `falcon-cli_<version>-1_<arch>.deb` (`amd64`, `arm64`, `s390x`, `ppc64el`) |
-| RHEL, Fedora | `falcon-cli-<version>-1.<arch>.rpm` (`x86_64`, `aarch64`, `s390x`, `ppc64le`) |
+| Debian, Ubuntu | `falcon-cli_<version>-1_<arch>.deb` (`amd64`, `arm64`) |
+| RHEL, Fedora | `falcon-cli-<version>-1.<arch>.rpm` (`x86_64`, `aarch64`) |
 | macOS | `falcon-cli-<version>-macos-universal.pkg` (Intel and Apple silicon) |
 | Windows | `falcon-cli-<version>-windows-<arch>.msi` (`x86_64`, `arm64`) |
 

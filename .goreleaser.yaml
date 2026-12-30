@@ -25,15 +25,6 @@ builds:
     goarch:
       - amd64
       - arm64
-      - s390x
-      - ppc64le
-    ignore:
-      - goos: windows
-        goarch: 386
-      - goos: windows
-        goarch: s390x
-      - goos: darwin
-        goarch: s390x
 
 archives:
   - id: archives
