@@ -530,13 +530,13 @@ func TestGet_UnknownIDs(t *testing.T) {
 			name:    "an undecodable 400 is an error",
 			status:  http.StatusBadRequest,
 			raw:     "not json",
-			wantErr: "bad request (HTTP 400)",
+			wantErr: "invalid character",
 		},
 		{
 			name:    "an undecodable 404 is an error",
 			status:  http.StatusNotFound,
 			raw:     "not json",
-			wantErr: "resource not found (HTTP 404)",
+			wantErr: "invalid character",
 		},
 	}
 

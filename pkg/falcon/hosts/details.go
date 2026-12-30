@@ -21,14 +21,11 @@
 package hosts
 
 import (
-	"fmt"
-	"net/http"
+	"errors"
 	"regexp"
-	"strings"
 
 	hostsapi "github.com/crowdstrike/gofalcon/falcon/client/hosts"
 	"github.com/crowdstrike/gofalcon/falcon/models"
-	"github.com/go-openapi/runtime"
 )
 
 // unknownIDMessage matches the errors PostDeviceDetailsV2 reports for each
@@ -38,64 +35,26 @@ import (
 // answered with HTTP 404 and lists both.
 var unknownIDMessage = regexp.MustCompile(`^(invalid device id \[[^\]]*\]|No matching device found for ID \S+)$`)
 
-// detailsError is an HTTP 400 or 404 response of PostDeviceDetailsV2 with its
-// body decoded. gofalcon has no reader for either status, so without it the
-// body, which still lists the hosts that were found, would be discarded.
-type detailsError struct {
-	status  int
-	Payload *models.DeviceapiDeviceDetailsResponseSwagger
-}
-
-// Code returns the HTTP status, so falcon.StatusCode recognizes the error.
-func (e *detailsError) Code() int { return e.status }
-
-// Error reports the API's error messages.
-func (e *detailsError) Error() string {
-	msgs := make([]string, 0, len(e.Payload.Errors))
-	for _, apiErr := range e.Payload.Errors {
-		if apiErr != nil && apiErr.Message != nil {
-			msgs = append(msgs, *apiErr.Message)
-		}
+// unknownIDsPayload returns the body of a PostDeviceDetailsV2 HTTP 400 or 404
+// whose every error is an unknown device ID, so the hosts in its Resources are
+// a complete answer for the other IDs. It returns nil for any other error.
+func unknownIDsPayload(err error) *models.DeviceapiDeviceDetailsResponseSwagger {
+	var payload *models.DeviceapiDeviceDetailsResponseSwagger
+	var badRequest *hostsapi.PostDeviceDetailsV2BadRequest
+	var notFound *hostsapi.PostDeviceDetailsV2NotFound
+	switch {
+	case errors.As(err, &badRequest):
+		payload = badRequest.Payload
+	case errors.As(err, &notFound):
+		payload = notFound.Payload
 	}
-	return fmt.Sprintf("[POST /devices/entities/devices/v2][%d] %s", e.status, strings.Join(msgs, "; "))
-}
-
-// onlyUnknownIDs reports whether every error in the response is an unknown
-// device ID, so the hosts in Resources are a complete answer for the rest.
-func (e *detailsError) onlyUnknownIDs() bool {
-	if len(e.Payload.Errors) == 0 {
-		return false
+	if payload == nil || len(payload.Errors) == 0 {
+		return nil
 	}
-	for _, apiErr := range e.Payload.Errors {
+	for _, apiErr := range payload.Errors {
 		if apiErr == nil || apiErr.Message == nil || !unknownIDMessage.MatchString(*apiErr.Message) {
-			return false
+			return nil
 		}
 	}
-	return true
+	return payload
 }
-
-// detailsReader decodes the HTTP 400 and 404 bodies of PostDeviceDetailsV2
-// into a detailsError and leaves every other status to the generated reader.
-type detailsReader struct {
-	runtime.ClientResponseReader
-}
-
-// ReadResponse implements runtime.ClientResponseReader.
-func (r detailsReader) ReadResponse(resp runtime.ClientResponse, consumer runtime.Consumer) (any, error) {
-	if resp.Code() != http.StatusBadRequest && resp.Code() != http.StatusNotFound {
-		return r.ClientResponseReader.ReadResponse(resp, consumer)
-	}
-	payload := &models.DeviceapiDeviceDetailsResponseSwagger{}
-	if err := consumer.Consume(resp.Body(), payload); err != nil {
-		return nil, runtime.NewAPIError("[POST /devices/entities/devices/v2] PostDeviceDetailsV2", resp, resp.Code())
-	}
-	return nil, &detailsError{status: resp.Code(), Payload: payload}
-}
-
-// withDetailsReader installs detailsReader on a PostDeviceDetailsV2 call.
-func withDetailsReader(op *runtime.ClientOperation) {
-	op.Reader = detailsReader{ClientResponseReader: op.Reader}
-}
-
-// Ensure the option has the generated ClientOption type.
-var _ hostsapi.ClientOption = withDetailsReader

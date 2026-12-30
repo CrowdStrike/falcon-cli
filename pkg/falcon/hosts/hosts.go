@@ -159,11 +159,10 @@ func Get(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids []strin
 		params := hostsapi.NewPostDeviceDetailsV2Params().WithContext(ctx)
 		params.Body = &models.MsaIdsRequest{Ids: chunk}
 
-		resp, err := c.Hosts.PostDeviceDetailsV2(params, withDetailsReader)
-		var detailsErr *detailsError
-		switch {
-		case errors.As(err, &detailsErr) && detailsErr.onlyUnknownIDs():
-			devices = append(devices, detailsErr.Payload.Resources...)
+		resp, err := c.Hosts.PostDeviceDetailsV2(params)
+		switch unknown := unknownIDsPayload(err); {
+		case unknown != nil:
+			devices = append(devices, unknown.Resources...)
 		case err != nil:
 			return nil, falcon.HandleAPIError(err, "PostDeviceDetailsV2")
 		case resp.Payload != nil:

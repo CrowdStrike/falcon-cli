@@ -22,9 +22,7 @@ package rtr
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +31,6 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	"github.com/crowdstrike/gofalcon/falcon/client/real_time_response_audit"
 	"github.com/crowdstrike/gofalcon/falcon/models"
-	"github.com/go-openapi/runtime"
 )
 
 const (
@@ -89,7 +86,7 @@ func ListAudit(ctx context.Context, c *client.CrowdStrikeAPISpecification, p Aud
 			if err != nil {
 				return nil, "", 0, falcon.HandleAPIError(err, "RTRAuditSessions")
 			}
-			return page.Resources, page.Meta.Pagination.Next, falcon.Deref(page.Meta.Pagination.Total), nil
+			return page.Sessions, page.Next, page.Total, nil
 		})
 	if err != nil {
 		return AuditResult{}, err
@@ -114,18 +111,11 @@ func auditPageWithRetry(ctx context.Context, c *client.CrowdStrikeAPISpecificati
 	}
 }
 
-// auditPage is the audit response body. The generated model has no field
-// for the next-page token, meta.pagination.next, so the body is decoded
-// here.
+// auditPage is one page of the audit log.
 type auditPage struct {
-	Errors []*models.MsaAPIError `json:"errors"`
-	Meta   struct {
-		Pagination struct {
-			Next  string `json:"next"`
-			Total *int64 `json:"total"`
-		} `json:"pagination"`
-	} `json:"meta"`
-	Resources []*models.DomainSession `json:"resources"`
+	Sessions []*models.DomainSession
+	Next     string
+	Total    int64
 }
 
 func fetchAuditPage(ctx context.Context, c *client.CrowdStrikeAPISpecification, p AuditParams, token string, limit int64) (*auditPage, error) {
@@ -137,59 +127,24 @@ func fetchAuditPage(ctx context.Context, c *client.CrowdStrikeAPISpecification, 
 	params.Offset = falcon.StringPtr(token)
 	params.WithCommandInfo = falcon.Ptr(p.WithCommands)
 
-	reader := &auditReader{}
-	if _, err := c.RealTimeResponseAudit.RTRAuditSessions(params, func(op *runtime.ClientOperation) {
-		op.Reader = reader
-	}); err != nil {
-		return nil, err
-	}
-	if err := apiErrors(reader.page.Errors); err != nil {
-		return nil, err
-	}
-	return reader.page, nil
-}
-
-// auditReader decodes the audit response itself, to keep the next-page
-// token and the API's error messages, which the generated reader drops.
-type auditReader struct {
-	page *auditPage
-}
-
-func (r *auditReader) ReadResponse(resp runtime.ClientResponse, _ runtime.Consumer) (any, error) {
-	body, err := io.ReadAll(resp.Body())
+	resp, err := c.RealTimeResponseAudit.RTRAuditSessions(params)
 	if err != nil {
-		return nil, fmt.Errorf("read audit response: %w", err)
+		return nil, err
 	}
 	page := &auditPage{}
-	if len(body) > 0 {
-		if err := json.Unmarshal(body, page); err != nil && resp.Code() < 300 {
-			return nil, fmt.Errorf("decode audit response: %w", err)
-		}
+	if resp.Payload == nil {
+		return page, nil
 	}
-	if resp.Code() >= 300 {
-		return nil, &statusError{code: resp.Code(), msgs: ErrorMessages(page.Errors)}
+	if err := apiErrors(resp.Payload.Errors); err != nil {
+		return nil, err
 	}
-	r.page = page
-	// The generated method requires its own success type.
-	return real_time_response_audit.NewRTRAuditSessionsOK(), nil
-}
-
-// statusError is an HTTP error that keeps the API's messages. It implements
-// Code so falcon.HandleAPIError can read the status.
-type statusError struct {
-	code int
-	msgs []string
-}
-
-func (e *statusError) Error() string {
-	if len(e.msgs) == 0 {
-		return fmt.Sprintf("HTTP %d", e.code)
+	page.Sessions = resp.Payload.Resources
+	if m := resp.Payload.Meta; m != nil && m.Pagination != nil {
+		page.Next = m.Pagination.Next
+		page.Total = m.Pagination.Total
 	}
-	return fmt.Sprintf("HTTP %d: %s", e.code, strings.Join(e.msgs, "; "))
+	return page, nil
 }
-
-// Code returns the HTTP status code.
-func (e *statusError) Code() int { return e.code }
 
 func apiErrors(errs []*models.MsaAPIError) error {
 	if msgs := ErrorMessages(errs); len(msgs) > 0 {
