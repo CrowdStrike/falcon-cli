@@ -1,0 +1,45 @@
+name: Benchmark GoReleaser targets
+on:
+  push:
+    branches: [eeran/benchmark-release-targets]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a
+        with:
+          version: v2.18.2
+          install-only: true
+      - name: Prepare identical source and dependencies
+        run: |
+          git show 6f17f59c2406f67d11dd7a7849e6de7cf9977c6a:.goreleaser.yaml > "$RUNNER_TEMP/8.yaml"
+          cp .goreleaser.yaml "$RUNNER_TEMP/6.yaml"
+          go version
+          goreleaser --version
+          nproc
+          go mod download
+      - name: Compare cold binary builds
+        shell: bash
+        run: |
+          for n in 8 6; do
+            export GOCACHE="$RUNNER_TEMP/go-cache-$n"
+            start=$(date +%s)
+            goreleaser build --snapshot --clean --skip=before --parallelism 4 --config "$RUNNER_TEMP/$n.yaml"
+            seconds=$(( $(date +%s) - start ))
+            test "$(find dist -type f \( -name falcon -o -name falcon.exe \) | wc -l)" -eq "$n"
+            echo "$n targets: $seconds seconds" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ $n == 8 ]]; then baseline=$seconds; fi
+            go clean -cache
+          done
+          echo "Difference: $((baseline - seconds)) seconds" | tee -a "$GITHUB_STEP_SUMMARY"
