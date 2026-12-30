@@ -32,7 +32,6 @@ import (
 	"github.com/crowdstrike/gofalcon/falcon/client"
 	msspapi "github.com/crowdstrike/gofalcon/falcon/client/mssp"
 	"github.com/crowdstrike/gofalcon/falcon/models"
-	"github.com/go-openapi/runtime"
 )
 
 // MaxListPage is the number of child CIDs ListChildren asks QueryChildren
@@ -101,8 +100,8 @@ func GetChildren(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids
 		params := msspapi.NewGetChildrenV2Params().WithContext(ctx)
 		params.Body = &models.MsaspecIdsRequest{Ids: batch}
 
-		ok, multi, err := c.Mssp.GetChildrenV2(params, readUnknownCIDs(batch))
-		if errors.Is(err, errNoChildInBatch) {
+		ok, multi, err := c.Mssp.GetChildrenV2(params)
+		if onlyUnknownCIDs(err, batch) {
 			return nil, nil
 		}
 		if err != nil {
@@ -122,46 +121,19 @@ func GetChildren(ctx context.Context, c *client.CrowdStrikeAPISpecification, ids
 	return inOrder(children, ids), nil
 }
 
-// errNoChildInBatch is what readUnknownCIDs returns for a GetChildrenV2 404
-// that only says the CIDs of the batch were not found.
-var errNoChildInBatch = errors.New("no CID in the batch is a child CID")
-
-// notFoundBody is the body of a GetChildrenV2 404.
-type notFoundBody struct {
-	Errors    []*models.MsaAPIError     `json:"errors"`
-	Resources []*models.DomainChildLink `json:"resources"`
-}
-
-// readUnknownCIDs returns a GetChildrenV2 option that decodes an HTTP 404,
-// which gofalcon has no reader for (crowdstrike/gofalcon#801). When the body
-// has one or more errors, each a 404 for a CID of batch, and no resources,
-// every CID of the batch is unknown and the call fails with
-// errNoChildInBatch. Any other 404, such as one for a wrong path, stays the
-// *runtime.APIError that gofalcon returns. Other status codes are read as
-// gofalcon reads them.
-func readUnknownCIDs(batch []string) msspapi.ClientOption {
-	return func(op *runtime.ClientOperation) {
-		orig := op.Reader
-		op.Reader = runtime.ClientResponseReaderFunc(func(resp runtime.ClientResponse, cons runtime.Consumer) (any, error) {
-			if resp.Code() != http.StatusNotFound {
-				return orig.ReadResponse(resp, cons)
-			}
-			var body notFoundBody
-			if err := cons.Consume(resp.Body(), &body); err == nil && onlyUnknownCIDs(body, batch) {
-				return nil, errNoChildInBatch
-			}
-			return nil, runtime.NewAPIError("[POST /mssp/entities/children/GET/v2] getChildrenV2", resp, resp.Code())
-		})
-	}
-}
-
-// onlyUnknownCIDs reports whether body says only that CIDs of batch were not
-// found.
-func onlyUnknownCIDs(body notFoundBody, batch []string) bool {
-	if len(body.Errors) == 0 || len(body.Resources) > 0 {
+// onlyUnknownCIDs reports whether err is a GetChildrenV2 HTTP 404 that only
+// says CIDs of batch were not found: one or more errors, each a 404 for a CID
+// of batch. Any other 404, such as one for a wrong path, is not. The spec
+// gives this 404 no resources: it means no CID of the batch is a child.
+func onlyUnknownCIDs(err error, batch []string) bool {
+	var notFound *msspapi.GetChildrenV2NotFound
+	if !errors.As(err, &notFound) || notFound.Payload == nil {
 		return false
 	}
-	for _, e := range body.Errors {
+	if len(notFound.Payload.Errors) == 0 {
+		return false
+	}
+	for _, e := range notFound.Payload.Errors {
 		if e == nil || falcon.Deref(e.Code) != http.StatusNotFound ||
 			!slices.ContainsFunc(batch, func(id string) bool { return strings.EqualFold(id, e.ID) }) {
 			return false

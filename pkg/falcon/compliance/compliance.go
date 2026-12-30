@@ -83,7 +83,7 @@ func FrameworkPostures(ctx context.Context, c *client.CrowdStrikeAPISpecificatio
 	}
 	summaries := func(ctx context.Context, ids []string) ([]*models.ComplianceFrameworkSummary, error) {
 		q := cloud_security_compliance.NewCloudComplianceFrameworkPostureSummariesParams().WithContext(ctx).WithIds(ids)
-		resp, err := c.CloudSecurityCompliance.CloudComplianceFrameworkPostureSummaries(q, repeatedIDs(ids))
+		resp, err := c.CloudSecurityCompliance.CloudComplianceFrameworkPostureSummaries(q)
 		if err != nil || resp.Payload == nil {
 			return nil, err
 		}
@@ -112,7 +112,7 @@ func RulePostures(ctx context.Context, c *client.CrowdStrikeAPISpecification, p 
 	}
 	summaries := func(ctx context.Context, ids []string) ([]*models.ComplianceRulePostureSummary, error) {
 		q := cloud_security_compliance.NewCloudComplianceRulePostureSummariesParams().WithContext(ctx).WithIds(ids)
-		resp, err := c.CloudSecurityCompliance.CloudComplianceRulePostureSummaries(q, repeatedIDs(ids))
+		resp, err := c.CloudSecurityCompliance.CloudComplianceRulePostureSummaries(q)
 		if err != nil || resp.Payload == nil {
 			return nil, err
 		}

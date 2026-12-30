@@ -265,8 +265,7 @@ func TestGetChildren(t *testing.T) {
 		}
 	})
 
-	// gofalcon has no reader for this 404 (crowdstrike/gofalcon#801), so
-	// GetChildren decodes it and treats it as a batch with no child.
+	// GetChildren treats this 404 as a batch with no child.
 	t.Run("all unknown (404) returns no children and no error", func(t *testing.T) {
 		t.Parallel()
 		fake := newFakeChildren(t, 1)
