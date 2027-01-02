@@ -27,6 +27,40 @@ import (
 	"testing"
 )
 
+type tableErrorWriter struct {
+	err error
+}
+
+func (w tableErrorWriter) Write([]byte) (int, error) {
+	return 0, w.err
+}
+
+func TestTablePrinterWriteError(t *testing.T) {
+	t.Parallel()
+
+	writeErr := errors.New("output destination rejected write")
+	item := &csvItem{ID: "a1", Name: "example"}
+	tests := []struct {
+		name string
+		opts TableOptions
+		data any
+	}{
+		{name: "header", opts: TableOptions{Columns: []string{"id"}}},
+		{name: "row", opts: TableOptions{Columns: []string{"id"}, NoHeaders: true}, data: []*csvItem{item}},
+		{name: "single record", opts: TableOptions{Columns: []string{"id"}, NoHeaders: true}, data: item},
+		{name: "buffered output", data: []*csvItem{item}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := NewPrinter(FormatTable, csvItemDef, &tt.opts).Print(tableErrorWriter{err: writeErr}, tt.data)
+			if !errors.Is(err, writeErr) {
+				t.Errorf("Print error = %v, want %v", err, writeErr)
+			}
+		})
+	}
+}
+
 func TestTablePrinterMaxColWidth(t *testing.T) {
 	t.Parallel()
 
