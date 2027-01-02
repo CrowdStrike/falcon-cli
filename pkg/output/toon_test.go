@@ -64,13 +64,25 @@ func TestToonPrinter_ObjectKeepsFieldOrder(t *testing.T) {
 	}
 }
 
-func TestToonPrinter_EmptySlice(t *testing.T) {
-	var buf bytes.Buffer
-	if err := NewPrinter(FormatTOON, nil).Print(&buf, []toonItem{}); err != nil {
-		t.Fatalf("Print: %v", err)
+func TestToonPrinter_EmptyResults(t *testing.T) {
+	tests := []struct {
+		name string
+		data any
+	}{
+		{name: "empty slice", data: []toonItem{}},
+		{name: "nil slice", data: []toonItem(nil)},
+		{name: "untyped nil"},
 	}
-	if got := buf.String(); got != "[]\n" {
-		t.Errorf("got %q", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := NewPrinter(FormatTOON, nil).Print(&buf, tt.data); err != nil {
+				t.Fatalf("Print: %v", err)
+			}
+			if got := buf.String(); got != "[]\n" {
+				t.Errorf("Print() = %q, want %q", got, "[]\n")
+			}
+		})
 	}
 }
 
