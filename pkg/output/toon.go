@@ -40,7 +40,7 @@ import (
 type toonPrinter struct{}
 
 func (p *toonPrinter) Print(w io.Writer, data any) error {
-	raw, err := json.Marshal(data)
+	raw, err := json.Marshal(normalizeEmptyResult(data))
 	if err != nil {
 		return fmt.Errorf("marshalling to JSON: %w", err)
 	}

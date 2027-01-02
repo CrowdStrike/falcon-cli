@@ -31,14 +31,19 @@ type jsonPrinter struct{}
 func (p *jsonPrinter) Print(w io.Writer, data any) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	// Commands pass nil, or a nil slice, when nothing matched. Both encode
-	// as null, but scripts expect an empty list to be [].
+	return enc.Encode(normalizeEmptyResult(data))
+}
+
+// Commands pass nil or a nil slice when nothing matched. JSON and TOON
+// represent these top-level results as empty lists.
+func normalizeEmptyResult(data any) any {
 	if data == nil {
-		data = []any{}
-	} else if v := reflect.ValueOf(data); v.Kind() == reflect.Slice && v.IsNil() {
-		data = reflect.MakeSlice(v.Type(), 0, 0).Interface()
+		return []any{}
 	}
-	return enc.Encode(data)
+	if v := reflect.ValueOf(data); v.Kind() == reflect.Slice && v.IsNil() {
+		return reflect.MakeSlice(v.Type(), 0, 0).Interface()
+	}
+	return data
 }
 
 // jsonlPrinter writes one JSON object per line (newline-delimited JSON).
