@@ -34,9 +34,6 @@ type tablePrinter struct {
 }
 
 func (p *tablePrinter) Print(w io.Writer, data any) error {
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	defer tw.Flush()
-
 	if p.def == nil {
 		return nil
 	}
@@ -46,8 +43,9 @@ func (p *tablePrinter) Print(w io.Writer, data any) error {
 		return err
 	}
 	maxWidth := p.opts.MaxColWidth
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 
-	printRow := func(cols []string) {
+	printRow := func(cols []string) error {
 		selected := make([]string, 0, len(activeIdx))
 		for _, i := range activeIdx {
 			val := ""
@@ -59,7 +57,8 @@ func (p *tablePrinter) Print(w io.Writer, data any) error {
 			}
 			selected = append(selected, val)
 		}
-		fmt.Fprintln(tw, strings.Join(selected, "\t"))
+		_, err := fmt.Fprintln(tw, strings.Join(selected, "\t"))
+		return err
 	}
 
 	if !p.opts.NoHeaders && len(activeIdx) > 0 {
@@ -67,7 +66,9 @@ func (p *tablePrinter) Print(w io.Writer, data any) error {
 		for _, i := range activeIdx {
 			headerCols = append(headerCols, p.def.Headers[i])
 		}
-		fmt.Fprintln(tw, strings.Join(headerCols, "\t"))
+		if _, err := fmt.Fprintln(tw, strings.Join(headerCols, "\t")); err != nil {
+			return err
+		}
 	}
 
 	v := reflect.ValueOf(data)
@@ -75,12 +76,15 @@ func (p *tablePrinter) Print(w io.Writer, data any) error {
 		v = v.Elem()
 	}
 	if v.Kind() != reflect.Slice {
-		printRow(p.def.RowFunc(data))
-		return nil
+		if err := printRow(p.def.RowFunc(data)); err != nil {
+			return err
+		}
+	} else {
+		for i := 0; i < v.Len(); i++ {
+			if err := printRow(p.def.RowFunc(v.Index(i).Interface())); err != nil {
+				return err
+			}
+		}
 	}
-
-	for i := 0; i < v.Len(); i++ {
-		printRow(p.def.RowFunc(v.Index(i).Interface()))
-	}
-	return nil
+	return tw.Flush()
 }
