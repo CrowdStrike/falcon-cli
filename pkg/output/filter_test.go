@@ -100,3 +100,34 @@ func TestFilterAndSort_NilDefinition(t *testing.T) {
 		t.Errorf("FilterAndSort() with nil definition changed the items")
 	}
 }
+
+func TestFilterAndSortMixedColumn(t *testing.T) {
+	t.Parallel()
+
+	for _, names := range [][]string{
+		{"2", "10", "1a"},
+		{"10", "1a", "2"},
+		{"1a", "2", "10"},
+	} {
+		items := make([]*filterItem, 0, len(names))
+		for _, name := range names {
+			items = append(items, &filterItem{Name: name})
+		}
+		for _, tc := range []struct {
+			column string
+			want   []string
+		}{
+			{column: "name", want: []string{"10", "1a", "2"}},
+			{column: "-name", want: []string{"2", "1a", "10"}},
+		} {
+			sorted := FilterAndSort(items, filterItemDef, &FilterOptions{SortBy: tc.column})
+			got := make([]string, 0, len(sorted))
+			for _, item := range sorted {
+				got = append(got, item.Name)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("sorting %v by %q = %v, want %v", names, tc.column, got, tc.want)
+			}
+		}
+	}
+}

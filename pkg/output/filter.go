@@ -21,7 +21,8 @@
 package output
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -72,31 +73,39 @@ func FilterAndSort[T any](items []T, def *TableDefinition, opts *FilterOptions) 
 		}
 
 		if colIdx >= 0 {
-			sorted := make([]T, len(result))
-			copy(sorted, result)
-			sort.SliceStable(sorted, func(i, j int) bool {
-				ci := def.RowFunc(sorted[i])
-				cj := def.RowFunc(sorted[j])
-				vi, vj := "", ""
-				if colIdx < len(ci) {
-					vi = ci[colIdx]
+			value := func(item T) string {
+				columns := def.RowFunc(item)
+				if colIdx >= len(columns) {
+					return ""
 				}
-				if colIdx < len(cj) {
-					vj = cj[colIdx]
-				}
-				// Try numeric comparison first; fall back to string
-				fi, errI := strconv.ParseFloat(vi, 64)
-				fj, errJ := strconv.ParseFloat(vj, 64)
-				if errI == nil && errJ == nil {
-					if descending {
-						return fi > fj
+				return columns[colIdx]
+			}
+
+			// Choose one comparison mode for the column. Switching modes by
+			// pair can make the comparison non-transitive.
+			numeric := true
+			for _, item := range result {
+				if cell := value(item); cell != "" {
+					if _, err := strconv.ParseFloat(cell, 64); err != nil {
+						numeric = false
+						break
 					}
-					return fi < fj
+				}
+			}
+
+			sorted := append(make([]T, 0, len(result)), result...)
+			slices.SortStableFunc(sorted, func(i, j T) int {
+				vi, vj := value(i), value(j)
+				order := strings.Compare(vi, vj)
+				if numeric && vi != "" && vj != "" {
+					fi, _ := strconv.ParseFloat(vi, 64)
+					fj, _ := strconv.ParseFloat(vj, 64)
+					order = cmp.Compare(fi, fj)
 				}
 				if descending {
-					return vi > vj
+					return -order
 				}
-				return vi < vj
+				return order
 			})
 			result = sorted
 		}

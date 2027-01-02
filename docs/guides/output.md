@@ -28,6 +28,7 @@ applied `--filter` and `--sort`:
 - `--grep <text>` keeps the rows where any column contains the text, ignoring case.
 - `--sort-by <column>` sorts by a table column; prefix it with `-` for descending order, such as `--sort-by -region`.
   A name the table doesn't have is an error that lists the valid names.
+  Columns with only numbers and blanks sort numerically. Columns with text sort as strings.
 
 With `--all`, they apply to the combined results of every page. See [Pagination](pagination.md).
 
